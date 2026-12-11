@@ -13,19 +13,24 @@ export default function PainterlyCloudSky({ skyMood }: PainterlyCloudSkyProps) {
 
   useEffect(() => {
     const theme = MOOD_THEMES[skyMood];
+    skyMat.uniforms.uSunDir.value.set(...theme.sunPosition).normalize();
+    skyMat.uniforms.uSunColor.value.set(theme.sunColor);
     skyMat.uniforms.uTopColor.value.set(theme.skyTopColor);
     skyMat.uniforms.uMidColor.value.set(theme.skyMidColor);
     skyMat.uniforms.uHorizonColor.value.set(theme.skyHorizonColor);
 
     if (skyMood === 'golden-hour') {
-      skyMat.uniforms.uCloudWhite.value.set('#FFE8CC');
-      skyMat.uniforms.uCloudGrey.value.set('#E2AF85');
+      skyMat.uniforms.uCloudWhite.value.set('#FFE4BE');
+      skyMat.uniforms.uCloudGrey.value.set('#BA8672');
     } else if (skyMood === 'lavender-twilight') {
-      skyMat.uniforms.uCloudWhite.value.set('#D1C4E9');
-      skyMat.uniforms.uCloudGrey.value.set('#5E5478');
+      skyMat.uniforms.uCloudWhite.value.set('#BAAFD8');
+      skyMat.uniforms.uCloudGrey.value.set('#3E3B5C');
+    } else if (skyMood === 'misty-dawn') {
+      skyMat.uniforms.uCloudWhite.value.set('#FFF2EA');
+      skyMat.uniforms.uCloudGrey.value.set('#9FB4C8');
     } else {
-      skyMat.uniforms.uCloudWhite.value.set('#FAF9F2');
-      skyMat.uniforms.uCloudGrey.value.set('#DDD9CE');
+      skyMat.uniforms.uCloudWhite.value.set('#FFFFFF');
+      skyMat.uniforms.uCloudGrey.value.set('#9CB2C9');
     }
   }, [skyMood, skyMat]);
 

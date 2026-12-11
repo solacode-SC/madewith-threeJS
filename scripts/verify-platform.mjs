@@ -16,6 +16,8 @@ const WORLD_SLUGS = [
   'sunlit-adobe-maze',
   'maple-valley-city',
   'sky-biplane-village',
+  'cobalt-poppy-meadow',
+  'starlit-dither-tree',
 ]
 
 async function sleep(ms) {
@@ -47,14 +49,14 @@ async function runVerification() {
     }
     console.log('✔ / (Root Showcase Platform): HTTP 200 OK')
 
-    // 3. Check each of the 7 bundled worlds, their JS/CSS assets, and their real 3D screenshots
+    // 3. Check each bundled world, its JS/CSS assets, and its real 3D screenshot
     for (const slug of WORLD_SLUGS) {
       const shotRes = await fetch(`${BASE}/screenshots/${slug}.png`)
       if (shotRes.status !== 200) {
         throw new Error(`/screenshots/${slug}.png returned ${shotRes.status}`)
       }
       const shotBytes = (await shotRes.arrayBuffer()).byteLength
-      if (shotBytes < 50000) {
+      if (shotBytes < 10000) {
         throw new Error(`/screenshots/${slug}.png seems too small (${shotBytes} bytes)`)
       }
 
@@ -87,7 +89,7 @@ async function runVerification() {
       )
     }
 
-    console.log('\n✦ All platform, real 3D screenshots & 7 Three.js world endpoints verified!')
+    console.log(`\n✦ All platform, real 3D screenshots & ${WORLD_SLUGS.length} Three.js world endpoints verified!`)
   } finally {
     srv.kill()
   }

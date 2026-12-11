@@ -42,32 +42,39 @@ export default function MeadowTerrain({ skyMood }: MeadowTerrainProps) {
     terrainShaderMat.uniforms.uSunDir.value.set(...theme.sunPosition).normalize();
     terrainShaderMat.uniforms.uSunColor.value.set(theme.sunColor);
     terrainShaderMat.uniforms.uAmbientColor.value.set(theme.ambientColor);
+    terrainShaderMat.uniforms.uFogColor.value.set(theme.fogColor);
+    terrainShaderMat.uniforms.uFogDensity.value =
+      skyMood === 'misty-dawn' ? 0.0085 : skyMood === 'lavender-twilight' ? 0.008 : 0.0064;
 
     if (skyMood === 'golden-hour') {
-      terrainShaderMat.uniforms.uSageGreen.value.set('#A4975C');
-      terrainShaderMat.uniforms.uCeladon.value.set('#C2B076');
-      terrainShaderMat.uniforms.uChartreuse.value.set('#D9B464');
-      terrainShaderMat.uniforms.uChalkPath.value.set('#FFE8C2');
-      terrainShaderMat.uniforms.uChalkPathEdge.value.set('#E2C498');
+      terrainShaderMat.uniforms.uSageGreen.value.set('#5C6834');
+      terrainShaderMat.uniforms.uCeladon.value.set('#808A42');
+      terrainShaderMat.uniforms.uChartreuse.value.set('#A69648');
+      terrainShaderMat.uniforms.uOliveDeep.value.set('#36401E');
+      terrainShaderMat.uniforms.uChalkPath.value.set('#DFC7A2');
+      terrainShaderMat.uniforms.uChalkPathEdge.value.set('#A68C68');
     } else if (skyMood === 'lavender-twilight') {
-      terrainShaderMat.uniforms.uSageGreen.value.set('#3D4958');
-      terrainShaderMat.uniforms.uCeladon.value.set('#4A5668');
-      terrainShaderMat.uniforms.uChartreuse.value.set('#52586D');
-      terrainShaderMat.uniforms.uChalkPath.value.set('#8C889E');
-      terrainShaderMat.uniforms.uChalkPathEdge.value.set('#6B677E');
+      terrainShaderMat.uniforms.uSageGreen.value.set('#2A3A3A');
+      terrainShaderMat.uniforms.uCeladon.value.set('#384B4A');
+      terrainShaderMat.uniforms.uChartreuse.value.set('#435356');
+      terrainShaderMat.uniforms.uOliveDeep.value.set('#192428');
+      terrainShaderMat.uniforms.uChalkPath.value.set('#85869C');
+      terrainShaderMat.uniforms.uChalkPathEdge.value.set('#5B5D72');
     } else if (skyMood === 'misty-dawn') {
-      terrainShaderMat.uniforms.uSageGreen.value.set('#8BA27F');
-      terrainShaderMat.uniforms.uCeladon.value.set('#AEC3A4');
-      terrainShaderMat.uniforms.uChartreuse.value.set('#C4D9A8');
-      terrainShaderMat.uniforms.uChalkPath.value.set('#F4EFE6');
-      terrainShaderMat.uniforms.uChalkPathEdge.value.set('#D6CDB8');
+      terrainShaderMat.uniforms.uSageGreen.value.set('#46643C');
+      terrainShaderMat.uniforms.uCeladon.value.set('#688450');
+      terrainShaderMat.uniforms.uChartreuse.value.set('#849B5C');
+      terrainShaderMat.uniforms.uOliveDeep.value.set('#2A4024');
+      terrainShaderMat.uniforms.uChalkPath.value.set('#D6CFC2');
+      terrainShaderMat.uniforms.uChalkPathEdge.value.set('#968E7E');
     } else {
-      // Painterly Gouache Noon (matching reference-art.jpg)
-      terrainShaderMat.uniforms.uSageGreen.value.set('#98AD85');
-      terrainShaderMat.uniforms.uCeladon.value.set('#BFD1B3');
-      terrainShaderMat.uniforms.uChartreuse.value.set('#D3E2B6');
-      terrainShaderMat.uniforms.uChalkPath.value.set('#F6F2E7');
-      terrainShaderMat.uniforms.uChalkPathEdge.value.set('#DED4BC');
+      // Crisp Sunlit Alpine Meadow Noon
+      terrainShaderMat.uniforms.uSageGreen.value.set('#4A6B37');
+      terrainShaderMat.uniforms.uCeladon.value.set('#6E8E49');
+      terrainShaderMat.uniforms.uChartreuse.value.set('#8CA654');
+      terrainShaderMat.uniforms.uOliveDeep.value.set('#2B4421');
+      terrainShaderMat.uniforms.uChalkPath.value.set('#D8CEB9');
+      terrainShaderMat.uniforms.uChalkPathEdge.value.set('#9A8E76');
     }
   }, [skyMood, terrainShaderMat]);
 

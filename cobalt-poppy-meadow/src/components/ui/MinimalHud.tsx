@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CAMERA_PRESETS,
   MOOD_THEMES,
@@ -33,6 +33,57 @@ export default function MinimalHud({
 }: MinimalHudProps) {
   const [showRefArtModal, setShowRefArtModal] = useState(false);
   const [showControlsHint, setShowControlsHint] = useState(true);
+  const [hudHidden, setHudHidden] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        setHudHidden((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  if (hudHidden) {
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          top: '20px',
+          right: '24px',
+          zIndex: 20,
+          pointerEvents: 'auto',
+          fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setHudHidden(false)}
+          title="Show Controls (H)"
+          style={{
+            background: 'rgba(11, 17, 30, 0.78)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+            border: '1px solid rgba(255, 255, 255, 0.18)',
+            borderRadius: '12px',
+            padding: '9px 15px',
+            color: '#F8FAFC',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '7px',
+            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.3)',
+          }}
+        >
+          <span>👁️</span>
+          <span>Show Controls</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -186,6 +237,33 @@ export default function MinimalHud({
           >
             <span>{isAudioActive ? '🔊' : '🔈'}</span>
             <span>{isAudioActive ? 'Nature Sound On' : 'Unmute Soundscape'}</span>
+          </button>
+
+          {/* Hide Controls Toggle */}
+          <button
+            type="button"
+            onClick={() => setHudHidden(true)}
+            title="Hide Controls (H)"
+            style={{
+              background: 'rgba(11, 17, 30, 0.75)',
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
+              border: '1px solid rgba(255, 255, 255, 0.15)',
+              borderRadius: '12px',
+              padding: '10px 14px',
+              color: '#CBD5E1',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              transition: 'all 0.2s ease',
+              boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
+            }}
+          >
+            <span>👁️</span>
+            <span>Hide Controls</span>
           </button>
         </div>
       </header>

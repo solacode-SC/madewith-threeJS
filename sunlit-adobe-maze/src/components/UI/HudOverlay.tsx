@@ -65,6 +65,18 @@ export default function HudOverlay({
   onNavigateToZone,
   onMiniMapCellClick,
 }: HudOverlayProps) {
+  const [hudHidden, setHudHidden] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        setHudHidden((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   // Poll character cell coordinates and only trigger React re-render when crossing into a new cell
   const [liveCharState, setLiveCharState] = useState<{
     row: number;
@@ -97,6 +109,41 @@ export default function HudOverlay({
       : sunMood === 'amber-afternoon'
         ? '🌅 Warm Amber Siesta'
         : '🏮 Sanctuary Lantern Dusk';
+
+  if (hudHidden) {
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          top: '16px',
+          right: '20px',
+          zIndex: 20,
+          opacity: visible ? 1 : 0,
+          transition: 'opacity 0.4s ease',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setHudHidden(false)}
+          title="Show Controls (H)"
+          style={{
+            background: 'rgba(252, 246, 236, 0.92)',
+            color: '#4a2c18',
+            border: '1px solid rgba(224, 196, 162, 0.88)',
+            backdropFilter: 'blur(12px)',
+            padding: '8px 13px',
+            borderRadius: '999px',
+            fontSize: '12px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            boxShadow: '0 8px 20px rgba(52, 30, 14, 0.16)',
+          }}
+        >
+          👁️ Show Controls
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -367,6 +414,26 @@ export default function HudOverlay({
             }}
           >
             {moodLabel}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHudHidden(true)}
+            title="Hide Controls (H)"
+            style={{
+              background: 'rgba(252, 246, 236, 0.9)',
+              color: '#4a2c18',
+              border: '1px solid rgba(224, 196, 162, 0.85)',
+              backdropFilter: 'blur(12px)',
+              padding: '8px 13px',
+              borderRadius: '999px',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 8px 20px rgba(52, 30, 14, 0.14)',
+            }}
+          >
+            👁️ Hide Controls
           </button>
         </div>
       </div>

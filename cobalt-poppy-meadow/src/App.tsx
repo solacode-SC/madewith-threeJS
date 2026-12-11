@@ -60,10 +60,7 @@ export default function App() {
         onPresetChange={setCameraPreset}
       />
 
-      {/* Hand-Painted Cold-Press Watercolor Paper Grain Overlay */}
-      <div className="paper-canvas-overlay" />
-
-      {/* Modern Japanese Fine-Art Minimal HUD */}
+      {/* Modern Minimal Nature HUD */}
       <MinimalHud
         skyMood={skyMood}
         onSelectMood={setSkyMood}

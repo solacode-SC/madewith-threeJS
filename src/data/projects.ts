@@ -29,7 +29,6 @@ export interface ProjectWorld {
     | 'maple-valley-city'
     | 'sky-biplane-village'
     | 'cobalt-poppy-meadow'
-    | 'harvest-river-canal'
     | 'starlit-dither-tree'
   worldUrl: string
   screenshotUrl: string
@@ -70,7 +69,7 @@ export interface ProjectWorld {
   }
 }
 
-export const PROJECT_WORLDS: ProjectWorld[] = [
+const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
   {
     id: '01',
     slug: 'blue-medina-road',
@@ -630,73 +629,10 @@ export const PROJECT_WORLDS: ProjectWorld[] = [
   },
   {
     id: '10',
-    slug: 'harvest-river-canal',
-    worldUrl: '/worlds/harvest-river-canal/',
-    screenshotUrl: '/screenshots/harvest-river-canal.png',
-    categoryJp: '// 収穫の運河と木造の町 • 10',
-    categoryEn: 'ANIME CANAL VOYAGE',
-    sheetTitle: 'Harvest River Canal',
-    fullTitle: 'Mugi & the Harvest River Canal',
-    shortSummary:
-      'Steer an authentic anime wooden river skiff with Mugi in her golden wheat crown, braided hair and crescent sickle through a rustic multi-story timber canal town, passing 3 stone arch bridges, spinning watermill, river boulders, and autumn fields.',
-    pillLeft: 'GLSL Water Waves',
-    pillRight: 'Heroine Mugi & Sickle',
-    toolBadges: ['Three.js', 'GLSL', 'WebAudio'],
-    tags: ['Anime Boat Voyage', 'Heroine Mugi', 'GLSL River Shader', 'Timber Canal Town', 'Harvest Autumn Landscape'],
-    highlights: [
-      { label: 'Protagonist', value: 'Mugi (Wheat Crown & Sickle)' },
-      { label: 'River Shader', value: 'Custom GLSL Flow & Caustics' },
-      { label: 'Town Scene', value: 'Timber Houses, Chimneys & Boulders' },
-    ],
-    conceptHeadlineJp: '黄金の麦冠と大鎌を携えた少女ムギ × 霧立ち込める木造運河の町！！',
-    conceptHeadlineEn: 'Anime River Skiff Voyage × Heroine Mugi, Weathered Timber Town & River Boulders',
-    conceptLead:
-      'Navigate with Mugi along a winding river canal framed by multi-story timber houses with stone chimneys, river boulders, waving villagers, and falling autumn foliage across 5 cinematic atmospheric moods.',
-    featureBracketHeadline: 'ANIME HEROINE MUGI × GLSL WATER & TIMBER TOWN',
-    featureStory: [
-      'Sculpted 3D wooden canal skiff matching the reference artwork — complete with curved hull ribs, bow prow post, brass lantern with warm volumetric halo, harvested pumpkin crates, and golden wheat sheaves.',
-      'Play with Mugi — crafted with long brown hair in two thick braided pigtails woven with golden wheat stalks, wheat wreath crown, emerald teardrop earrings, embroidered crop top and skirt, leather tool holster, and an ornate silver crescent sickle.',
-      'Explore dense weathered multi-story timber-and-stone houses with smoking chimneys, mossy river boulders in shallow water, and 3 iconic stone arch bridges set to synthesized acoustic accordion and flute themes.',
-    ],
-    protagonist: {
-      name: 'Mugi',
-      titleJp: '麦冠の少女ムギ',
-      role: 'Harvest River Navigator',
-      badgeColor: '#EAB308',
-      accentColor: '#10B981',
-      trait: 'Wheat Wreath, Braided Hair, Crescent Sickle & Mismatched Boots',
-    },
-    landmarks: [
-      'Old Granary & Splash Watermill',
-      'Merchant Stone Arch Bridge',
-      'Sunset Boathouse Quays',
-      'Golden Wheat & Maple River Bend',
-      'Lantern-Lit Canal Lock Gate',
-    ],
-    controls: [
-      { keys: 'WASD / Arrow Keys', action: 'Manual boat steering & speed along canal' },
-      { keys: 'Auto-Cruise (C)', action: 'Toggle hands-free automated canal voyage' },
-      { keys: '6 Camera Modes (V)', action: 'Anime Cinema, Mugi Cam, Manga Angle, Arch Bridge, Bow POV, Postcard' },
-      { keys: '5 Sky Moods (L)', action: 'Moody Anime Canal (Image 1), Golden Harvest, Dawn, Sunset, Night' },
-      { keys: 'Soundtrack (Audio UI)', action: 'Toggle synthesized WebAudio accordion & flute themes' },
-    ],
-    sketchCallouts: [],
-    palette: {
-      accentBar: '#EAB308',
-      portalOuterRing: '#451A03',
-      portalSkyTop: '#4A7C9D',
-      portalSkyBottom: '#FCE7C8',
-      portalGround: '#CA8A04',
-      portalHighlight: '#F59E0B',
-      inkAccent: '#D97706',
-    },
-  },
-  {
-    id: '11',
     slug: 'starlit-dither-tree',
     worldUrl: '/worlds/starlit-dither-tree/',
     screenshotUrl: '/screenshots/starlit-dither-tree.png',
-    categoryJp: '// 1ビット月夜と紅月の竜 • 11',
+    categoryJp: '// 1ビット月夜と紅月の竜 • 10',
     categoryEn: '1-BIT DITHERED NOCTURNE',
     sheetTitle: 'Starlit Dither Tree',
     fullTitle: 'Starlit Dither Tree & the Blood-Moon Dragon',
@@ -755,3 +691,6 @@ export const PROJECT_WORLDS: ProjectWorld[] = [
     },
   },
 ]
+
+// Display newest projects first on the showcase page
+export const PROJECT_WORLDS: ProjectWorld[] = [...PROJECT_WORLDS_CHRONOLOGICAL].reverse()

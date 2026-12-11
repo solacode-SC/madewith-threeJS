@@ -4,12 +4,12 @@ export default function PainterlyPostFX() {
   return (
     <EffectComposer multisampling={0}>
       <Bloom
-        intensity={0.18}
-        luminanceThreshold={0.82}
-        luminanceSmoothing={0.35}
+        intensity={0.22}
+        luminanceThreshold={0.92}
+        luminanceSmoothing={0.32}
         mipmapBlur
       />
-      <Vignette eskil={false} offset={0.28} darkness={0.22} />
+      <Vignette eskil={false} offset={0.32} darkness={0.18} />
     </EffectComposer>
   );
 }

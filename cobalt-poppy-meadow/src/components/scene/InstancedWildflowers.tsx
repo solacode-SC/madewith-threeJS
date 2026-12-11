@@ -6,6 +6,7 @@ import {
   createDaisyGeometry,
   createGrassBladeGeometry,
   createPathPetalGeometry,
+  createPathStoneGeometry,
   createPoppyGeometry,
   createWildRoseGeometry,
 } from '../../core/floraGeometries';
@@ -27,37 +28,41 @@ export default function InstancedWildflowers({ skyMood, windSpeed = 1.0 }: Insta
   const chamomileRef = useRef<THREE.InstancedMesh>(null);
   const broadFoliageRef = useRef<THREE.InstancedMesh>(null);
   const pathPetalsRef = useRef<THREE.InstancedMesh>(null);
+  const pathStonesRef = useRef<THREE.InstancedMesh>(null);
   const grassRef = useRef<THREE.InstancedMesh>(null);
 
-  // 1. High-Detail Hand-Painted Geometries
-  const cobaltPoppyGeo = useMemo(() => createPoppyGeometry('#1E40AF', '#080E1C', false), []);
-  const noddingPoppyGeo = useMemo(() => createPoppyGeometry('#1D4ED8', '#080E1C', true), []);
+  // 1. High-Detail Botanical Geometries
+  const cobaltPoppyGeo = useMemo(() => createPoppyGeometry('#2558D4', '#080E1C', false), []);
+  const noddingPoppyGeo = useMemo(() => createPoppyGeometry('#2252C8', '#080E1C', true), []);
   const wildRoseGeo = useMemo(() => createWildRoseGeometry('#C92A2A', '#EAB308'), []);
   const cornflowerGeo = useMemo(() => createDaisyGeometry('#60A5FA', '#162C5C', 14), []);
   const chamomileGeo = useMemo(() => createDaisyGeometry('#FAF9F5', '#F59E0B', 12), []);
   const broadFoliageGeo = useMemo(() => createBroadFoliageGeometry(), []);
   const pathPetalGeo = useMemo(() => createPathPetalGeometry(), []);
+  const pathStoneGeo = useMemo(() => createPathStoneGeometry(), []);
   const grassGeo = useMemo(() => createGrassBladeGeometry(), []);
 
-  // 2. Fine-Art Shader Materials with Cel Stepping & Painted Contours
-  const cobaltPoppyMat = useMemo(() => createInstancedFloraShaderMaterial('#1E4DB8', '#081226'), []);
-  const noddingPoppyMat = useMemo(() => createInstancedFloraShaderMaterial('#1C44A0', '#070F20'), []);
+  // 2. Photorealistic Botanical Shader Materials with SSS & Soft Contact AO
+  const cobaltPoppyMat = useMemo(() => createInstancedFloraShaderMaterial('#2459D6', '#0A1632'), []);
+  const noddingPoppyMat = useMemo(() => createInstancedFloraShaderMaterial('#2050C4', '#09142B'), []);
   const wildRoseMat = useMemo(() => createInstancedFloraShaderMaterial('#C82532', '#28070A'), []);
   const cornflowerMat = useMemo(() => createInstancedFloraShaderMaterial('#689AE5', '#12234A'), []);
   const chamomileMat = useMemo(() => createInstancedFloraShaderMaterial('#FCFAF5', '#78350F'), []);
-  const broadFoliageMat = useMemo(() => createInstancedFloraShaderMaterial('#183256', '#091526'), []);
+  const broadFoliageMat = useMemo(() => createInstancedFloraShaderMaterial('#21453A', '#0D211B'), []);
   const pathPetalsMat = useMemo(() => createInstancedFloraShaderMaterial('#2563EB', '#0F1E3D'), []);
-  const grassMat = useMemo(() => createInstancedFloraShaderMaterial('#4D6E38', '#162812'), []);
+  const pathStonesMat = useMemo(() => createInstancedFloraShaderMaterial('#C4BCA9', '#5A5346'), []);
+  const grassMat = useMemo(() => createInstancedFloraShaderMaterial('#537A38', '#1A2E12'), []);
 
-  // Instance counts (Rich, dense floral sanctuary: 9,200+ total instanced botanical elements)
-  const COBALT_COUNT = 1500;
-  const NODDING_COUNT = 450;
+  // Instance counts (13,500+ individual blades via 3-blade tufts + rich wildflowers & stones)
+  const COBALT_COUNT = 1650;
+  const NODDING_COUNT = 480;
   const ROSE_COUNT = 650;
   const CORNFLOWER_COUNT = 1250;
   const CHAMOMILE_COUNT = 950;
-  const FOLIAGE_COUNT = 320;
+  const FOLIAGE_COUNT = 340;
   const PETAL_COUNT = 380;
-  const GRASS_COUNT = 3700;
+  const STONE_COUNT = 260;
+  const GRASS_COUNT = 4400;
 
   // 3. Populate Instance Matrices & Artistic Color Variations
   useEffect(() => {
@@ -330,6 +335,40 @@ export default function InstancedWildflowers({ skyMood, windSpeed = 1.0 }: Insta
       if (pathPetalsRef.current.instanceColor) pathPetalsRef.current.instanceColor.needsUpdate = true;
     }
 
+    // --- G2. Natural Weathered Limestone Footpath Stones & Pebbles ---
+    if (pathStonesRef.current) {
+      let placed = 0;
+      let seed = 4811;
+      while (placed < STONE_COUNT) {
+        seed++;
+        const z = 14 - pseudoRandom(seed * 1.45) * 62;
+        const pathCenterX = 0.5 + Math.sin(z * 0.08) * 1.4 + Math.cos(z * 0.035) * 0.8;
+        const side = pseudoRandom(seed * 2.1) > 0.5 ? 1 : -1;
+        // Nestled mostly along the footpath edges and shoulders
+        const offset = side * (0.65 + pseudoRandom(seed * 2.7) * 1.15);
+        const x = pathCenterX + offset;
+        const y = getMeadowHeight(x, z) - 0.015;
+
+        const scale = 0.45 + pseudoRandom(seed * 3.3) * 1.15;
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(
+          (pseudoRandom(seed * 4.1) - 0.5) * 0.35,
+          pseudoRandom(seed * 4.7) * Math.PI * 2,
+          (pseudoRandom(seed * 5.3) - 0.5) * 0.35
+        );
+        dummy.scale.set(scale * (0.85 + pseudoRandom(seed * 5.9) * 0.4), scale * 0.7, scale);
+        dummy.updateMatrix();
+        pathStonesRef.current.setMatrixAt(placed, dummy.matrix);
+
+        const tone = 0.78 + pseudoRandom(seed * 6.4) * 0.32;
+        tempColor.setRGB(tone, tone * 0.97, tone * 0.91);
+        pathStonesRef.current.setColorAt(placed, tempColor);
+        placed++;
+      }
+      pathStonesRef.current.instanceMatrix.needsUpdate = true;
+      if (pathStonesRef.current.instanceColor) pathStonesRef.current.instanceColor.needsUpdate = true;
+    }
+
     // --- H. Tall Wild Grass Blades ---
     if (grassRef.current) {
       let placed = 0;
@@ -375,6 +414,9 @@ export default function InstancedWildflowers({ skyMood, windSpeed = 1.0 }: Insta
     const sunDir = new THREE.Vector3(...theme.sunPosition).normalize();
     const sunCol = new THREE.Color(theme.sunColor);
     const ambCol = new THREE.Color(theme.ambientColor);
+    const fogCol = new THREE.Color(theme.fogColor);
+    const fogDensity =
+      skyMood === 'misty-dawn' ? 0.0085 : skyMood === 'lavender-twilight' ? 0.008 : 0.0064;
 
     const materials = [
       cobaltPoppyMat,
@@ -384,13 +426,16 @@ export default function InstancedWildflowers({ skyMood, windSpeed = 1.0 }: Insta
       chamomileMat,
       broadFoliageMat,
       pathPetalsMat,
+      pathStonesMat,
       grassMat,
     ];
     for (const mat of materials) {
       mat.uniforms.uSunDir.value.copy(sunDir);
       mat.uniforms.uSunColor.value.copy(sunCol);
       mat.uniforms.uAmbientColor.value.copy(ambCol);
-      mat.uniforms.uEmissiveGlow.value = theme.poppyGlow;
+      mat.uniforms.uFogColor.value.copy(fogCol);
+      mat.uniforms.uFogDensity.value = fogDensity;
+      mat.uniforms.uEmissiveGlow.value = mat === pathStonesMat ? 0.0 : theme.poppyGlow;
     }
   }, [
     skyMood,
@@ -401,6 +446,7 @@ export default function InstancedWildflowers({ skyMood, windSpeed = 1.0 }: Insta
     chamomileMat,
     broadFoliageMat,
     pathPetalsMat,
+    pathStonesMat,
     grassMat,
   ]);
 
@@ -426,7 +472,10 @@ export default function InstancedWildflowers({ skyMood, windSpeed = 1.0 }: Insta
     broadFoliageMat.uniforms.uWindStrength.value = windSpeed * 0.7;
 
     pathPetalsMat.uniforms.uTime.value = t;
-    pathPetalsMat.uniforms.uWindStrength.value = 0.1;
+    pathPetalsMat.uniforms.uWindStrength.value = 0.08;
+
+    pathStonesMat.uniforms.uTime.value = t;
+    pathStonesMat.uniforms.uWindStrength.value = 0.0;
 
     grassMat.uniforms.uTime.value = t;
     grassMat.uniforms.uWindStrength.value = windSpeed;
@@ -482,7 +531,13 @@ export default function InstancedWildflowers({ skyMood, windSpeed = 1.0 }: Insta
         args={[pathPetalGeo, pathPetalsMat, PETAL_COUNT]}
         receiveShadow
       />
-      {/* 8. Tall Wild Grass Blades */}
+      {/* 7B. Weathered Limestone Footpath Pebbles & Stones */}
+      <instancedMesh
+        ref={pathStonesRef}
+        args={[pathStoneGeo, pathStonesMat, STONE_COUNT]}
+        receiveShadow
+      />
+      {/* 8. Lush Multi-Blade Meadow Grass Tufts */}
       <instancedMesh
         ref={grassRef}
         args={[grassGeo, grassMat, GRASS_COUNT]}

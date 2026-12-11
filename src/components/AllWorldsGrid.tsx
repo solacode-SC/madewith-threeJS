@@ -45,7 +45,9 @@ export const AllWorldsGrid: React.FC<AllWorldsGridProps> = ({
       >
         <header className="atlas-modal-header">
           <div>
-            <span className="atlas-eyebrow">COLLECTION DIRECTORY • 06 WORLDS</span>
+            <span className="atlas-eyebrow">
+              COLLECTION DIRECTORY • {String(projects.length).padStart(2, '0')} WORLDS
+            </span>
             <h2 className="atlas-title">Browse All Interactive 3D Worlds</h2>
           </div>
 

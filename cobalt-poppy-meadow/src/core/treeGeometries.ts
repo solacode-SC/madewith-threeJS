@@ -195,6 +195,44 @@ export function createPainterlyCanopyPuffGeometry(radius: number, seed: number =
 }
 
 /**
+ * Creates a volumetric crossed botanical leaf-spray cluster geometry
+ * (3 intersecting gently-curved leaf cards) for realistic instanced tree crowns.
+ */
+export function createLeafClusterCardGeometry(size: number = 1.0): THREE.BufferGeometry {
+  const cards: THREE.BufferGeometry[] = [];
+  const angles = [
+    { rx: 0.15, ry: 0.0, rz: 0.08 },
+    { rx: -0.18, ry: Math.PI / 3, rz: -0.12 },
+    { rx: 0.22, ry: (Math.PI * 2) / 3, rz: 0.1 },
+  ];
+
+  for (const a of angles) {
+    const plane = new THREE.PlaneGeometry(size, size, 2, 2);
+    const pos = plane.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      // Slight organic cup curvature so leaf clusters catch directional light naturally
+      pos.setZ(i, -(x * x + y * y) * 0.25);
+      // Encode radial brightness for crown AO
+      const edgeBright = THREE.MathUtils.clamp(0.75 + (y / size + 0.5) * 0.35, 0.55, 1.0);
+      colors[i * 3] = edgeBright;
+      colors[i * 3 + 1] = edgeBright;
+      colors[i * 3 + 2] = edgeBright;
+    }
+    plane.rotateX(a.rx);
+    plane.rotateY(a.ry);
+    plane.rotateZ(a.rz);
+    plane.computeVertexNormals();
+    plane.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    cards.push(plane);
+  }
+
+  return mergeBufferGeometriesDirect(cards);
+}
+
+/**
  * Direct merger of buffer geometries with position, normal, uv, and color
  */
 export function mergeBufferGeometriesDirect(geometries: THREE.BufferGeometry[]): THREE.BufferGeometry {

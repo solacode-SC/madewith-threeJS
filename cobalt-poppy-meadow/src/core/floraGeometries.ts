@@ -190,34 +190,35 @@ export function createPoppyGeometry(
     geometries.push(petalGeo);
   }
 
-  // --- F. Dark Poppy Center Capsule Seed Dome ---
-  const centerGeo = new THREE.CylinderGeometry(0.065, 0.045, 0.05, 8);
+  // --- F. Realistic Poppy Seed Capsule Dome ---
+  const centerGeo = new THREE.SphereGeometry(0.056, 8, 6);
+  centerGeo.scale(1.0, 0.72, 1.0);
   centerGeo.rotateX(headTiltX);
   centerGeo.rotateZ(headTiltZ);
-  centerGeo.translate(headPos.x, headPos.y + 0.04, headPos.z);
+  centerGeo.translate(headPos.x, headPos.y + 0.045, headPos.z);
   applyVertexColor(centerGeo, darkCenterColor);
   geometries.push(centerGeo);
 
-  // --- G. Radiant Stamen Starburst Crown (Golden ring + Cream/White anther dots) ---
-  const stamenRingGeo = new THREE.TorusGeometry(0.075, 0.016, 4, 10);
+  // --- G. Delicate Botanical Stamen Filaments & Golden Pollen Anthers ---
+  const stamenRingGeo = new THREE.TorusGeometry(0.072, 0.013, 5, 12);
   stamenRingGeo.rotateX(Math.PI * 0.5 + headTiltX);
   stamenRingGeo.rotateZ(headTiltZ);
-  stamenRingGeo.translate(headPos.x, headPos.y + 0.045, headPos.z);
+  stamenRingGeo.translate(headPos.x, headPos.y + 0.046, headPos.z);
   applyVertexColor(stamenRingGeo, stamenStemColor);
   geometries.push(stamenRingGeo);
 
-  // Outer radiant white stamen dot ring (signature white gouache starburst dots from painting)
   const stamenCount = 12;
   for (let s = 0; s < stamenCount; s++) {
     const sAngle = (s / stamenCount) * Math.PI * 2;
-    const dotGeo = new THREE.BoxGeometry(0.018, 0.024, 0.018);
-    const rad = 0.088;
-    dotGeo.translate(Math.sin(sAngle) * rad, 0, Math.cos(sAngle) * rad);
-    dotGeo.rotateX(headTiltX);
-    dotGeo.rotateZ(headTiltZ);
-    dotGeo.translate(headPos.x, headPos.y + 0.052, headPos.z);
-    applyVertexColor(dotGeo, stamenTipColor);
-    geometries.push(dotGeo);
+    const antherGeo = new THREE.SphereGeometry(0.011, 5, 4);
+    antherGeo.scale(0.85, 1.35, 0.85);
+    const rad = 0.086;
+    antherGeo.translate(Math.sin(sAngle) * rad, 0.01, Math.cos(sAngle) * rad);
+    antherGeo.rotateX(headTiltX);
+    antherGeo.rotateZ(headTiltZ);
+    antherGeo.translate(headPos.x, headPos.y + 0.048, headPos.z);
+    applyVertexColor(antherGeo, stamenTipColor);
+    geometries.push(antherGeo);
   }
 
   return mergeBufferGeometries(geometries);
@@ -465,42 +466,97 @@ export function createBroadFoliageGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * 5. TALL WILD GRASS BLADE GEOMETRY
+ * 5. MULTI-BLADE NATURAL MEADOW GRASS TUFT GEOMETRY (3 curved blades per instance)
+ * Triples visual grassland lushness in a single GPU instanced draw call.
  */
 export function createGrassBladeGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.PlaneGeometry(0.065, 0.95, 2, 4);
-  const pos = geo.attributes.position;
-  const grassBase = new THREE.Color('#223B1E');
-  const grassTip = new THREE.Color('#7C9B58');
+  const blades: THREE.BufferGeometry[] = [];
+  const grassBase = new THREE.Color('#243B1B');
+  const grassMid = new THREE.Color('#4B7032');
+  const grassTip = new THREE.Color('#8BA658');
 
-  const colors = new Float32Array(pos.count * 3);
+  const specs = [
+    { width: 0.055, height: 0.96, bend: 0.24, rotY: 0.0, offX: 0.0, offZ: 0.0 },
+    { width: 0.048, height: 0.78, bend: 0.28, rotY: 2.15, offX: 0.045, offZ: -0.025 },
+    { width: 0.045, height: 0.64, bend: 0.21, rotY: 4.25, offX: -0.04, offZ: 0.035 },
+  ];
 
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i) + 0.475;
-    const t = y / 0.95;
+  for (const s of specs) {
+    const geo = new THREE.PlaneGeometry(s.width, s.height, 1, 4);
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
 
-    const x = pos.getX(i);
-    pos.setX(i, x * (1.0 - t * 0.75));
-    pos.setZ(i, Math.pow(t, 2) * 0.22);
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i) + s.height * 0.5;
+      const t = y / s.height;
+      const x = pos.getX(i);
 
-    const c = grassBase.clone().lerp(grassTip, t);
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
+      // Sharp natural taper to pointed tip + graceful arch
+      pos.setX(i, x * (1.0 - Math.pow(t, 1.35) * 0.92));
+      pos.setZ(i, Math.pow(t, 2.0) * s.bend);
+
+      const c = t < 0.55
+        ? grassBase.clone().lerp(grassMid, t / 0.55)
+        : grassMid.clone().lerp(grassTip, (t - 0.55) / 0.45);
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+    }
+
+    geo.translate(0, s.height * 0.5, 0);
+    geo.rotateY(s.rotY);
+    geo.translate(s.offX, 0, s.offZ);
+    geo.computeVertexNormals();
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    blades.push(geo);
   }
-  geo.translate(0, 0.475, 0);
+
+  return mergeBufferGeometries(blades);
+}
+
+/**
+ * 6. FALLEN PATH PETALS GEOMETRY (gently cupped fallen petal)
+ */
+export function createPathPetalGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(0.085, 0.11, 2, 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    pos.setZ(i, (x * x + y * y) * 3.5);
+  }
+  geo.rotateX(-Math.PI * 0.5);
   geo.computeVertexNormals();
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  applyVertexColor(geo, new THREE.Color('#2563EB'));
   return geo;
 }
 
 /**
- * 6. FALLEN PATH PETALS GEOMETRY
+ * 7. NATURAL WEATHERED LIMESTONE PATH PEBBLE / STONE GEOMETRY
  */
-export function createPathPetalGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.PlaneGeometry(0.08, 0.12, 2, 2);
-  geo.rotateX(-Math.PI * 0.5);
-  applyVertexColor(geo, new THREE.Color('#2563EB'));
+export function createPathStoneGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(0.14, 1);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const stoneTop = new THREE.Color('#CEC7B8');
+  const stoneBase = new THREE.Color('#7C7567');
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n = 1.0 + Math.sin(x * 19.0 + z * 13.0) * 0.16 + Math.cos(y * 17.0) * 0.12;
+    pos.setXYZ(i, x * n * 1.25, y * n * 0.55, z * n);
+
+    const t = THREE.MathUtils.clamp((y + 0.14) / 0.28, 0, 1);
+    const c = stoneBase.clone().lerp(stoneTop, t);
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+
+  geo.computeVertexNormals();
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   return geo;
 }
 

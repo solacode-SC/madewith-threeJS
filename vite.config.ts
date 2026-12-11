@@ -13,7 +13,6 @@ const WORLD_SLUGS = [
   'maple-valley-city',
   'sky-biplane-village',
   'cobalt-poppy-meadow',
-  'harvest-river-canal',
   'starlit-dither-tree',
 ]
 

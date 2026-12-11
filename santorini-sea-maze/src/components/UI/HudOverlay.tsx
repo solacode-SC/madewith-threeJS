@@ -73,6 +73,17 @@ export default function HudOverlay({
   }>({ row: 6, col: 3 });
 
   const [showAllPlacesModal, setShowAllPlacesModal] = useState<boolean>(false);
+  const [hudHidden, setHudHidden] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        setHudHidden((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -100,6 +111,41 @@ export default function HudOverlay({
       : sunMood === 'caldera-sunset'
         ? '🌅 Caldera Sunset'
         : '🌙 Starlight Blue';
+
+  if (hudHidden) {
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          top: '14px',
+          right: '18px',
+          zIndex: 20,
+          opacity: visible ? 1 : 0,
+          transition: 'opacity 0.4s ease',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setHudHidden(false)}
+          title="Show Controls (H)"
+          style={{
+            background: 'rgba(246, 251, 255, 0.92)',
+            color: '#123A63',
+            border: '1px solid rgba(124, 198, 242, 0.88)',
+            backdropFilter: 'blur(12px)',
+            padding: '8px 13px',
+            borderRadius: '999px',
+            fontSize: '11.5px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            boxShadow: '0 8px 20px rgba(18, 66, 120, 0.14)',
+          }}
+        >
+          👁️ Show Controls
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -386,6 +432,26 @@ export default function HudOverlay({
             }}
           >
             {moodLabel}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHudHidden(true)}
+            title="Hide Controls (H)"
+            style={{
+              background: 'rgba(246, 251, 255, 0.9)',
+              color: '#123A63',
+              border: '1px solid rgba(124, 198, 242, 0.85)',
+              backdropFilter: 'blur(12px)',
+              padding: '8px 12px',
+              borderRadius: '999px',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 8px 20px rgba(18, 66, 120, 0.12)',
+            }}
+          >
+            👁️ Hide Controls
           </button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   INITIAL_SKY_STARS,
   LANDMARK_ZONES,
@@ -43,6 +44,18 @@ export default function HudOverlay({
   onToggleAutoFly,
   onJumpToZone,
 }: HudOverlayProps) {
+  const [hudHidden, setHudHidden] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        setHudHidden((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const setInput = (key: keyof VirtualFlightInput, active: boolean) => {
     virtualInputRef.current[key] = active;
   };
@@ -56,6 +69,41 @@ export default function HudOverlay({
       : timeOfDay === 'sunset'
         ? '🌅 Golden Medina'
         : '✨ Starlit Fantasy';
+
+  if (hudHidden) {
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          top: '18px',
+          right: '22px',
+          zIndex: 20,
+          opacity: visible ? 1 : 0,
+          transition: 'opacity 0.4s ease',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setHudHidden(false)}
+          title="Show Controls (H)"
+          style={{
+            background: 'rgba(248, 252, 255, 0.88)',
+            color: '#103478',
+            border: '1px solid rgba(255, 255, 255, 0.85)',
+            backdropFilter: 'blur(12px)',
+            padding: '9px 15px',
+            borderRadius: '999px',
+            fontSize: '12px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            boxShadow: '0 8px 22px rgba(12, 48, 120, 0.15)',
+          }}
+        >
+          👁️ Show Controls
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -275,6 +323,27 @@ export default function HudOverlay({
             }}
           >
             {timeLabel}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHudHidden(true)}
+            title="Hide Controls (H)"
+            style={{
+              background: 'rgba(248, 252, 255, 0.88)',
+              color: '#103478',
+              border: '1px solid rgba(255, 255, 255, 0.85)',
+              backdropFilter: 'blur(12px)',
+              padding: '9px 14px',
+              borderRadius: '999px',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 8px 22px rgba(12, 48, 120, 0.15)',
+              transition: 'all 0.2s ease',
+            }}
+          >
+            👁️ Hide Controls
           </button>
         </div>
       </div>

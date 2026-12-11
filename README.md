@@ -15,14 +15,23 @@ An editorial Japanese game-concept-sheet showcase (`// 作品コンセプト図�
 
 ## Development Mode (`dev`)
 
-Install root dependencies and start the unified development server (automatically serves the showcase platform + all 6 Three.js worlds at `/worlds/<slug>/`):
+Run the one-command local dev workflow (installs root & missing world dependencies, builds any unbuilt worlds so every `/worlds/<slug>/` route works locally, prints direct URLs for each world, and starts Vite):
 
 ```bash
-npm install
-npm run dev
+# Start the showcase platform + all interactive worlds
+make dev
+
+# Force-rebuild all worlds from source before starting Vite
+make dev REBUILD=1
+
+# Run a single world directly with instant Vite HMR
+make dev WORLD=starlit-dither-tree
+
+# Use a custom port (default: 5173)
+make dev DEV_PORT=5174
 ```
 
-- Opens on `http://localhost:5173` (bound to `0.0.0.0` for LAN/WSL preview).
+- Opens on `http://localhost:5173` (bound to `0.0.0.0` for LAN/WSL preview), with each world available at `http://localhost:5173/worlds/<slug>/`.
 
 ---
 

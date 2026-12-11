@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { MOOD_THEMES, type SkyMood } from '../../domain/meadowConfig';
+import { type SkyMood } from '../../domain/meadowConfig';
 import { getMeadowHeight } from '../../domain/meadowLayout';
 
 interface FloatingNatureParticlesProps {
@@ -38,16 +38,37 @@ export default function FloatingNatureParticles({ skyMood }: FloatingNatureParti
     return { pollenGeo: geo, initialPollenPos: initial };
   }, []);
 
+  // Soft circular bokeh sprite texture so pollen & fireflies look natural (never square pixels)
+  const pollenTexture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(255, 253, 240, 1.0)');
+      grad.addColorStop(0.35, 'rgba(255, 246, 210, 0.72)');
+      grad.addColorStop(0.7, 'rgba(255, 238, 180, 0.18)');
+      grad.addColorStop(1, 'rgba(255, 238, 180, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+
   const pollenMat = useMemo(() => {
     return new THREE.PointsMaterial({
-      color: '#FFF8DB',
-      size: 0.07,
+      color: skyMood === 'lavender-twilight' ? '#C7F9CC' : '#FFF7D6',
+      map: pollenTexture,
+      size: skyMood === 'lavender-twilight' ? 0.14 : 0.09,
       transparent: true,
-      opacity: 0.65,
+      opacity: skyMood === 'lavender-twilight' ? 0.85 : 0.55,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-  }, []);
+  }, [pollenTexture, skyMood]);
 
   // 2. Fluttering Meadow Butterflies (12 animated butterflies)
   const BUTTERFLY_COUNT = 14;
@@ -63,9 +84,15 @@ export default function FloatingNatureParticles({ skyMood }: FloatingNatureParti
     }));
   }, []);
 
+  // Sculpted natural butterfly forewing + hindwing silhouette
   const wingGeo = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(0.14, 0.16);
-    geo.translate(0.07, 0, 0); // pivot on body
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.bezierCurveTo(0.05, 0.08, 0.16, 0.11, 0.15, 0.02);
+    shape.bezierCurveTo(0.14, -0.02, 0.09, -0.02, 0.08, -0.03);
+    shape.bezierCurveTo(0.13, -0.06, 0.11, -0.13, 0.04, -0.11);
+    shape.bezierCurveTo(0.01, -0.09, 0.0, -0.04, 0, 0);
+    const geo = new THREE.ShapeGeometry(shape, 8);
     return geo;
   }, []);
 
