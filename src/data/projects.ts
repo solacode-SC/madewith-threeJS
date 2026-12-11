@@ -30,6 +30,7 @@ export interface ProjectWorld {
     | 'sky-biplane-village'
     | 'cobalt-poppy-meadow'
     | 'harvest-river-canal'
+    | 'starlit-dither-tree'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -688,6 +689,69 @@ export const PROJECT_WORLDS: ProjectWorld[] = [
       portalGround: '#CA8A04',
       portalHighlight: '#F59E0B',
       inkAccent: '#D97706',
+    },
+  },
+  {
+    id: '11',
+    slug: 'starlit-dither-tree',
+    worldUrl: '/worlds/starlit-dither-tree/',
+    screenshotUrl: '/screenshots/starlit-dither-tree.png',
+    categoryJp: '// 1ビット月夜と紅月の竜 • 11',
+    categoryEn: '1-BIT DITHERED NOCTURNE',
+    sheetTitle: 'Starlit Dither Tree',
+    fullTitle: 'Starlit Dither Tree & the Blood-Moon Dragon',
+    shortSummary:
+      'Explore a living 1-bit Bayer-dithered nocturnal lake archipelago rendered in midnight navy, moonlight cream, and blazing crimson—featuring a sculpted tree, 3 satellite islands, jumping fish, a 3D cratered blood moon, a 5x mountain, a fire-breathing dragon, and a breaching lake monster.',
+    pillLeft: '4×4 Bayer Dither',
+    pillRight: 'Dragon & Leviathan',
+    toolBadges: ['Three.js', 'GLSL', 'Bayer 1-Bit'],
+    tags: ['1-Bit Bayer Dithering', 'Planar Lake Reflection', '3D Blood Moon', 'Flying Dragon', 'Lake Monster'],
+    highlights: [
+      { label: 'Rendering', value: 'Custom 4×4 Bayer + Red Channel' },
+      { label: 'Water', value: 'Live Planar Scanline Reflection' },
+      { label: 'Living Loop', value: '3-Round Dragon Roar × Leviathan' },
+    ],
+    conceptHeadlineJp: '1ビットの月夜に舞う紅月の竜と湖底の巨獣！！',
+    conceptHeadlineEn: '1-Bit Bayer-Dithered Nocturnal Lake × Blood-Moon Dragon & Breaching Leviathan',
+    conceptLead:
+      'Turn a solitary 1-bit pixel-art tree into a vast 360-degree Three.js archipelago where a winged dragon circles three times before perching atop a towering mountain to roar crimson fire toward a 3D blood moon as a giant sea monster erupts from the lake.',
+    featureBracketHeadline: '1-BIT BAYER SHADER × LIVING NOCTURNAL ARCHIPELAGO',
+    featureStory: [
+      'Engineered with a custom multi-pass WebGL pipeline that renders the entire 3D world onto a virtual pixel grid (1-Bit, Crisp, or Ultra), applying 4×4 ordered Bayer dithering to sculpted foliage, alpine cliffs, and the 3D cratered blood moon while keeping stars and horizontal water scanlines razor-sharp.',
+      'Orbit freely across four handcrafted lake islands—the iconic leaning Hero Tree with root mushrooms and a lantern-lit mooring pier, a draping Weeping Willow islet, a Twin Pine crag, and a Wind-Swept Bonsai island—surrounded by flapping night birds, falling leaves, rocking rowboat, lotuses, and jumping fish.',
+      'Every three flight rounds, the articulated 3D dragon ascends to the summit of the distant 5× mountain, spreads its bat-wings, and blasts a roaring red fire jet toward the rotating 3D blood-red moon—awakening a 12-segment fanged Lake Monster that breaches violently out of the shimmering crimson water.',
+    ],
+    protagonist: {
+      name: 'Blood-Moon Dragon',
+      titleJp: '紅月の翼竜',
+      role: 'Nocturnal Sky Sovereign',
+      badgeColor: '#E02424',
+      accentColor: '#EEF2E3',
+      trait: 'Hinged Bat-Wings, Red Fire Breath & 3-Round Summit Ritual',
+    },
+    landmarks: [
+      'Solitary Starlit Hero Tree & Lantern Pier',
+      'Weeping Willow, Twin Pine & Bonsai Islands',
+      'Colossal 5× Alpine Mountain & Summit Perch',
+      'Rotating 3D Cratered Blood-Red Moon',
+      'Abyssal Lake Monster Breach Zone',
+    ],
+    controls: [
+      { keys: 'Mouse Move', action: 'Smooth real-time 3D parallax across stars, tree & water' },
+      { keys: 'Drag / Scroll', action: 'Full 360-degree orbit & wide zoom out to the mountain peak' },
+      { keys: 'Click Lake', action: 'Spawn expanding 1-bit concentric ripple rings on the water' },
+      { keys: 'View Presets', action: 'Switch Hero, Islands, Mountain, Shore, Orbit, and Lake views' },
+      { keys: 'Fire Roar / Dither', action: 'Trigger dragon fire & monster breach or switch 1-Bit / Crisp / Ultra' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#E02424',
+      portalOuterRing: '#232A3D',
+      portalSkyTop: '#1A2030',
+      portalSkyBottom: '#232A3D',
+      portalGround: '#2D374E',
+      portalHighlight: '#EEF2E3',
+      inkAccent: '#E02424',
     },
   },
 ]

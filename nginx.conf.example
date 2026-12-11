@@ -1,24 +1,32 @@
-# Nginx Reverse Proxy / Static Hosting Example for VPS
-# Place in /etc/nginx/sites-available/madewith-threejs
+# Nginx Reverse Proxy Configuration for VPS
+# Installed automatically by `make vps-setup` to:
+#   /etc/nginx/sites-available/threejs.solaymanbuilds.com
 
 server {
     listen 80;
-    server_name your-domain.com;
+    listen [::]:80;
+    server_name threejs.solaymanbuilds.com;
 
-    # Option A: Reverse Proxy to `npm run prod` (node server.mjs on port 3000)
+    client_max_body_size 32M;
+
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
+
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
     }
-
-    # Option B: Serve ./dist directly via Nginx
-    # root /var/www/madewith-threeJS/dist;
-    # index index.html;
-    # location / {
-    #     try_files $uri $uri/ /index.html;
-    # }
 }

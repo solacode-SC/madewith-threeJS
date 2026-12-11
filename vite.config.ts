@@ -14,6 +14,7 @@ const WORLD_SLUGS = [
   'sky-biplane-village',
   'cobalt-poppy-meadow',
   'harvest-river-canal',
+  'starlit-dither-tree',
 ]
 
 const MIME_TYPES: Record<string, string> = {

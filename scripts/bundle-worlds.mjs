@@ -18,6 +18,7 @@ const WORLD_SLUGS = [
   'sky-biplane-village',
   'cobalt-poppy-meadow',
   'harvest-river-canal',
+  'starlit-dither-tree',
 ]
 
 const forceRebuild = process.argv.includes('--rebuild')
@@ -37,8 +38,21 @@ function copyDirRecursive(src, dest) {
 
 console.log('\n✦ [MadeWith-ThreeJS] Bundling interactive 3D worlds for production...\n')
 
+let bundledCount = 0
+
 for (const slug of WORLD_SLUGS) {
   const projectDir = path.resolve(rootDir, slug)
+  if (!fs.existsSync(path.join(projectDir, 'package.json'))) {
+    console.warn(`  ⚠ Skipping "${slug}" (directory or package.json not found)`)
+    continue
+  }
+
+  // Ensure sub-project dependencies are installed on fresh VPS clones
+  if (!fs.existsSync(path.join(projectDir, 'node_modules'))) {
+    console.log(`  ↓ Installing dependencies for "${slug}"...`)
+    execSync('npm install --no-audit --no-fund', { cwd: projectDir, stdio: 'inherit' })
+  }
+
   const projectDistDir = path.resolve(projectDir, 'dist')
 
   if (forceRebuild || !fs.existsSync(path.join(projectDistDir, 'index.html'))) {
@@ -51,7 +65,6 @@ for (const slug of WORLD_SLUGS) {
     process.exit(1)
   }
 
-  // Only copy into root dist/worlds/<slug> if root dist exists (or create it)
   const targetDir = path.resolve(outWorldsDir, slug)
   copyDirRecursive(projectDistDir, targetDir)
 
@@ -66,7 +79,8 @@ for (const slug of WORLD_SLUGS) {
     fs.writeFileSync(indexHtmlPath, html, 'utf-8')
   }
 
+  bundledCount++
   console.log(`  ✔ Bundled /worlds/${slug}/`)
 }
 
-console.log('\n✦ All 6 Three.js worlds successfully bundled into dist/worlds/!\n')
+console.log(`\n✦ ${bundledCount} Three.js worlds successfully bundled into dist/worlds/!\n`)

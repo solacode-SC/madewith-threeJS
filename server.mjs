@@ -131,6 +131,10 @@ server.listen(PORT, HOST, () => {
   console.log(`╠══════════════════════════════════════════════════════════════════╣`)
   console.log(`║  • Local / VPS URL : http://${HOST}:${PORT}                         ║`)
   console.log(`║  • Health Check    : http://${HOST}:${PORT}/healthz                 ║`)
-  console.log(`║  • Bundled Worlds  : 10 Interactive Three.js / R3F Experiences   ║`)
+  const worldsDir = path.resolve(DIST_DIR, 'worlds')
+  const worldCount = fs.existsSync(worldsDir)
+    ? fs.readdirSync(worldsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).length
+    : 0
+  console.log(`║  • Bundled Worlds  : ${worldCount} Interactive Three.js / R3F Experiences   ║`)
   console.log(`╚══════════════════════════════════════════════════════════════════╝\n`)
 })
