@@ -6,7 +6,7 @@ import zlib from 'node:zlib'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DIST_DIR = path.resolve(__dirname, 'dist')
-const PORT = Number(process.env.PORT || 3000)
+const PORT = Number(process.env.PORT || 3010)
 const HOST = process.env.HOST || '0.0.0.0'
 
 const MIME_TYPES = {

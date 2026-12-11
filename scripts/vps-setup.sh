@@ -3,7 +3,7 @@ set -euo pipefail
 
 DOMAIN="${DOMAIN:-threejs.solaymanbuilds.com}"
 EMAIL="${EMAIL:-elmouden00den@gmail.com}"
-APP_PORT="${APP_PORT:-3000}"
+APP_PORT="${APP_PORT:-3010}"
 PM2_APP_NAME="${PM2_APP_NAME:-madewith-threejs}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -107,13 +107,12 @@ $SUDO systemctl enable nginx
 $SUDO systemctl reload nginx
 echo "  ✔ Nginx configured and reloaded"
 
-echo "[6/8] Starting production server with PM2..."
+echo "[6/8] Starting production server with PM2 on port ${APP_PORT}..."
 cd "${REPO_DIR}"
 if pm2 describe "${PM2_APP_NAME}" >/dev/null 2>&1; then
-  pm2 reload ecosystem.config.cjs --update-env
-else
-  pm2 start ecosystem.config.cjs --update-env
+  pm2 delete "${PM2_APP_NAME}" >/dev/null 2>&1 || true
 fi
+APP_PORT="${APP_PORT}" PORT="${APP_PORT}" pm2 start ecosystem.config.cjs --update-env
 pm2 save
 
 # Configure PM2 to start automatically on VPS reboot
@@ -140,11 +139,18 @@ fi
 
 echo "[8/8] Running live health checks..."
 sleep 2
-curl -fsS "http://127.0.0.1:${APP_PORT}/healthz" && echo ""
-if curl -fsS "https://${DOMAIN}/healthz" >/dev/null 2>&1; then
+HEALTH_JSON="$(curl -fsS "http://127.0.0.1:${APP_PORT}/healthz" || true)"
+if echo "${HEALTH_JSON}" | grep -q "madewith-threejs-platform"; then
+  echo "  ✔ Local health verified on port ${APP_PORT}: ${HEALTH_JSON}"
+else
+  echo "  ✖ Health check failed on port ${APP_PORT}. Got: ${HEALTH_JSON:-<empty>}"
+  echo "    Check 'pm2 logs ${PM2_APP_NAME}' or choose a free port with: make vps-setup APP_PORT=3020"
+  exit 1
+fi
+if curl -fsS "https://${DOMAIN}/healthz" 2>/dev/null | grep -q "madewith-threejs-platform"; then
   echo "  ✔ Public HTTPS verified: https://${DOMAIN}"
 else
-  echo "  • Local server is live on port ${APP_PORT}. Public URL: http://${DOMAIN}"
+  echo "  • Local server is live on port ${APP_PORT}. Check Nginx proxy for https://${DOMAIN}"
 fi
 
 echo ""

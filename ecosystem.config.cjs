@@ -8,7 +8,7 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         HOST: '0.0.0.0',
-        PORT: 3000,
+        PORT: Number(process.env.APP_PORT || process.env.PORT || 3010),
       },
     },
   ],

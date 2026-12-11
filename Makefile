@@ -1,6 +1,6 @@
 DOMAIN ?= threejs.solaymanbuilds.com
 EMAIL ?= elmouden00den@gmail.com
-APP_PORT ?= 3000
+APP_PORT ?= 3010
 DEV_PORT ?= 5173
 PM2_APP_NAME ?= madewith-threejs
 WORLD ?=
@@ -44,11 +44,11 @@ build:
 	@npm run build:all
 
 start:
-	@pm2 start ecosystem.config.cjs --update-env
+	@APP_PORT="$(APP_PORT)" PORT="$(APP_PORT)" pm2 start ecosystem.config.cjs --update-env
 	@pm2 save
 
 restart:
-	@pm2 reload ecosystem.config.cjs --update-env || pm2 start ecosystem.config.cjs --update-env
+	@APP_PORT="$(APP_PORT)" PORT="$(APP_PORT)" pm2 reload ecosystem.config.cjs --update-env || APP_PORT="$(APP_PORT)" PORT="$(APP_PORT)" pm2 start ecosystem.config.cjs --update-env
 	@pm2 save
 
 stop:

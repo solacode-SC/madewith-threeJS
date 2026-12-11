@@ -2,7 +2,7 @@
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-threejs.solaymanbuilds.com}"
-APP_PORT="${APP_PORT:-3000}"
+APP_PORT="${APP_PORT:-3010}"
 PM2_APP_NAME="${PM2_APP_NAME:-madewith-threejs}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -34,14 +34,17 @@ npm install --no-audit --no-fund
 echo "[3/5] Rebuilding all Three.js worlds & showcase platform..."
 npm run build:all
 
-echo "[4/5] Reloading PM2 production server..."
+echo "[4/5] Reloading PM2 production server on port ${APP_PORT}..."
 if pm2 describe "${PM2_APP_NAME}" >/dev/null 2>&1; then
-  pm2 reload ecosystem.config.cjs --update-env
-else
-  pm2 start ecosystem.config.cjs --update-env
+  pm2 delete "${PM2_APP_NAME}" >/dev/null 2>&1 || true
 fi
+APP_PORT="${APP_PORT}" PORT="${APP_PORT}" pm2 start ecosystem.config.cjs --update-env
 pm2 save
 
+NGINX_SITE="/etc/nginx/sites-available/${DOMAIN}"
+if [[ -f "${NGINX_SITE}" ]]; then
+  $SUDO sed -i -E "s|proxy_pass http://127\.0\.0\.1:[0-9]+;|proxy_pass http://127.0.0.1:${APP_PORT};|g" "${NGINX_SITE}"
+fi
 if command -v nginx >/dev/null 2>&1; then
   $SUDO nginx -t >/dev/null 2>&1 && $SUDO systemctl reload nginx || true
 fi
