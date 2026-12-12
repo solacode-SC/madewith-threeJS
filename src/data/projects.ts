@@ -30,6 +30,7 @@ export interface ProjectWorld {
     | 'sky-biplane-village'
     | 'cobalt-poppy-meadow'
     | 'starlit-dither-tree'
+    | 'cosmic-whale-reef'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -688,6 +689,69 @@ const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
       portalGround: '#2D374E',
       portalHighlight: '#EEF2E3',
       inkAccent: '#E02424',
+    },
+  },
+  {
+    id: '11',
+    slug: 'cosmic-whale-reef',
+    worldUrl: '/worlds/cosmic-whale-reef/',
+    screenshotUrl: '/screenshots/cosmic-whale-reef.png',
+    categoryJp: '// 星海クジラと珊瑚の宇宙 • 11',
+    categoryEn: 'PIXEL-DITHERED ASTRAL OCEAN',
+    sheetTitle: 'Cosmic Whale Reef',
+    fullTitle: 'Astral Whale & the Nebula Reef',
+    shortSummary:
+      'Glide through a luminous 4×4 Bayer-dithered pixel-art cosmos where an articulated teal-to-violet humpback whale swims past a golden crescent moon, ringed ocean & coral planets, 340 swirling cosmic fish, and swaying underwater kelp.',
+    pillLeft: '4×4 Color Dither',
+    pillRight: '340+ Cosmic Fish',
+    toolBadges: ['Three.js', 'GLSL', 'Pixel Dither'],
+    tags: ['Pixel-Art Dither Shader', 'Articulated Whale', 'Swirling Fish Streams', 'Celestial Planets', 'Swaying Kelp Reef'],
+    highlights: [
+      { label: 'Rendering', value: 'Custom 4×4 Bayer Color Dither' },
+      { label: 'Hero Creature', value: 'GPU-Undulating Baleen Whale' },
+      { label: 'Living Motion', value: '340 Fish • Swaying Reef • Star Breach' },
+    ],
+    conceptHeadlineJp: '星屑の海を泳ぐ巨大な宇宙クジラと月影の珊瑚礁！！',
+    conceptHeadlineEn: 'Pixel-Dithered Astral Whale × Crescent Moon, Ringed Planets & Swirling Fish Currents',
+    conceptLead:
+      'A dreamy pixel-art cosmic ocean brought to life in full 360-degree Three.js—complete with GPU spine-wave whale swimming, three orbital fish shoals, glowing nebula ribbons, and interactive Star Breach bursts.',
+    featureBracketHeadline: 'PIXEL-ART BAYER SHADER × LIVING COSMIC OCEAN',
+    featureStory: [
+      'Faithfully translates the pastel-lavender and magenta pixel-art aesthetic into a real-time 3D WebGL pipeline with switchable Pixel (196p), Crisp (320p), and HD rendering modes powered by a custom 4×4 ordered Bayer color-dithering pass.',
+      'Sculpts an organic 3D baleen whale with a teal-to-indigo-to-violet dorsal gradient, pleated blush-cream throat grooves, twinkling skin constellations, feathering pectoral flippers, and smooth GPU spine-wave swimming animation.',
+      'Surrounds the whale with a 3D cratered pale-gold crescent moon and companion orb, a massive ringed deep-ocean planet, terracotta and amber coral worlds, 340 instanced fish flowing in three 3D ribbon currents, and a 360-degree swaying kelp & burgundy coral reef.',
+    ],
+    protagonist: {
+      name: 'Astral Leviathan',
+      titleJp: '星海のクジラ',
+      role: 'Nebula Reef Voyager',
+      badgeColor: '#6E429A',
+      accentColor: '#FAE686',
+      trait: 'GPU Spine-Wave Swimming & Star Breach Bursts',
+    },
+    landmarks: [
+      'Articulated Teal-to-Violet Cosmic Whale',
+      'Golden Crescent Moon & Companion Orb',
+      'Ringed Deep-Ocean & Terracotta Planets',
+      'Three Swirling Cosmic Fish Currents (340 Fish)',
+      'Swaying Emerald Kelp & Burgundy Coral Reef',
+    ],
+    controls: [
+      { keys: 'Mouse Move', action: 'Smooth 3D parallax across whale, planets, fish & foreground kelp' },
+      { keys: 'Drag / Scroll', action: 'Full 360-degree orbit & zoom around the cosmic ocean' },
+      { keys: 'Click Whale', action: 'Trigger a luminous Star Breach surge & pixel stardust burst' },
+      { keys: 'View Presets', action: 'Switch Artwork, Whale Close, Crescent, Reef Up, and Cosmic Orbit' },
+      { keys: 'Render Style', action: 'Toggle Pixel (4×4 Bayer), Crisp, or smooth HD 3D rendering' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#7E4BB8',
+      portalOuterRing: '#2A1848',
+      portalSkyTop: '#B774E8',
+      portalSkyBottom: '#6E429A',
+      portalGround: '#1F4D3A',
+      portalHighlight: '#FAE686',
+      inkAccent: '#6E429A',
     },
   },
 ]

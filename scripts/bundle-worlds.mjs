@@ -18,6 +18,7 @@ const WORLD_SLUGS = [
   'sky-biplane-village',
   'cobalt-poppy-meadow',
   'starlit-dither-tree',
+  'cosmic-whale-reef',
 ]
 
 const forceRebuild = process.argv.includes('--rebuild')
