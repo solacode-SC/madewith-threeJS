@@ -182,9 +182,9 @@ export function CameraRig({
       dampingFactor={0.07}
       enablePan={false}
       minDistance={6.5}
-      maxDistance={48}
-      minPolarAngle={0.25}
-      maxPolarAngle={Math.PI * 0.63}
+      maxDistance={76}
+      minPolarAngle={0.22}
+      maxPolarAngle={Math.PI * 0.65}
       rotateSpeed={0.72}
       zoomSpeed={0.82}
       onStart={() => {

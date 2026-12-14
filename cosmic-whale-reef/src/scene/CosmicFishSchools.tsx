@@ -133,43 +133,47 @@ export function CosmicFishSchools({
     [],
   )
 
-  // Three rich, shimmering 3D ocean schooling currents weaving through the whale's hunting zone!
+  // Three expansive 3D ocean schooling currents weaving through BOTH the foreground seagrass reef
+  // AND far out around the distant planets & crescent moon so the whale feeds along its entire voyage!
   const streams = useMemo(() => {
-    // Stream 0: Dense shimmering bait-ball ribbon right across mid-ocean where the whale hunts
+    // Stream 0: Foreground reef & mid-ocean shimmering bait-ball highway
     const s0 = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(-8.2, 0.6, 4.8),
-        new THREE.Vector3(-0.5, 2.2, 4.4),
-        new THREE.Vector3(7.5, 1.8, 0.8),
-        new THREE.Vector3(6.2, -0.6, -5.8),
-        new THREE.Vector3(-3.2, 0.4, -7.2),
-        new THREE.Vector3(-10.2, 1.2, -1.8),
+        new THREE.Vector3(-12.5, -0.8, 5.5),
+        new THREE.Vector3(-2.0, 1.4, 7.6),
+        new THREE.Vector3(10.5, 2.2, 4.5),
+        new THREE.Vector3(16.0, 1.2, -8.5),
+        new THREE.Vector3(3.5, 0.2, -13.5),
+        new THREE.Vector3(-14.5, 0.4, -7.5),
       ],
       true,
     )
 
-    // Stream 1: Lower-mid pelagic shoal gliding gracefully above the swaying seagrass meadow
+    // Stream 1: Deep-space planetary river weaving around the Warm Coral Planet, Crescent Moon & Ocean Planet!
     const s1 = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(-9.5, -2.6, 3.2),
-        new THREE.Vector3(-1.2, -3.2, 5.8),
-        new THREE.Vector3(8.2, -2.2, 2.6),
-        new THREE.Vector3(10.8, 0.4, -4.2),
-        new THREE.Vector3(2.4, 2.4, -6.5),
-        new THREE.Vector3(-6.8, -1.0, -4.4),
+        new THREE.Vector3(16.5, 2.6, -12.0),
+        new THREE.Vector3(28.5, 3.4, -24.5),
+        new THREE.Vector3(31.5, 6.2, -38.0),
+        new THREE.Vector3(21.5, 12.2, -41.5),
+        new THREE.Vector3(10.0, 13.8, -26.5),
+        new THREE.Vector3(-4.5, 8.8, -22.5),
+        new THREE.Vector3(-15.5, 9.2, -40.5),
+        new THREE.Vector3(-26.5, 5.2, -31.0),
+        new THREE.Vector3(-21.5, 0.8, -14.0),
       ],
       true,
     )
 
-    // Stream 2: Grand wide 360-degree outer ocean current
+    // Stream 2: Low pelagic shoal gliding right above the swaying seagrass meadow
     const s2 = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(12.2, -1.0, 5.4),
-        new THREE.Vector3(8.6, 3.6, -5.2),
-        new THREE.Vector3(-1.8, 4.8, -8.5),
-        new THREE.Vector3(-12.0, 1.6, -3.8),
-        new THREE.Vector3(-10.4, -2.4, 5.6),
-        new THREE.Vector3(2.8, -3.4, 8.2),
+        new THREE.Vector3(14.5, -2.2, 6.8),
+        new THREE.Vector3(11.5, 1.4, -10.5),
+        new THREE.Vector3(-2.5, -1.8, -16.5),
+        new THREE.Vector3(-18.5, -1.6, -6.5),
+        new THREE.Vector3(-14.5, -2.8, 7.2),
+        new THREE.Vector3(2.2, -3.2, 10.5),
       ],
       true,
     )
@@ -199,20 +203,20 @@ export function CosmicFishSchools({
     [],
   )
 
-  const totalCount = 420
+  const totalCount = 520
   const agents = useMemo<FishAgent[]>(() => {
     const rng = seededRandom(4242)
     const list: FishAgent[] = []
     for (let i = 0; i < totalCount; i++) {
-      const streamIdx = i < 185 ? 0 : i < 325 ? 1 : 2
+      const streamIdx = i < 180 ? 0 : i < 380 ? 1 : 2
       list.push({
         streamIdx,
         uOffset: rng(),
-        speed: (0.058 + rng() * 0.044) * (streamIdx === 2 ? 0.78 : 1.0),
-        radialOffset: 0.16 + rng() * (streamIdx === 2 ? 1.35 : 1.15),
+        speed: (0.042 + rng() * 0.036) * (streamIdx === 1 ? 0.62 : 1.0),
+        radialOffset: 0.2 + rng() * (streamIdx === 1 ? 1.85 : 1.35),
         radialAngle: rng() * Math.PI * 2,
-        orbitSpeed: (rng() - 0.5) * 1.4,
-        scale: 0.42 + rng() * 0.52,
+        orbitSpeed: (rng() - 0.5) * 1.35,
+        scale: 0.44 + rng() * 0.54,
         suctionOffset: new THREE.Vector3(),
         eatenTimer: 0,
       })

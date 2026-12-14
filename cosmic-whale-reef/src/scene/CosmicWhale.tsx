@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
-import { REEF_LAYOUT, type WhaleFeedingState } from './palette'
+import { CELESTIAL_LAYOUT, REEF_LAYOUT, type WhaleFeedingState } from './palette'
 
 /**
  * Spine centerline height for t in [0 (snout), 1 (tail peduncle)].
@@ -560,17 +560,25 @@ function buildSideWingGeometry(side: 1 | -1): THREE.BufferGeometry {
 }
 
 /**
- * Wide, open-ocean figure-8 hunting cruise path above the seagrass floor,
- * completely clear of the distant planets while weaving directly through all 3 fish shoals.
+ * Grand expansive 3D cosmic voyage path: glides low over the sunlit seagrass meadow,
+ * sweeps wide out into deep space, circles around the Warm Coral Planet, soars past
+ * the Golden Crescent Moon, banks behind the Monumental Ringed Ocean Planet, and
+ * returns across the lush reef.
  */
 function buildWhaleCruiseCurve(): THREE.CatmullRomCurve3 {
   const pts = [
-    new THREE.Vector3(-4.5, 1.4, 5.2),
-    new THREE.Vector3(5.8, 2.8, 3.4),
-    new THREE.Vector3(10.5, 0.8, -3.5),
-    new THREE.Vector3(2.5, -1.2, -7.8),
-    new THREE.Vector3(-7.6, 1.2, -5.8),
-    new THREE.Vector3(-10.8, -0.4, 1.8),
+    new THREE.Vector3(-6.0, -1.0, 8.2),     // Hero foreground glide over seagrass meadow
+    new THREE.Vector3(7.5, 1.8, 6.2),       // Rising across sunlit god-rays & fish shoal
+    new THREE.Vector3(18.5, 3.6, -5.5),     // Heading far out toward the planets
+    new THREE.Vector3(27.0, 2.8, -22.5),    // Approaching Warm Coral Ringed Planet
+    new THREE.Vector3(33.0, 5.0, -37.0),    // Banking wide behind Warm Coral Planet
+    new THREE.Vector3(24.5, 11.4, -42.5),   // Climbing behind the Golden Crescent Moon
+    new THREE.Vector3(11.2, 14.2, -26.5),   // Soaring past the Crescent Moon's embrace
+    new THREE.Vector3(-2.5, 9.2, -22.0),    // Crossing open nebula space toward Ocean Planet
+    new THREE.Vector3(-14.2, 9.6, -40.0),   // Circling behind the Ringed Ocean Planet
+    new THREE.Vector3(-26.8, 6.2, -32.8),   // Sweeping outside the Ocean Planet's cyan rings
+    new THREE.Vector3(-24.0, 1.2, -15.5),   // Descending back from deep space toward the reef
+    new THREE.Vector3(-17.0, -1.4, 2.0),    // Wide sweeping return over left seagrass meadow
   ]
   return new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.5)
 }
@@ -602,9 +610,36 @@ export function CosmicWhale({
   const orbitTimeRef = useRef(0)
 
   // Smooth autonomous world-space whale position & heading so the whale can gracefully
-  // deflect off its base cruise path to chase & gulp nearby fish shoals!
-  const currentPosRef = useRef(new THREE.Vector3(-4.5, 1.4, 5.2))
-  const currentDirRef = useRef(new THREE.Vector3(0.88, 0.14, -0.25).normalize())
+  // deflect off its grand planetary voyage path to chase & gulp nearby fish shoals!
+  const currentPosRef = useRef(new THREE.Vector3(-6.0, -1.0, 8.2))
+  const currentDirRef = useRef(new THREE.Vector3(0.92, 0.18, -0.15).normalize())
+
+  const celestialObstacles = useMemo(
+    () => [
+      {
+        center: new THREE.Vector3(...CELESTIAL_LAYOUT.oceanPlanet.center),
+        minDist: CELESTIAL_LAYOUT.oceanPlanet.ringOuterRadius + 2.8,
+      },
+      {
+        center: new THREE.Vector3(...CELESTIAL_LAYOUT.terracottaPlanet.center),
+        minDist: CELESTIAL_LAYOUT.terracottaPlanet.radius + 3.4,
+      },
+      {
+        center: new THREE.Vector3(...CELESTIAL_LAYOUT.crescentMoon.center),
+        minDist: CELESTIAL_LAYOUT.crescentMoon.radius + 3.4,
+      },
+      {
+        center: new THREE.Vector3(...CELESTIAL_LAYOUT.lowerCoralPlanet.center),
+        minDist: CELESTIAL_LAYOUT.lowerCoralPlanet.ringOuterRadius + 2.8,
+      },
+      {
+        center: new THREE.Vector3(...CELESTIAL_LAYOUT.farGasGiant.center),
+        minDist: CELESTIAL_LAYOUT.farGasGiant.radius + 4.0,
+      },
+    ],
+    [],
+  )
+  const avoidVec = useMemo(() => new THREE.Vector3(), [])
 
   const bodyGeo = useMemo(() => buildWhaleBodyGeometry(), [])
   const baleenGeo = useMemo(() => buildBaleenMouthGeometry(), [])
@@ -690,10 +725,10 @@ export function CosmicWhale({
     const breachEase = Math.sin(breachTimerRef.current * Math.PI)
     const feedState = feedingStateRef.current
 
-    // 1. Advance base ocean cruise point
+    // 1. Advance grand cosmic voyage point (~52s full tour circling all planets & seagrass reef)
     if (swimEnabled) {
-      const lungeBoost = mouthOpenRef.current * 0.025 + breachEase * 0.045
-      orbitTimeRef.current = (orbitTimeRef.current + dt * (0.048 + lungeBoost)) % 1
+      const lungeBoost = mouthOpenRef.current * 0.008 + breachEase * 0.015
+      orbitTimeRef.current = (orbitTimeRef.current + dt * (0.019 + lungeBoost)) % 1
     }
 
     const u = orbitTimeRef.current
@@ -738,18 +773,28 @@ export function CosmicWhale({
       : 0
     swallowPouchRef.current += (targetSwallow - swallowPouchRef.current) * (1 - Math.exp(-5.0 * dt))
 
-    // Keep whale cleanly above the seagrass seabed floor
+    // Keep whale cleanly above the seagrass seabed floor and strictly clear of all planets & rings
     if (cruisePos.y < REEF_LAYOUT.floatFloorY + 1.6) {
       cruisePos.y = REEF_LAYOUT.floatFloorY + 1.6
     }
+    for (let k = 0; k < celestialObstacles.length; k++) {
+      const obs = celestialObstacles[k]
+      avoidVec.subVectors(cruisePos, obs.center)
+      const dist = avoidVec.length()
+      if (dist < obs.minDist) {
+        if (dist < 0.001) avoidVec.set(0, 1, 0)
+        else avoidVec.divideScalar(dist)
+        cruisePos.copy(obs.center).addScaledVector(avoidVec, obs.minDist)
+      }
+    }
 
     if (swimEnabled) {
-      // Smoothly move whale toward target cruise/hunt position
-      const posAlpha = 1 - Math.exp(-1.9 * dt)
+      // Smoothly glide whale along the grand planetary path & hunting deflections
+      const posAlpha = 1 - Math.exp(-2.1 * dt)
       desiredDir.subVectors(cruisePos, currentPosRef.current)
-      if (desiredDir.lengthSq() > 0.04) {
+      if (desiredDir.lengthSq() > 0.08) {
         desiredDir.normalize()
-        currentDirRef.current.lerp(desiredDir, 1 - Math.exp(-2.6 * dt)).normalize()
+        currentDirRef.current.lerp(desiredDir, 1 - Math.exp(-2.8 * dt)).normalize()
       } else {
         currentDirRef.current.lerp(cruiseTan, 1 - Math.exp(-2.4 * dt)).normalize()
       }

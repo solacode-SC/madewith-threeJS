@@ -117,7 +117,7 @@ const GROUND_FRAG = /* glsl */ `
 
     // Deep oceanic atmospheric perspective fog blending seamlessly into horizon depth
     float radial = length(xz);
-    float horizonFade = smoothstep(26.0, 52.0, radial);
+    float horizonFade = smoothstep(34.0, 64.0, radial);
     vec3 oceanDepthFog = vec3(0.08, 0.12, 0.26);
     col = mix(col, oceanDepthFog, horizonFade);
 
@@ -205,7 +205,7 @@ const SEAGRASS_FRAG = /* glsl */ `
 
     // Seamless ocean depth fog fade at outer meadow edges
     float radial = length(vWorldPos.xz);
-    float fog = smoothstep(24.0, 48.0, radial);
+    float fog = smoothstep(30.0, 56.0, radial);
     col = mix(col, vec3(0.08, 0.12, 0.26), fog);
 
     gl_FragColor = vec4(col, 1.0);
@@ -312,7 +312,7 @@ const ANEMONE_FRAG = /* glsl */ `
 `
 
 function buildGroundGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.PlaneGeometry(116, 116, 128, 128)
+  const geo = new THREE.PlaneGeometry(144, 144, 136, 136)
   geo.rotateX(-Math.PI / 2)
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
@@ -615,7 +615,7 @@ export function CosmicReef({ currentEnabled }: CosmicReefProps) {
       for (let i = 0; i < seagrassCount; i++) {
         // Organic patch clustering using polar + slight clumping around sandy meadow beds
         const angle = rng() * Math.PI * 2
-        const radius = Math.pow(rng(), 0.62) * 32.0
+        const radius = Math.pow(rng(), 0.62) * 39.0
         const x = Math.cos(angle) * radius
         const z = Math.sin(angle) * radius
         const y = getGroundHeight(x, z)

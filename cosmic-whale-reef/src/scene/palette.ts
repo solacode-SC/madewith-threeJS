@@ -36,8 +36,8 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   artwork: {
     id: 'artwork',
     label: 'Cosmic Vista',
-    position: [0.0, 1.2, 24.5],
-    target: [0.0, -1.8, -4.0],
+    position: [0.0, 2.2, 26.5],
+    target: [0.0, -0.6, -12.0],
   },
   follow: {
     id: 'follow',
@@ -62,8 +62,8 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   orbit: {
     id: 'orbit',
     label: 'Cosmic Orbit',
-    position: [19.0, 5.8, 22.0],
-    target: [0.0, -0.8, -2.0],
+    position: [26.0, 8.5, 24.0],
+    target: [0.0, 1.5, -14.0],
     autoOrbit: true,
   },
 }
