@@ -28,11 +28,13 @@ export const ConceptSheet: React.FC<ConceptSheetProps> = ({
           }
         })
       },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+      { threshold: 0.1, rootMargin: '0px 0px -30px 0px' }
     )
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+
+  const totalPadded = String(totalProjects).padStart(2, '0')
 
   return (
     <article
@@ -46,29 +48,36 @@ export const ConceptSheet: React.FC<ConceptSheetProps> = ({
           '--project-accent': project.palette.accentBar,
           '--project-ink': project.palette.inkAccent,
           '--project-badge': project.protagonist.badgeColor,
+          '--project-highlight': project.palette.portalHighlight,
         } as React.CSSProperties
       }
     >
+      <div className="project-card-top-accent" aria-hidden="true" />
+
       <div className="project-card-grid">
         {/* Clean Editorial Details Column */}
         <div className="project-info-col">
           <div className="project-eyebrow-row">
             <span className="project-index-pill">
-              {project.id} <span className="index-slash">/</span> 0{totalProjects}
+              {project.id} <span className="index-slash">/</span> {totalPadded}
             </span>
             <span className="project-category-label">{project.categoryEn}</span>
+            {index === 0 && <span className="project-latest-badge">LATEST</span>}
           </div>
 
-          <h2 className="project-title">
-            <a
-              href={project.worldUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="project-title-link"
-            >
-              {project.fullTitle}
-            </a>
-          </h2>
+          <div className="project-title-block">
+            <h2 className="project-title">
+              <a
+                href={project.worldUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="project-title-link"
+              >
+                {project.fullTitle}
+              </a>
+            </h2>
+            <p className="project-jp-kicker">{project.categoryJp}</p>
+          </div>
 
           <p className="project-summary">{project.shortSummary}</p>
 
@@ -130,7 +139,7 @@ export const ConceptSheet: React.FC<ConceptSheetProps> = ({
                 <div className="landmarks-compact-list">
                   {project.landmarks.map((lm, idx) => (
                     <span key={lm} className="landmark-pill">
-                      <span className="landmark-num">0{idx + 1}</span>
+                      <span className="landmark-num">{String(idx + 1).padStart(2, '0')}</span>
                       <span>{lm}</span>
                     </span>
                   ))}

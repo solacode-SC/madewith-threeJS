@@ -1,32 +1,104 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PROJECT_WORLDS, type ProjectWorld } from './data/projects'
 import { HeroSection } from './components/HeroSection'
 import { ConceptSheet } from './components/ConceptSheet'
 import { AllWorldsGrid } from './components/AllWorldsGrid'
 
+type CategoryKey = 'all' | 'space' | 'mazes' | 'coastal' | 'nature' | 'shaders'
+
+const COLLECTION_CATEGORIES: {
+  key: CategoryKey
+  label: string
+  match: (p: ProjectWorld) => boolean
+}[] = [
+  { key: 'all', label: 'All Worlds', match: () => true },
+  {
+    key: 'space',
+    label: 'Space & Cosmic',
+    match: (p) =>
+      ['galactic-solar-helix', 'cosmic-whale-reef', 'starlit-dither-tree'].includes(p.slug),
+  },
+  {
+    key: 'mazes',
+    label: '3D Mazes',
+    match: (p) => p.tags.some((t) => t.toLowerCase().includes('maze')),
+  },
+  {
+    key: 'coastal',
+    label: 'Coastal & Ocean',
+    match: (p) => p.tags.some((t) => t.toLowerCase().includes('coastal')),
+  },
+  {
+    key: 'nature',
+    label: 'Nature & Flight',
+    match: (p) =>
+      ['cobalt-poppy-meadow', 'maple-valley-city', 'sky-biplane-village', 'blue-medina-road'].includes(
+        p.slug
+      ),
+  },
+  {
+    key: 'shaders',
+    label: 'Custom Shaders',
+    match: (p) =>
+      p.toolBadges.some(
+        (b) =>
+          b.toLowerCase().includes('glsl') ||
+          b.toLowerCase().includes('dither') ||
+          b.toLowerCase().includes('bloom')
+      ),
+  },
+]
+
+function getInitialTheme(): 'light' | 'dark' {
+  try {
+    const saved = window.localStorage.getItem('mw3js-theme')
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch {
+    // ignore storage errors
+  }
+  return 'dark'
+}
+
 export default function App() {
   const [activeSection, setActiveSection] = useState<string>('hero')
   const [showAtlasGrid, setShowAtlasGrid] = useState(false)
   const [layoutMode, setLayoutMode] = useState<'editorial' | 'grid'>('editorial')
-  const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  const [activeCategory, setActiveCategory] = useState<CategoryKey>('all')
+  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme)
+  const [scrollProgress, setScrollProgress] = useState(0)
+
+  const filteredWorlds = useMemo(() => {
+    const cat =
+      COLLECTION_CATEGORIES.find((c) => c.key === activeCategory) ?? COLLECTION_CATEGORIES[0]
+    return PROJECT_WORLDS.filter(cat.match)
+  }, [activeCategory])
+
+  const scrollToCollection = useCallback(() => {
+    const el = document.getElementById('projects-collection')
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [])
 
   const scrollToProject = useCallback(
     (slug: ProjectWorld['slug']) => {
-      if (layoutMode === 'grid') {
-        const gridEl = document.getElementById('projects-collection')
-        if (gridEl) {
-          gridEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      // Ensure the target world is visible if a category filter hid it
+      const isVisible = filteredWorlds.some((p) => p.slug === slug)
+      if (!isVisible) {
+        setActiveCategory('all')
+      }
+      window.setTimeout(() => {
+        const el = document.getElementById(`project-${slug}`)
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          setActiveSection(slug)
+        } else {
+          const gridEl = document.getElementById('projects-collection')
+          gridEl?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }
-        setActiveSection(slug)
-        return
-      }
-      const el = document.getElementById(`project-${slug}`)
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        setActiveSection(slug)
-      }
+      }, isVisible ? 0 : 40)
     },
-    [layoutMode]
+    [filteredWorlds]
   )
 
   const scrollToHero = useCallback(() => {
@@ -36,15 +108,19 @@ export default function App() {
 
   useEffect(() => {
     const handleScroll = () => {
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight
+      const prog = docHeight > 0 ? Math.max(0, Math.min(1, window.scrollY / docHeight)) : 0
+      setScrollProgress(prog)
+
       if (window.scrollY < 320) {
         setActiveSection('hero')
         return
       }
-      for (const proj of PROJECT_WORLDS) {
+      for (const proj of filteredWorlds) {
         const el = document.getElementById(`project-${proj.slug}`)
         if (el) {
           const rect = el.getBoundingClientRect()
-          if (rect.top <= window.innerHeight * 0.48 && rect.bottom >= 180) {
+          if (rect.top <= window.innerHeight * 0.48 && rect.bottom >= 160) {
             setActiveSection(proj.slug)
             break
           }
@@ -54,10 +130,15 @@ export default function App() {
 
     window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
-  }, [])
+  }, [filteredWorlds])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setShowAtlasGrid((v) => !v)
+        return
+      }
       if (showAtlasGrid && e.key === 'Escape') {
         setShowAtlasGrid(false)
       }
@@ -68,14 +149,38 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
+    try {
+      window.localStorage.setItem('mw3js-theme', theme)
+    } catch {
+      // ignore storage errors
+    }
   }, [theme])
 
   const activePaletteProject =
     PROJECT_WORLDS.find((p) => p.slug === activeSection) || PROJECT_WORLDS[0]
 
   return (
-    <div className={`platform-shell theme-${theme}`}>
-      {/* Subtle Ambient Background Orbs */}
+    <div
+      className={`platform-shell theme-${theme}`}
+      style={
+        {
+          '--active-accent': activePaletteProject.palette.accentBar,
+        } as React.CSSProperties
+      }
+    >
+      {/* Top 2px Luminous Reading Progress Ribbon */}
+      <div className="scroll-progress-track" aria-hidden="true">
+        <div
+          className="scroll-progress-fill"
+          style={{
+            transform: `scaleX(${scrollProgress})`,
+            background: `linear-gradient(90deg, ${activePaletteProject.palette.accentBar}, ${activePaletteProject.palette.portalHighlight})`,
+          }}
+        />
+      </div>
+
+      {/* Subtle Studio Grid Backdrop & Dynamic World Ambient Orbs */}
+      <div className="studio-backdrop-grid" aria-hidden="true" />
       <div
         className="ambient-glow glow-one"
         style={{ background: activePaletteProject.palette.portalSkyBottom }}
@@ -85,39 +190,70 @@ export default function App() {
         style={{ background: activePaletteProject.palette.accentBar }}
       />
 
-      {/* Sticky Top Studio Navigation Bar */}
+      {/* Streamlined Sticky Studio Navigation Dock */}
       <header className="top-studio-dock-wrap">
         <nav className="top-studio-dock" aria-label="Portfolio Navigation">
-          <button
-            type="button"
-            className="studio-brand-btn"
-            onClick={scrollToHero}
-            title="Back to top"
-          >
-            <span className="studio-brand-mark">✦</span>
-            <span className="studio-brand-title">MADE WITH THREE.JS</span>
-          </button>
+          <div className="dock-left">
+            <button
+              type="button"
+              className="studio-brand-btn"
+              onClick={scrollToHero}
+              title="Back to top"
+            >
+              <span className="studio-brand-mark">✦</span>
+              <span className="studio-brand-title">MADE WITH THREE.JS</span>
+            </button>
+            <span className="dock-count-pill">{PROJECT_WORLDS.length} WORLDS</span>
+          </div>
 
-          <div className="studio-world-tabs">
+          <div className="dock-center-nav">
             <button
               type="button"
               className={`studio-world-tab ${activeSection === 'hero' ? 'active' : ''}`}
               onClick={scrollToHero}
             >
-              <span className="tab-name">Overview</span>
+              Overview
+            </button>
+            <button
+              type="button"
+              className={`studio-world-tab ${
+                activeSection !== 'hero' && layoutMode === 'editorial' ? 'active' : ''
+              }`}
+              onClick={() => {
+                setLayoutMode('editorial')
+                scrollToCollection()
+              }}
+            >
+              Showcase
+            </button>
+            <button
+              type="button"
+              className={`studio-world-tab ${
+                activeSection !== 'hero' && layoutMode === 'grid' ? 'active' : ''
+              }`}
+              onClick={() => {
+                setLayoutMode('grid')
+                scrollToCollection()
+              }}
+            >
+              Gallery Grid
             </button>
 
-            {PROJECT_WORLDS.map((item) => (
+            {activeSection !== 'hero' && (
               <button
-                key={item.slug}
                 type="button"
-                className={`studio-world-tab ${activeSection === item.slug ? 'active' : ''}`}
-                onClick={() => scrollToProject(item.slug)}
+                className="dock-active-world-pill"
+                onClick={() => setShowAtlasGrid(true)}
+                title="Jump to another 3D world"
               >
-                <span className="tab-num">{item.id}</span>
-                <span className="tab-name">{item.sheetTitle}</span>
+                <span
+                  className="dock-active-dot"
+                  style={{ background: activePaletteProject.palette.accentBar }}
+                />
+                <span className="dock-active-num">{activePaletteProject.id}</span>
+                <span className="dock-active-name">{activePaletteProject.sheetTitle}</span>
               </button>
-            ))}
+            )}
           </div>
 
           <div className="studio-dock-actions">
@@ -125,9 +261,10 @@ export default function App() {
               type="button"
               className="dock-icon-btn"
               onClick={() => setShowAtlasGrid(true)}
-              title="Search & Filter All Worlds"
+              title="Search & Filter All Worlds (⌘K)"
             >
               <span>Search</span>
+              <kbd className="dock-kbd">⌘K</kbd>
             </button>
 
             <button
@@ -145,46 +282,69 @@ export default function App() {
 
       {/* Main Landing Page Content */}
       <main className="portfolio-landing-main">
-        {/* 1. Clean Editorial Hero with Real 3D Screens */}
+        {/* 1. Editorial Hero with Live 3D Spotlight & 12-World Filmstrip */}
         <HeroSection
           projects={PROJECT_WORLDS}
+          onScrollToCollection={scrollToCollection}
           onScrollToProject={scrollToProject}
           onOpenDirectory={() => setShowAtlasGrid(true)}
         />
 
-        {/* Section Header & Layout Switcher */}
+        {/* 2. Collection Section Header, Inline Category Filters & Layout Switcher */}
         <div id="projects-collection" className="collection-section-header">
-          <div className="collection-title-group">
-            <span className="collection-eyebrow">
-              FEATURED 3D EXPERIENCES • NEWEST FIRST ({PROJECT_WORLDS.length} WORLDS)
-            </span>
-            <h2 className="collection-heading">Real-Time WebGL Worlds</h2>
+          <div className="collection-header-top">
+            <div className="collection-title-group">
+              <span className="collection-eyebrow">
+                FEATURED 3D EXPERIENCES • NEWEST FIRST ({filteredWorlds.length} /{' '}
+                {PROJECT_WORLDS.length} WORLDS)
+              </span>
+              <h2 className="collection-heading">Real-Time WebGL Worlds</h2>
+            </div>
+
+            <div className="collection-controls">
+              <div className="layout-segmented-control" role="group" aria-label="Layout mode">
+                <button
+                  type="button"
+                  className={`layout-mode-btn ${layoutMode === 'editorial' ? 'active' : ''}`}
+                  onClick={() => setLayoutMode('editorial')}
+                >
+                  Editorial Showcase
+                </button>
+                <button
+                  type="button"
+                  className={`layout-mode-btn ${layoutMode === 'grid' ? 'active' : ''}`}
+                  onClick={() => setLayoutMode('grid')}
+                >
+                  Compact Grid
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="collection-controls">
-            <div className="layout-segmented-control" role="group" aria-label="Layout mode">
-              <button
-                type="button"
-                className={`layout-mode-btn ${layoutMode === 'editorial' ? 'active' : ''}`}
-                onClick={() => setLayoutMode('editorial')}
-              >
-                Editorial Showcase
-              </button>
-              <button
-                type="button"
-                className={`layout-mode-btn ${layoutMode === 'grid' ? 'active' : ''}`}
-                onClick={() => setLayoutMode('grid')}
-              >
-                Compact Grid
-              </button>
-            </div>
+          <div className="collection-filter-strip" role="tablist" aria-label="Filter worlds by category">
+            {COLLECTION_CATEGORIES.map((cat) => {
+              const count = PROJECT_WORLDS.filter(cat.match).length
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCategory === cat.key}
+                  className={`collection-filter-pill ${activeCategory === cat.key ? 'active' : ''}`}
+                  onClick={() => setActiveCategory(cat.key)}
+                >
+                  <span>{cat.label}</span>
+                  <span className="filter-count">{count}</span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
-        {/* 2. Presentation of All 8 Three.js Projects with Real Screens */}
+        {/* 3. Presentation of All Filtered Three.js Worlds */}
         {layoutMode === 'editorial' ? (
           <section className="projects-vertical-stack" aria-label="Three.js Project Presentations">
-            {PROJECT_WORLDS.map((project, index) => (
+            {filteredWorlds.map((project, index) => (
               <ConceptSheet
                 key={project.slug}
                 project={project}
@@ -195,7 +355,7 @@ export default function App() {
           </section>
         ) : (
           <section className="projects-bento-grid" aria-label="Three.js Projects Compact Grid">
-            {PROJECT_WORLDS.map((proj) => (
+            {filteredWorlds.map((proj) => (
               <article
                 key={proj.slug}
                 id={`project-${proj.slug}`}
@@ -220,7 +380,7 @@ export default function App() {
                   />
                   <div className="bento-screen-top">
                     <span className="bento-num-pill">{proj.id}</span>
-                    <span className="bento-route-pill">{proj.worldUrl}</span>
+                    <span className="bento-route-pill">{proj.pillLeft}</span>
                   </div>
                   <div className="bento-hover-cta">
                     <span>Open 3D World ↗</span>
@@ -231,7 +391,7 @@ export default function App() {
                   <div className="bento-meta-line">
                     <span className="bento-cat">{proj.categoryEn}</span>
                     <div className="bento-badges">
-                      {proj.toolBadges.map((b) => (
+                      {proj.toolBadges.slice(0, 2).map((b) => (
                         <span key={b} className="bento-tech-tag">
                           {b}
                         </span>
@@ -261,7 +421,7 @@ export default function App() {
                       rel="noopener noreferrer"
                       className="bento-launch-btn"
                     >
-                      <span>Launch World</span>
+                      <span>Launch</span>
                       <span aria-hidden="true">↗</span>
                     </a>
                   </div>
@@ -272,7 +432,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Clean Minimal Footer with Visual World Links */}
+      {/* Clean Studio Footer with Visual World Links */}
       <footer className="portfolio-landing-footer">
         <div className="footer-inner">
           <div className="footer-top-row">
@@ -283,14 +443,23 @@ export default function App() {
               </div>
               <p className="footer-desc">
                 {PROJECT_WORLDS.length} standalone interactive 3D worlds built with Three.js, React
-                Three Fiber, and custom GLSL shaders. Click any world to explore the live WebGL scene
-                in a new tab.
+                Three Fiber, raymarching, and custom GLSL shaders. Click any world to explore the
+                live WebGL scene in a new tab.
               </p>
             </div>
 
-            <button type="button" className="footer-top-btn" onClick={scrollToHero}>
-              <span>↑ Back to Top</span>
-            </button>
+            <div className="footer-top-actions">
+              <button
+                type="button"
+                className="footer-top-btn"
+                onClick={() => setShowAtlasGrid(true)}
+              >
+                <span>Quick Index ⌘K</span>
+              </button>
+              <button type="button" className="footer-top-btn" onClick={scrollToHero}>
+                <span>↑ Back to Top</span>
+              </button>
+            </div>
           </div>
 
           <div className="footer-links-grid">
@@ -320,13 +489,13 @@ export default function App() {
           </div>
 
           <div className="footer-bottom-bar">
-            <span>© 2026 MADE WITH THREE.JS — Interactive 3D World Showcase</span>
-            <span>Three.js • React Three Fiber • Custom GLSL</span>
+            <span>© 2026 MADE WITH THREE.JS — Interactive 3D World Anthology</span>
+            <span>Three.js • React Three Fiber • Raymarched GLSL • WebAudio</span>
           </div>
         </div>
       </footer>
 
-      {/* Search & Filter Directory Modal */}
+      {/* Search & Filter Command Directory Modal */}
       {showAtlasGrid && (
         <AllWorldsGrid
           projects={PROJECT_WORLDS}
