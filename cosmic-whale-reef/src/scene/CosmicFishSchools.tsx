@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { CELESTIAL_LAYOUT, REEF_LAYOUT, type WhaleFeedingState } from './palette'
+import { buildWhaleCruiseCurve } from './CosmicWhale'
 
 /**
  * Builds a sleek realistic 3D pelagic schooling fish (fusiform body, dorsal fin, forked tail).
@@ -133,11 +134,14 @@ export function CosmicFishSchools({
     [],
   )
 
-  // Three expansive 3D ocean schooling currents weaving through BOTH the foreground seagrass reef
-  // AND far out around the distant planets & crescent moon so the whale feeds along its entire voyage!
+  // Three expansive 3D ocean schooling currents:
+  // Stream 0 runs DIRECTLY along the whale's grand planetary voyage (counter-flowing!) so the whale
+  // constantly runs into dense shimmering bait-balls, opens wide, and gulps fish every few seconds!
   const streams = useMemo(() => {
-    // Stream 0: Foreground reef & mid-ocean shimmering bait-ball highway
-    const s0 = new THREE.CatmullRomCurve3(
+    const s0 = buildWhaleCruiseCurve()
+
+    // Stream 1: Foreground & seagrass reef shimmering fish school
+    const s1 = new THREE.CatmullRomCurve3(
       [
         new THREE.Vector3(-12.5, -0.8, 5.5),
         new THREE.Vector3(-2.0, 1.4, 7.6),
@@ -145,22 +149,6 @@ export function CosmicFishSchools({
         new THREE.Vector3(16.0, 1.2, -8.5),
         new THREE.Vector3(3.5, 0.2, -13.5),
         new THREE.Vector3(-14.5, 0.4, -7.5),
-      ],
-      true,
-    )
-
-    // Stream 1: Deep-space planetary river weaving around the Warm Coral Planet, Crescent Moon & Ocean Planet!
-    const s1 = new THREE.CatmullRomCurve3(
-      [
-        new THREE.Vector3(16.5, 2.6, -12.0),
-        new THREE.Vector3(28.5, 3.4, -24.5),
-        new THREE.Vector3(31.5, 6.2, -38.0),
-        new THREE.Vector3(21.5, 12.2, -41.5),
-        new THREE.Vector3(10.0, 13.8, -26.5),
-        new THREE.Vector3(-4.5, 8.8, -22.5),
-        new THREE.Vector3(-15.5, 9.2, -40.5),
-        new THREE.Vector3(-26.5, 5.2, -31.0),
-        new THREE.Vector3(-21.5, 0.8, -14.0),
       ],
       true,
     )
@@ -203,20 +191,22 @@ export function CosmicFishSchools({
     [],
   )
 
-  const totalCount = 520
+  const totalCount = 560
   const agents = useMemo<FishAgent[]>(() => {
     const rng = seededRandom(4242)
     const list: FishAgent[] = []
     for (let i = 0; i < totalCount; i++) {
-      const streamIdx = i < 180 ? 0 : i < 380 ? 1 : 2
+      // 280 fish directly along the whale's grand planetary highway (Stream 0) so eating happens constantly!
+      const streamIdx = i < 280 ? 0 : i < 420 ? 1 : 2
       list.push({
         streamIdx,
         uOffset: rng(),
-        speed: (0.042 + rng() * 0.036) * (streamIdx === 1 ? 0.62 : 1.0),
-        radialOffset: 0.2 + rng() * (streamIdx === 1 ? 1.85 : 1.35),
+        // Stream 0 flows slightly slower along the whale's path so the faster whale overtakes & gulps them!
+        speed: streamIdx === 0 ? 0.014 + rng() * 0.012 : 0.045 + rng() * 0.036,
+        radialOffset: 0.15 + rng() * (streamIdx === 0 ? 2.1 : 1.5),
         radialAngle: rng() * Math.PI * 2,
-        orbitSpeed: (rng() - 0.5) * 1.35,
-        scale: 0.44 + rng() * 0.54,
+        orbitSpeed: (rng() - 0.5) * 1.4,
+        scale: 0.46 + rng() * 0.56,
         suctionOffset: new THREE.Vector3(),
         eatenTimer: 0,
       })
@@ -302,27 +292,27 @@ export function CosmicFishSchools({
       toFish.subVectors(pos, mouthPos)
       const distToMouth = toFish.length()
 
-      if (distToMouth < 13.5 && distToMouth > 0.01) {
+      if (distToMouth < 16.0 && distToMouth > 0.01) {
         const aheadDot = toFish.dot(mouthFwd) / distToMouth
 
         // Track appetizing fish clusters ahead of the whale so the whale steers to hunt them
-        if (aheadDot > 0.22 && distToMouth < 12.0) {
+        if (aheadDot > 0.15 && distToMouth < 15.0) {
           bestPreySum.add(pos)
           preyCandidates++
-          if (distToMouth < 5.5) {
+          if (distToMouth < 7.5) {
             nearMouthCount++
           }
         }
 
-        // 1. SUCTION & GULP: Fish right in front of the whale's open mouth get pulled in & eaten!
-        if (mouthOpen > 0.2 && distToMouth < 4.8 && aheadDot > 0.15) {
-          const pull = (1.0 - distToMouth / 4.8) * (6.5 + mouthOpen * 8.5) * dt
+        // 1. SUCTION & GULP: Fish right in front of the whale's open mouth get pulled swiftly in & eaten!
+        if (mouthOpen > 0.16 && distToMouth < 6.4 && aheadDot > 0.05) {
+          const pull = (1.0 - distToMouth / 6.4) * (9.5 + mouthOpen * 14.0) * dt
           a.suctionOffset.addScaledVector(toFish, -pull / Math.max(0.25, distToMouth))
           pos.addScaledVector(toFish, -pull / Math.max(0.25, distToMouth))
 
-          // Fish swallowed inside the whale's mouth!
-          if (distToMouth < 1.85 && mouthOpen > 0.28) {
-            a.eatenTimer = 4.5 + (i % 9) * 0.45
+          // Fish swallowed right inside the gaping baleen jaws!
+          if (distToMouth < 2.65 && mouthOpen > 0.22) {
+            a.eatenTimer = 4.0 + (i % 8) * 0.45
             a.suctionOffset.set(0, 0, 0)
             newlyEaten++
             dummy.position.set(0, -999, 0)
@@ -331,9 +321,9 @@ export function CosmicFishSchools({
             mesh.setMatrixAt(i, dummy.matrix)
             continue
           }
-        } else if (distToMouth < 3.6 && aheadDot <= 0.15) {
+        } else if (distToMouth < 3.8 && aheadDot <= 0.05) {
           // 2. PREDATOR EVASION: Fish near the sides of the whale's head/wings dart outward
-          const flee = (3.6 - distToMouth) * 1.4 * dt
+          const flee = (3.8 - distToMouth) * 1.6 * dt
           a.suctionOffset.addScaledVector(toFish, flee / Math.max(0.4, distToMouth))
         }
       }

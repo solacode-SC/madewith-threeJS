@@ -94,6 +94,32 @@ const SKY_FRAG = /* glsl */ `
     float zenith = smoothstep(0.52, 0.98, y);
     col += vec3(0.14, 0.36, 0.48) * zenith * (0.55 + 0.45 * n1);
 
+    // Rich procedural background tapestry of crisp twinkling sky stars across upper hemisphere
+    float skyStarMask = smoothstep(-0.18, 0.16, y);
+    if (skyStarMask > 0.01) {
+      vec3 cellA = floor(dir * 165.0);
+      vec3 fracA = fract(dir * 165.0) - 0.5;
+      float rA = hash(cellA);
+      if (rA > 0.968) {
+        float dA = length(fracA);
+        float twA = 0.65 + 0.35 * sin(uTime * (2.2 + rA * 4.0) + rA * 80.0);
+        float sA = smoothstep(0.28, 0.04, dA) * twA * skyStarMask;
+        vec3 stColA = rA > 0.988 ? vec3(1.0, 0.95, 0.76) : (rA > 0.978 ? vec3(0.76, 0.92, 1.0) : vec3(1.0));
+        col += stColA * sA * 1.15;
+      }
+
+      vec3 cellB = floor(dir * 92.0);
+      vec3 fracB = fract(dir * 92.0) - 0.5;
+      float rB = hash(cellB + vec3(19.7, 7.3, 31.1));
+      if (rB > 0.984) {
+        float dB = length(fracB);
+        float twB = 0.72 + 0.28 * sin(uTime * (1.8 + rB * 3.5) + rB * 60.0);
+        float sB = (exp(-dB * dB * 48.0) + exp(-dB * 8.0) * 0.25) * twB * skyStarMask;
+        vec3 stColB = rB > 0.992 ? vec3(1.0, 0.92, 0.68) : vec3(0.84, 0.96, 1.0);
+        col += stColB * sB * 1.35;
+      }
+    }
+
     gl_FragColor = vec4(col, 1.0);
   }
 `

@@ -15,14 +15,14 @@ function whaleSpineY(t: number): number {
 }
 
 const WHALE_LENGTH = 12.6
-const JAW_HINGE_T = 0.285
+const JAW_HINGE_T = 0.29
 
 function whaleSpineX(t: number): number {
   return (0.48 - t) * WHALE_LENGTH
 }
 
 const JAW_HINGE_X = whaleSpineX(JAW_HINGE_T)
-const JAW_HINGE_Y = whaleSpineY(JAW_HINGE_T) - 0.16
+const JAW_HINGE_Y = whaleSpineY(JAW_HINGE_T) - 0.14
 
 const WHALE_VERT = /* glsl */ `
   uniform float uTime;
@@ -35,61 +35,41 @@ const WHALE_VERT = /* glsl */ `
   attribute float aSpineT;
   attribute float aWingT;
   attribute float aWingSide;
-  attribute float aJawMask;    // 1.0 on articulated lower jaw, 0.0 elsewhere
-  attribute float aThroatMask; // 1.0 on expandable rorqual ventral throat pleats
+  attribute float aThroatMask;
 
   varying vec3 vNormal;
   varying vec3 vWorldPos;
-  varying vec3 vLocalPos;
   varying float vSpineT;
-  varying float vJawMask;
   varying vec2 vUv;
 
   void main() {
     vUv = uv;
     vSpineT = aSpineT;
-    vJawMask = aJawMask;
 
     vec3 pos = position;
     vec3 n = normal;
 
-    // 1. Articulated lower jaw hinge rotation for realistic lunge-feeding gulp (up to ~42 deg)
-    if (aJawMask > 0.001 && uMouthOpen > 0.001) {
-      float jawAngle = uMouthOpen * 0.72 * aJawMask;
-      float c = cos(jawAngle);
-      float s = sin(jawAngle);
-      vec2 rel = vec2(pos.x - ${JAW_HINGE_X.toFixed(3)}, pos.y - ${JAW_HINGE_Y.toFixed(3)});
-      // Positive rel.x (snout) swings DOWN (-Y) when jaw opens!
-      vec2 rotRel = vec2(rel.x * c + rel.y * s, -rel.x * s + rel.y * c);
-      pos.x = ${JAW_HINGE_X.toFixed(3)} + rotRel.x;
-      pos.y = ${JAW_HINGE_Y.toFixed(3)} + rotRel.y;
-
-      vec2 rotN = vec2(n.x * c + n.y * s, -n.x * s + n.y * c);
-      n = normalize(vec3(rotN.x, rotN.y, n.z));
-    }
-
-    // 2. Expandable ventral rorqual throat pleats ballooning outward during gulp & swallow
+    // Expandable ventral rorqual throat pleats ballooning outward during gulp & swallow
     if (aThroatMask > 0.001) {
-      float puff = (uMouthOpen * 0.72 + uSwallowPouch * 0.55) * aThroatMask;
-      pos.y -= puff * 0.92;
+      float puff = (uMouthOpen * 0.65 + uSwallowPouch * 0.68) * aThroatMask;
+      pos.y -= puff * 0.88;
       pos.z += sign(pos.z) * puff * 0.34;
     }
 
     float swimAmp = mix(0.0, 1.0, uSwimEnabled);
     float t = clamp(aSpineT, 0.0, 1.18);
     float tailFlex = pow(t, 1.55);
-    float strokeSpeed = 3.0 + uBreachPulse * 2.2 + uMouthOpen * 1.4;
+    // Energetic, faster humpback fluke cadence
+    float strokeSpeed = 4.35 + uBreachPulse * 2.4 + uMouthOpen * 1.8;
 
-    // Fluid vertical propulsion wave along spine & broad horizontal flukes
-    float waveY = sin(t * 4.4 - uTime * strokeSpeed) * 0.88 * tailFlex * swimAmp;
-    float waveZ = cos(t * 2.6 - uTime * strokeSpeed * 0.52) * 0.14 * tailFlex * swimAmp;
+    float waveY = sin(t * 4.4 - uTime * strokeSpeed) * 0.92 * tailFlex * swimAmp;
+    float waveZ = cos(t * 2.6 - uTime * strokeSpeed * 0.52) * 0.15 * tailFlex * swimAmp;
     float bendZ = (t - 0.34) * (t - 0.34) * uCurveBend;
-    float archY = sin(clamp(t, 0.0, 1.0) * 3.14159) * uBreachPulse * 0.58;
+    float archY = sin(clamp(t, 0.0, 1.0) * 3.14159) * uBreachPulse * 0.62;
 
-    // Graceful bird-like pectoral wing glide & stroke
     float wingEase = pow(clamp(aWingT, 0.0, 1.0), 1.35);
-    float wingFlapY = sin(uTime * strokeSpeed * 0.68 - 0.65 - aWingT * 1.05) * 0.74 * wingEase * swimAmp;
-    float wingSweepX = cos(uTime * strokeSpeed * 0.68 - 0.65) * 0.25 * wingEase * swimAmp;
+    float wingFlapY = sin(uTime * strokeSpeed * 0.68 - 0.65 - aWingT * 1.05) * 0.78 * wingEase * swimAmp;
+    float wingSweepX = cos(uTime * strokeSpeed * 0.68 - 0.65) * 0.28 * wingEase * swimAmp;
 
     pos.y += waveY + archY + wingFlapY;
     pos.z += waveZ + bendZ;
@@ -98,7 +78,6 @@ const WHALE_VERT = /* glsl */ `
     float dWave = cos(t * 4.4 - uTime * strokeSpeed) * 0.24 * tailFlex * swimAmp;
     n = normalize(vec3(n.x + dWave * 0.25, n.y, n.z));
     vNormal = normalize(mat3(modelMatrix) * n);
-    vLocalPos = pos;
 
     vec4 wp = modelMatrix * vec4(pos, 1.0);
     vWorldPos = wp.xyz;
@@ -110,13 +89,11 @@ const WHALE_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uBreachPulse;
   uniform float uMouthOpen;
-  uniform float uPartKind; // 0 = body, 1 = pectoral wing, 2 = horizontal fluke, 3 = baleen/mouth interior
+  uniform float uPartKind; // 0 = body/upper jaw, 1 = pectoral wing, 2 = horizontal fluke, 3 = baleen, 4 = lower jaw + tongue
 
   varying vec3 vNormal;
   varying vec3 vWorldPos;
-  varying vec3 vLocalPos;
   varying float vSpineT;
-  varying float vJawMask;
   varying vec2 vUv;
 
   float hash21(vec2 p) {
@@ -157,105 +134,111 @@ const WHALE_FRAG = /* glsl */ `
 
     float ndl = dot(n, lightDir) * 0.5 + 0.5;
     float ndv = max(dot(n, viewDir), 0.0);
-    float rim = pow(1.0 - ndv, 2.6);
-    float spec = pow(max(dot(n, halfDir), 0.0), 34.0);
+    float rim = pow(1.0 - ndv, 2.5);
+    float spec = pow(max(dot(n, halfDir), 0.0), 32.0);
 
-    // Part 3: Realistic baleen plates & deep warm coral oral cavity inside mouth
-    if (uPartKind > 2.5) {
-      float bristles = sin(vUv.x * 160.0) * 0.5 + 0.5;
-      vec3 baleenCol = mix(vec3(0.28, 0.24, 0.22), vec3(0.76, 0.72, 0.64), smoothstep(0.2, 0.85, bristles));
-      vec3 oralPink = vec3(0.42, 0.14, 0.22);
-      float isBaleen = smoothstep(0.35, 0.65, vUv.y);
-      vec3 innerCol = mix(oralPink, baleenCol, isBaleen);
-      innerCol *= 0.52 + 0.55 * ndl;
-      // Subtle bioluminescent teal flash inside mouth during fish gulp
-      innerCol += vec3(0.18, 0.62, 0.72) * uMouthOpen * 0.24;
-      gl_FragColor = vec4(innerCol, 1.0);
+    // Part 3: Bright ivory-cream baleen filter curtains hanging from upper palate
+    if (uPartKind > 2.5 && uPartKind < 3.5) {
+      float bristles = sin(vUv.x * 190.0) * 0.5 + 0.5;
+      vec3 baleenDark = vec3(0.32, 0.28, 0.26);
+      vec3 baleenIvory = vec3(0.94, 0.90, 0.80);
+      vec3 col = mix(baleenDark, baleenIvory, smoothstep(0.18, 0.82, bristles));
+      col *= 0.65 + 0.52 * ndl;
+      col += vec3(0.18, 0.65, 0.78) * uMouthOpen * 0.25;
+      gl_FragColor = vec4(col, 1.0);
+      return;
+    }
+
+    // Part 4: Articulated Lower Jaw (outer pleated belly skin + inner rose-coral tongue & oral floor!)
+    if (uPartKind > 3.5) {
+      float isInnerFloor = smoothstep(0.55, 0.72, vUv.y);
+      float pleats = sin(vUv.y * 80.0) * 0.5 + 0.5;
+      vec3 outerChin = mix(vec3(0.14, 0.34, 0.48), vec3(0.84, 0.88, 0.92), smoothstep(0.08, 0.45, vUv.y));
+      outerChin = mix(outerChin, vec3(0.24, 0.32, 0.44), smoothstep(0.70, 0.94, pleats) * 0.45);
+      vec3 innerTongue = mix(vec3(0.42, 0.12, 0.20), vec3(0.76, 0.34, 0.42), smoothstep(0.15, 0.85, ndl));
+      vec3 col = mix(outerChin * (0.58 + 0.52 * ndl), innerTongue, isInnerFloor);
+      // Bioluminescent aqua gulp glow inside the wide-open mouth
+      col += vec3(0.16, 0.68, 0.82) * isInnerFloor * uMouthOpen * 0.36;
+      col += vec3(0.5, 0.9, 1.0) * spec * 0.22;
+      gl_FragColor = vec4(col, 1.0);
       return;
     }
 
     // Realistic oceanic humpback skin coloration with subtle cosmic bioluminescence
-    vec3 cSnout  = vec3(0.08, 0.34, 0.46);
-    vec3 cSlate  = vec3(0.10, 0.28, 0.44);
-    vec3 cIndigo = vec3(0.14, 0.22, 0.44);
-    vec3 cFluke  = vec3(0.22, 0.20, 0.48);
+    vec3 cSnout  = vec3(0.08, 0.36, 0.48);
+    vec3 cSlate  = vec3(0.10, 0.29, 0.46);
+    vec3 cIndigo = vec3(0.15, 0.23, 0.46);
+    vec3 cFluke  = vec3(0.24, 0.22, 0.50);
 
     float t = clamp(vSpineT, 0.0, 1.0);
     vec3 dorsalCol = mix(cSnout, cSlate, smoothstep(0.05, 0.34, t));
     dorsalCol = mix(dorsalCol, cIndigo, smoothstep(0.34, 0.68, t));
     dorsalCol = mix(dorsalCol, cFluke, smoothstep(0.68, 0.96, t));
 
-    // Organic whale skin mottling, subtle barnacle patches & natural marine wear
     float mottle = fbm2(vec2(vUv.x * 16.0, vUv.y * 10.0));
     float microSkin = noise2(vec2(vUv.x * 58.0, vUv.y * 36.0));
     dorsalCol = mix(dorsalCol * 0.82, dorsalCol * 1.18, mottle);
     dorsalCol += vec3(0.06, 0.08, 0.09) * smoothstep(0.76, 0.94, microSkin) * 0.4;
 
-    // Animated realistic underwater sunlight caustics rippling across the whale's back!
     float cA = sin(vWorldPos.x * 1.45 - uTime * 2.1 + mottle * 2.2);
     float cB = cos(vWorldPos.z * 1.35 + uTime * 1.65 - vWorldPos.y * 0.6);
     float caustic = pow(clamp((cA * cB) * 0.5 + 0.5, 0.0, 1.0), 3.4);
     float topMask = smoothstep(0.08, 0.78, n.y);
     dorsalCol += vec3(0.16, 0.42, 0.48) * caustic * topMask * 0.62;
 
-    float shade = 0.54 + 0.56 * smoothstep(0.08, 0.92, ndl);
+    float shade = 0.56 + 0.56 * smoothstep(0.08, 0.92, ndl);
     vec3 col = dorsalCol * shade;
 
     if (uPartKind < 0.5) {
-      // Realistic rorqual pleated belly & throat grooves (ivory-silver / soft pale blush)
       float bellyAngle = vUv.y;
-      float jawBoundary = 0.53 - 0.12 * smoothstep(0.0, 0.28, t) + 0.24 * smoothstep(0.44, 0.70, t);
+      // Dark rosy upper palate inside the upper jaw when mouth opens!
+      float isUpperPalate = (1.0 - smoothstep(0.26, 0.31, t)) * smoothstep(0.48, 0.62, bellyAngle);
+      vec3 palateCol = vec3(0.32, 0.10, 0.18) * (0.6 + 0.45 * ndl) + vec3(0.14, 0.56, 0.68) * uMouthOpen * 0.25;
+
+      float jawBoundary = 0.53 - 0.10 * smoothstep(0.0, 0.28, t) + 0.24 * smoothstep(0.44, 0.70, t);
       float bellyMask = smoothstep(jawBoundary - 0.03, jawBoundary + 0.03, bellyAngle) *
+                        smoothstep(0.26, 0.32, t) *
                         (1.0 - smoothstep(0.58, 0.74, t));
 
       vec3 bellyLight = vec3(0.84, 0.88, 0.90);
       vec3 bellyShade = vec3(0.56, 0.62, 0.70);
       vec3 grooveDark = vec3(0.24, 0.30, 0.40);
 
-      // Authentic longitudinal ventral throat pleats
       float pleats = sin(bellyAngle * 96.0 + mottle * 1.2) * 0.5 + 0.5;
       float pleatGroove = smoothstep(0.72, 0.95, pleats);
       vec3 bellyCol = mix(bellyShade, bellyLight, smoothstep(0.18, 0.86, ndl));
       bellyCol = mix(bellyCol, grooveDark, pleatGroove * 0.52);
 
-      // Dark mouth lip seam
-      float jawEdge = exp(-pow((bellyAngle - jawBoundary) * 28.0, 2.0)) *
-                      (1.0 - smoothstep(0.32, 0.44, t));
       col = mix(col, bellyCol, bellyMask);
-      col = mix(col, vec3(0.04, 0.08, 0.14), jawEdge * 0.68);
+      col = mix(col, palateCol, isUpperPalate);
     } else if (uPartKind < 1.5) {
-      // Authentic Humpback pectoral wings: dark mottled dorsal top, bright scalloped white underside!
       vec3 wingTop = mix(vec3(0.10, 0.30, 0.46), vec3(0.16, 0.24, 0.48), vUv.x) * (0.85 + 0.3 * mottle);
       vec3 wingBot = mix(vec3(0.74, 0.80, 0.86), vec3(0.92, 0.95, 0.97), mottle);
       float underside = smoothstep(0.18, -0.32, n.y);
       col = mix(wingTop * shade, wingBot * (0.62 + 0.42 * ndl), underside * 0.85);
-      // Translucent subsurface turquoise glow on thin wingtips
       col += vec3(0.16, 0.52, 0.62) * rim * vUv.x * 0.32;
     } else {
-      // Horizontal broad flukes with characteristic white scalloped underside mottling
       float underside = smoothstep(0.12, -0.35, n.y);
       vec3 flukeBot = mix(vec3(0.22, 0.30, 0.46), vec3(0.85, 0.90, 0.94), smoothstep(0.36, 0.72, mottle));
       col = mix(col, flukeBot * (0.58 + 0.44 * ndl), underside * 0.82);
     }
 
-    // Delicate bioluminescent cosmic starlight freckles on dorsal back
     vec2 starGrid = floor(vec2(vUv.x * 36.0, vUv.y * 18.0));
     float rnd = hash21(starGrid);
-    if (rnd > 0.905) {
+    if (rnd > 0.90) {
       vec2 cellUv = fract(vec2(vUv.x * 36.0, vUv.y * 18.0)) - 0.5;
       float d = length(cellUv);
       float twinkle = 0.5 + 0.5 * sin(uTime * (2.4 + rnd * 3.0) + rnd * 40.0);
-      float dotMask = smoothstep(0.18, 0.04, d) * twinkle;
-      float dorsalOnly = uPartKind > 0.5 ? 0.65 : (1.0 - smoothstep(0.50, 0.66, vUv.y));
-      vec3 starCol = rnd > 0.955 ? vec3(1.0, 0.95, 0.76) : vec3(0.68, 0.96, 1.0);
-      col = mix(col, starCol, dotMask * dorsalOnly * 0.78);
+      float dotMask = smoothstep(0.19, 0.04, d) * twinkle;
+      float dorsalOnly = uPartKind > 0.5 ? 0.65 : (1.0 - smoothstep(0.48, 0.62, vUv.y));
+      vec3 starCol = rnd > 0.95 ? vec3(1.0, 0.95, 0.76) : vec3(0.72, 0.96, 1.0);
+      col = mix(col, starCol, dotMask * dorsalOnly * 0.82);
     }
 
-    // Wet underwater specular highlight + soft oceanic Fresnel rim
     col += vec3(0.66, 0.94, 1.0) * spec * (0.28 + 0.14 * caustic);
     float topRim = rim * smoothstep(-0.2, 0.8, n.y);
     vec3 rimCol = mix(vec3(0.45, 0.88, 1.0), vec3(1.0, 0.90, 0.62), uBreachPulse);
-    col += rimCol * topRim * (0.34 + uBreachPulse * 0.5 + uMouthOpen * 0.18);
+    col += rimCol * topRim * (0.34 + uBreachPulse * 0.5 + uMouthOpen * 0.22);
 
     if (uBreachPulse > 0.01) {
       float pulseBand = exp(-pow((t - (1.0 - uBreachPulse)) * 5.5, 2.0));
@@ -266,6 +249,11 @@ const WHALE_FRAG = /* glsl */ `
   }
 `
 
+/**
+ * Builds the main humpback whale torso + OPEN-BOTTOM UPPER JAW (rostrum & upper palate).
+ * Forward of JAW_HINGE_T (0.29), the underside flattens up to the upper palate roof so the
+ * separate articulated lower jaw can swing wide open by 53° with ZERO stretching walls!
+ */
 function buildWhaleBodyGeometry(): THREE.BufferGeometry {
   const lengthSegs = 92
   const radialSegs = 44
@@ -275,7 +263,6 @@ function buildWhaleBodyGeometry(): THREE.BufferGeometry {
   const spineTs: number[] = []
   const wingTs: number[] = []
   const wingSides: number[] = []
-  const jawMasks: number[] = []
   const throatMasks: number[] = []
   const indices: number[] = []
 
@@ -288,14 +275,17 @@ function buildWhaleBodyGeometry(): THREE.BufferGeometry {
     let ryTop: number
     let ryBot: number
 
-    if (t < 0.28) {
-      const u = t / 0.28
+    if (t < 0.29) {
+      const u = t / 0.29
       const ease = Math.pow(Math.sin(u * Math.PI * 0.5), 0.66)
       rx = 0.09 + ease * 1.56
       ryTop = 0.07 + Math.pow(u, 0.56) * 1.15
-      ryBot = 0.08 + Math.pow(u, 0.74) * 1.72
+      // Blend underside smoothly up to upper palate roof forward of jaw hinge!
+      const closedBot = 0.08 + Math.pow(u, 0.74) * 1.72
+      const hingeBlend = THREE.MathUtils.smoothstep(t, JAW_HINGE_T - 0.06, JAW_HINGE_T)
+      ryBot = THREE.MathUtils.lerp(0.14, closedBot, hingeBlend)
     } else if (t < 0.64) {
-      const u = (t - 0.28) / 0.36
+      const u = (t - 0.29) / 0.35
       rx = THREE.MathUtils.lerp(1.65, 0.86, Math.pow(u, 1.18))
       ryTop = THREE.MathUtils.lerp(1.22, 0.86, u) + Math.sin(u * Math.PI) * 0.14
       ryBot = THREE.MathUtils.lerp(1.80, 0.68, Math.pow(u, 1.08))
@@ -307,11 +297,9 @@ function buildWhaleBodyGeometry(): THREE.BufferGeometry {
       ryBot = THREE.MathUtils.lerp(0.68, 0.22, Math.pow(u, 0.88)) + flare * 0.4
     }
 
-    // Authentic humpback dorsal fin & peduncle ridge
     const dorsalFin = Math.exp(-Math.pow((t - 0.62) * 16.0, 2.0)) * 0.44
-    // Humpback head tubercles (rostrum bumps)
     const rostrumKnob =
-      t > 0.03 && t < 0.22 ? Math.pow(Math.sin(t * 92.0) * 0.5 + 0.5, 4.0) * 0.045 : 0
+      t > 0.03 && t < 0.23 ? Math.pow(Math.sin(t * 92.0) * 0.5 + 0.5, 4.0) * 0.05 : 0
 
     for (let j = 0; j <= radialSegs; j++) {
       const frac = j / radialSegs
@@ -331,15 +319,9 @@ function buildWhaleBodyGeometry(): THREE.BufferGeometry {
         localY *= 0.88
       }
 
-      // Smooth jaw articulation mask: lower hemisphere (cosA < -0.05) forward of jaw hinge (t < JAW_HINGE_T)
-      const tJaw = 1.0 - THREE.MathUtils.smoothstep(t, JAW_HINGE_T - 0.055, JAW_HINGE_T + 0.025)
-      const yJaw = THREE.MathUtils.smoothstep(-cosA, 0.02, 0.24)
-      const jawMask = tJaw * yJaw
-
-      // Expandable ventral rorqual throat pouch mask (t in 0.14..0.54, underside cosA < -0.25)
       const tThroat =
-        THREE.MathUtils.smoothstep(t, 0.10, 0.25) *
-        (1.0 - THREE.MathUtils.smoothstep(t, 0.42, 0.58))
+        THREE.MathUtils.smoothstep(t, 0.27, 0.36) *
+        (1.0 - THREE.MathUtils.smoothstep(t, 0.48, 0.62))
       const yThroat = THREE.MathUtils.smoothstep(-cosA, 0.22, 0.72)
       const throatMask = tThroat * yThroat
 
@@ -349,7 +331,6 @@ function buildWhaleBodyGeometry(): THREE.BufferGeometry {
       spineTs.push(t)
       wingTs.push(0)
       wingSides.push(0)
-      jawMasks.push(jawMask)
       throatMasks.push(throatMask)
     }
   }
@@ -371,7 +352,6 @@ function buildWhaleBodyGeometry(): THREE.BufferGeometry {
   geo.setAttribute('aSpineT', new THREE.Float32BufferAttribute(spineTs, 1))
   geo.setAttribute('aWingT', new THREE.Float32BufferAttribute(wingTs, 1))
   geo.setAttribute('aWingSide', new THREE.Float32BufferAttribute(wingSides, 1))
-  geo.setAttribute('aJawMask', new THREE.Float32BufferAttribute(jawMasks, 1))
   geo.setAttribute('aThroatMask', new THREE.Float32BufferAttribute(throatMasks, 1))
   geo.setIndex(indices)
   geo.computeVertexNormals()
@@ -379,29 +359,110 @@ function buildWhaleBodyGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Builds realistic inner baleen filter curtains hanging along the upper jaw + oral cavity interior
- * so when the whale hinges its jaw wide open to gulp fish, the mouth has full 3D depth.
+ * Builds the separate articulated 3D Lower Jaw (mandible scoop + pleated throat pouch + coral tongue floor)
+ * in jaw-hinge local coordinates so rotating it around Z by -0.92 rad physically opens the whale's mouth wide!
+ */
+function buildLowerJawGeometry(): THREE.BufferGeometry {
+  const lengthSegs = 28
+  const radialSegs = 28
+
+  const positions: number[] = []
+  const uvs: number[] = []
+  const spineTs: number[] = []
+  const zeros: number[] = []
+  const throatMasks: number[] = []
+  const indices: number[] = []
+
+  const tStart = 0.008
+  const tEnd = JAW_HINGE_T + 0.045
+
+  for (let i = 0; i <= lengthSegs; i++) {
+    const s = i / lengthSegs
+    const t = THREE.MathUtils.lerp(tStart, tEnd, s)
+    const u = Math.min(1.0, t / 0.29)
+    const ease = Math.pow(Math.sin(u * Math.PI * 0.5), 0.66)
+
+    const rx = 0.09 + ease * 1.54
+    const ryBot = 0.14 + Math.pow(u, 0.74) * 1.66
+    const x = whaleSpineX(t) - JAW_HINGE_X
+    const cy = whaleSpineY(t) - JAW_HINGE_Y
+
+    for (let j = 0; j <= radialSegs; j++) {
+      const frac = j / radialSegs
+      const angle = frac * Math.PI * 2.0
+      const sinA = Math.sin(angle)
+      const cosA = Math.cos(angle)
+
+      // Bottom semicircle forms the curved outer mandible & pleated throat;
+      // Top semicircle dips slightly concave to form the rosy oral cavity & tongue!
+      let localY: number
+      if (cosA <= 0) {
+        localY = cosA * ryBot
+      } else {
+        // Concave tongue/floor dipping cleanly below the lip rim
+        localY = -Math.sin(cosA * Math.PI * 0.5) * ryBot * 0.32 - 0.06
+      }
+      const localZ = sinA * rx * (cosA > 0 ? 0.88 : 1.0)
+
+      // Throat pouch expands downward on the lower mandible underside during lunge gulps
+      const throatW =
+        cosA < -0.25 ? THREE.MathUtils.smoothstep(s, 0.15, 0.72) * THREE.MathUtils.smoothstep(-cosA, 0.25, 0.85) : 0
+
+      positions.push(x, cy + localY, localZ)
+      // uv.y > 0.65 encodes the inner oral floor/tongue for WHALE_FRAG Part 4
+      const vCoord = cosA > 0 ? 0.75 + cosA * 0.25 : (1.0 + cosA) * 0.55
+      uvs.push(s, vCoord)
+      spineTs.push(0.18) // Keep jaw rigid relative to hinge (no wild tail wave)
+      zeros.push(0)
+      throatMasks.push(throatW)
+    }
+  }
+
+  for (let i = 0; i < lengthSegs; i++) {
+    for (let j = 0; j < radialSegs; j++) {
+      const a = i * (radialSegs + 1) + j
+      const b = (i + 1) * (radialSegs + 1) + j
+      const c = (i + 1) * (radialSegs + 1) + (j + 1)
+      const d = i * (radialSegs + 1) + (j + 1)
+      indices.push(a, b, d)
+      indices.push(b, c, d)
+    }
+  }
+
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geo.setAttribute('aSpineT', new THREE.Float32BufferAttribute(spineTs, 1))
+  geo.setAttribute('aWingT', new THREE.Float32BufferAttribute(zeros, 1))
+  geo.setAttribute('aWingSide', new THREE.Float32BufferAttribute(zeros, 1))
+  geo.setAttribute('aThroatMask', new THREE.Float32BufferAttribute(throatMasks, 1))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
+}
+
+/**
+ * Builds bright ivory-cream baleen filter curtains hanging along both sides of the upper jaw!
  */
 function buildBaleenMouthGeometry(): THREE.BufferGeometry {
-  const segs = 28
+  const segs = 32
   const positions: number[] = []
   const uvs: number[] = []
   const spineTs: number[] = []
   const zeros: number[] = []
   const indices: number[] = []
 
-  // Left and right curved baleen curtains hanging from upper palate
   for (const side of [1, -1]) {
     const baseVertex = positions.length / 3
     for (let i = 0; i <= segs; i++) {
       const u = i / segs
-      const t = 0.03 + u * 0.22
+      const t = 0.02 + u * 0.24
       const x = whaleSpineX(t)
       const cy = whaleSpineY(t)
-      const ease = Math.pow(Math.sin((t / 0.28) * Math.PI * 0.5), 0.66)
-      const zWidth = (0.06 + ease * 1.18) * side
-      const topY = cy + 0.08
-      const botY = cy - (0.32 + Math.sin(u * Math.PI) * 0.56)
+      const ease = Math.pow(Math.sin((t / 0.29) * Math.PI * 0.5), 0.66)
+      const zWidth = (0.06 + ease * 1.28) * side
+      const topY = cy - 0.02
+      const botY = cy - (0.45 + Math.sin(u * Math.PI) * 0.72)
 
       positions.push(x, topY, zWidth)
       uvs.push(u, 1.0)
@@ -409,7 +470,7 @@ function buildBaleenMouthGeometry(): THREE.BufferGeometry {
       zeros.push(0)
 
       positions.push(x, botY, zWidth * 0.88)
-      uvs.push(u, 0.42)
+      uvs.push(u, 0.2)
       spineTs.push(t)
       zeros.push(0)
     }
@@ -429,7 +490,6 @@ function buildBaleenMouthGeometry(): THREE.BufferGeometry {
   geo.setAttribute('aSpineT', new THREE.Float32BufferAttribute(spineTs, 1))
   geo.setAttribute('aWingT', new THREE.Float32BufferAttribute(zeros, 1))
   geo.setAttribute('aWingSide', new THREE.Float32BufferAttribute(zeros, 1))
-  geo.setAttribute('aJawMask', new THREE.Float32BufferAttribute(zeros, 1))
   geo.setAttribute('aThroatMask', new THREE.Float32BufferAttribute(zeros, 1))
   geo.setIndex(indices)
   geo.computeVertexNormals()
@@ -472,7 +532,6 @@ function buildHorizontalFlukeGeometry(): THREE.BufferGeometry {
   geo.setAttribute('aSpineT', new THREE.BufferAttribute(spineTs, 1))
   geo.setAttribute('aWingT', new THREE.BufferAttribute(zeros, 1))
   geo.setAttribute('aWingSide', new THREE.BufferAttribute(zeros, 1))
-  geo.setAttribute('aJawMask', new THREE.BufferAttribute(zeros, 1))
   geo.setAttribute('aThroatMask', new THREE.BufferAttribute(zeros, 1))
   geo.computeVertexNormals()
   return geo
@@ -502,7 +561,6 @@ function buildSideWingGeometry(side: 1 | -1): THREE.BufferGeometry {
     const cy = baseY - Math.pow(w, 1.35) * 1.12 + Math.sin(w * Math.PI * 0.85) * 0.24
     const cz = startZ + side * (w * wingSpan)
 
-    // Authentic humpback leading-edge scalloped tubercles!
     const tubercle = Math.sin(w * Math.PI * 9.0) * 0.06 * Math.sin(w * Math.PI)
     const chord = 0.98 * (1.0 - Math.pow(w, 1.65)) + 0.14 * Math.sin(w * Math.PI) + tubercle
     const thickness = 0.36 * Math.pow(1.0 - w, 1.15) + 0.04
@@ -552,7 +610,6 @@ function buildSideWingGeometry(side: 1 | -1): THREE.BufferGeometry {
   geo.setAttribute('aSpineT', new THREE.Float32BufferAttribute(spineTs, 1))
   geo.setAttribute('aWingT', new THREE.Float32BufferAttribute(wingTs, 1))
   geo.setAttribute('aWingSide', new THREE.Float32BufferAttribute(wingSides, 1))
-  geo.setAttribute('aJawMask', new THREE.Float32BufferAttribute(zeros, 1))
   geo.setAttribute('aThroatMask', new THREE.Float32BufferAttribute(zeros, 1))
   geo.setIndex(indices)
   geo.computeVertexNormals()
@@ -560,25 +617,23 @@ function buildSideWingGeometry(side: 1 | -1): THREE.BufferGeometry {
 }
 
 /**
- * Grand expansive 3D cosmic voyage path: glides low over the sunlit seagrass meadow,
- * sweeps wide out into deep space, circles around the Warm Coral Planet, soars past
- * the Golden Crescent Moon, banks behind the Monumental Ringed Ocean Planet, and
- * returns across the lush reef.
+ * Shared grand planetary whale voyage curve — exported so CosmicFishSchools can place
+ * rich bait-ball fish shoals directly along the whale's cosmic path!
  */
-function buildWhaleCruiseCurve(): THREE.CatmullRomCurve3 {
+export function buildWhaleCruiseCurve(): THREE.CatmullRomCurve3 {
   const pts = [
-    new THREE.Vector3(-6.0, -1.0, 8.2),     // Hero foreground glide over seagrass meadow
-    new THREE.Vector3(7.5, 1.8, 6.2),       // Rising across sunlit god-rays & fish shoal
-    new THREE.Vector3(18.5, 3.6, -5.5),     // Heading far out toward the planets
-    new THREE.Vector3(27.0, 2.8, -22.5),    // Approaching Warm Coral Ringed Planet
-    new THREE.Vector3(33.0, 5.0, -37.0),    // Banking wide behind Warm Coral Planet
-    new THREE.Vector3(24.5, 11.4, -42.5),   // Climbing behind the Golden Crescent Moon
-    new THREE.Vector3(11.2, 14.2, -26.5),   // Soaring past the Crescent Moon's embrace
-    new THREE.Vector3(-2.5, 9.2, -22.0),    // Crossing open nebula space toward Ocean Planet
-    new THREE.Vector3(-14.2, 9.6, -40.0),   // Circling behind the Ringed Ocean Planet
-    new THREE.Vector3(-26.8, 6.2, -32.8),   // Sweeping outside the Ocean Planet's cyan rings
-    new THREE.Vector3(-24.0, 1.2, -15.5),   // Descending back from deep space toward the reef
-    new THREE.Vector3(-17.0, -1.4, 2.0),    // Wide sweeping return over left seagrass meadow
+    new THREE.Vector3(-6.0, -1.0, 8.2),
+    new THREE.Vector3(7.5, 1.8, 6.2),
+    new THREE.Vector3(18.5, 3.6, -5.5),
+    new THREE.Vector3(27.0, 2.8, -22.5),
+    new THREE.Vector3(33.0, 5.0, -37.0),
+    new THREE.Vector3(24.5, 11.4, -42.5),
+    new THREE.Vector3(11.2, 14.2, -26.5),
+    new THREE.Vector3(-2.5, 9.2, -22.0),
+    new THREE.Vector3(-14.2, 9.6, -40.0),
+    new THREE.Vector3(-26.8, 6.2, -32.8),
+    new THREE.Vector3(-24.0, 1.2, -15.5),
+    new THREE.Vector3(-17.0, -1.4, 2.0),
   ]
   return new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.5)
 }
@@ -603,14 +658,13 @@ export function CosmicWhale({
   onWhaleClick,
 }: CosmicWhaleProps) {
   const whaleRootRef = useRef<THREE.Group | null>(null)
+  const lowerJawRef = useRef<THREE.Group | null>(null)
   const breachTimerRef = useRef(0)
   const manualLungeRef = useRef(0)
   const mouthOpenRef = useRef(0)
   const swallowPouchRef = useRef(0)
   const orbitTimeRef = useRef(0)
 
-  // Smooth autonomous world-space whale position & heading so the whale can gracefully
-  // deflect off its grand planetary voyage path to chase & gulp nearby fish shoals!
   const currentPosRef = useRef(new THREE.Vector3(-6.0, -1.0, 8.2))
   const currentDirRef = useRef(new THREE.Vector3(0.92, 0.18, -0.15).normalize())
 
@@ -642,6 +696,7 @@ export function CosmicWhale({
   const avoidVec = useMemo(() => new THREE.Vector3(), [])
 
   const bodyGeo = useMemo(() => buildWhaleBodyGeometry(), [])
+  const lowerJawGeo = useMemo(() => buildLowerJawGeometry(), [])
   const baleenGeo = useMemo(() => buildBaleenMouthGeometry(), [])
   const flukeGeo = useMemo(() => buildHorizontalFlukeGeometry(), [])
   const rightWingGeo = useMemo(() => buildSideWingGeometry(1), [])
@@ -654,7 +709,7 @@ export function CosmicWhale({
         uTime: { value: 0 },
         uSwimEnabled: { value: 1 },
         uBreachPulse: { value: 0 },
-        uCurveBend: { value: -0.35 },
+        uCurveBend: { value: -0.32 },
         uMouthOpen: { value: 0 },
         uSwallowPouch: { value: 0 },
         uPartKind: { value: partKind },
@@ -668,6 +723,7 @@ export function CosmicWhale({
   const wingMat = useMemo(() => makeMat(1, false), [])
   const flukeMat = useMemo(() => makeMat(2, false), [])
   const baleenMat = useMemo(() => makeMat(3, true), [])
+  const jawMat = useMemo(() => makeMat(4, true), [])
 
   useEffect(() => {
     if (breachTrigger > 0) {
@@ -677,13 +733,14 @@ export function CosmicWhale({
 
   useEffect(() => {
     if (feedTrigger > 0) {
-      manualLungeRef.current = 2.6
+      manualLungeRef.current = 3.2
     }
   }, [feedTrigger])
 
   useEffect(() => {
     return () => {
       bodyGeo.dispose()
+      lowerJawGeo.dispose()
       baleenGeo.dispose()
       flukeGeo.dispose()
       rightWingGeo.dispose()
@@ -692,8 +749,21 @@ export function CosmicWhale({
       wingMat.dispose()
       flukeMat.dispose()
       baleenMat.dispose()
+      jawMat.dispose()
     }
-  }, [bodyGeo, baleenGeo, flukeGeo, rightWingGeo, leftWingGeo, bodyMat, wingMat, flukeMat, baleenMat])
+  }, [
+    bodyGeo,
+    lowerJawGeo,
+    baleenGeo,
+    flukeGeo,
+    rightWingGeo,
+    leftWingGeo,
+    bodyMat,
+    wingMat,
+    flukeMat,
+    baleenMat,
+    jawMat,
+  ])
 
   const cruisePos = useMemo(() => new THREE.Vector3(), [])
   const cruiseTan = useMemo(() => new THREE.Vector3(), [])
@@ -706,18 +776,21 @@ export function CosmicWhale({
   const targetQuat = useMemo(() => new THREE.Quaternion(), [])
   const bankQuat = useMemo(() => new THREE.Quaternion(), [])
   const xAxis = useMemo(() => new THREE.Vector3(1, 0, 0), [])
-  const mouthLocal = useMemo(() => new THREE.Vector3(whaleSpineX(0.03), whaleSpineY(0.03) - 0.35, 0), [])
+  const mouthLocal = useMemo(
+    () => new THREE.Vector3(whaleSpineX(0.06), whaleSpineY(0.06) - 0.52, 0),
+    [],
+  )
   const mouthWorld = useMemo(() => new THREE.Vector3(), [])
 
-  const eyeX = whaleSpineX(0.16)
-  const eyeY = whaleSpineY(0.16) + 0.16
+  const eyeX = whaleSpineX(0.18)
+  const eyeY = whaleSpineY(0.18) + 0.24
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05)
     const t = clock.getElapsedTime()
 
     if (breachTimerRef.current > 0) {
-      breachTimerRef.current = Math.max(0, breachTimerRef.current - dt * 0.52)
+      breachTimerRef.current = Math.max(0, breachTimerRef.current - dt * 0.55)
     }
     if (manualLungeRef.current > 0) {
       manualLungeRef.current = Math.max(0, manualLungeRef.current - dt)
@@ -725,55 +798,69 @@ export function CosmicWhale({
     const breachEase = Math.sin(breachTimerRef.current * Math.PI)
     const feedState = feedingStateRef.current
 
-    // 1. Advance grand cosmic voyage point (~52s full tour circling all planets & seagrass reef)
+    // 1. Faster, dynamic grand planetary voyage (~22s full tour around all planets & seagrass!)
     if (swimEnabled) {
-      const lungeBoost = mouthOpenRef.current * 0.008 + breachEase * 0.015
-      orbitTimeRef.current = (orbitTimeRef.current + dt * (0.019 + lungeBoost)) % 1
+      const lungeBoost = mouthOpenRef.current * 0.014 + breachEase * 0.022
+      orbitTimeRef.current = (orbitTimeRef.current + dt * (0.044 + lungeBoost)) % 1
     }
 
     const u = orbitTimeRef.current
     cruiseCurve.getPointAt(u, cruisePos)
     cruiseCurve.getTangentAt(u, cruiseTan).normalize()
-    cruisePos.y += Math.sin(t * 1.65) * 0.35 + breachEase * 1.35
+    cruisePos.y += Math.sin(t * 2.1) * 0.36 + breachEase * 1.45
 
-    // 2. Hunting steering: smoothly attract the whale toward nearby fish clusters!
+    // 2. Active Hunting & Dramatic Wide-Open Jaw Feeding Behavior!
     let wantMouthOpen = 0.0
     if (feedState.hasPreyTarget && swimEnabled) {
       toPrey.subVectors(feedState.preyTargetPos, currentPosRef.current)
       const preyDist = toPrey.length()
-      if (preyDist > 0.5 && preyDist < 15.0) {
+      if (preyDist > 0.4 && preyDist < 18.0) {
         toPrey.divideScalar(preyDist)
         const aheadDot = toPrey.dot(currentDirRef.current)
-        if (aheadDot > 0.18 || manualLungeRef.current > 0.1) {
-          // Gently steer cruise point toward the fish bait-ball
-          const chaseStrength = manualLungeRef.current > 0.1 ? 0.65 : 0.42
-          cruisePos.lerp(feedState.preyTargetPos, chaseStrength * Math.min(1, 9.5 / Math.max(2.5, preyDist)))
-          // Open mouth dramatically as whale closes in on fish!
-          if (preyDist < 10.5) {
-            wantMouthOpen = THREE.MathUtils.clamp((10.5 - preyDist) / 4.2, 0.25, 1.0)
+        if (aheadDot > 0.12 || manualLungeRef.current > 0.1) {
+          const chaseStrength = manualLungeRef.current > 0.1 ? 0.58 : 0.36
+          cruisePos.lerp(
+            feedState.preyTargetPos,
+            chaseStrength * Math.min(1, 10.0 / Math.max(2.5, preyDist)),
+          )
+          // Open lower jaw wide as whale closes in on fish!
+          if (preyDist < 13.5) {
+            wantMouthOpen = THREE.MathUtils.clamp((13.5 - preyDist) / 4.8, 0.35, 1.0)
           }
         }
       }
     }
 
-    // Periodic natural filter-feeding gulp or manual Lunge & Feed trigger
-    if (manualLungeRef.current > 0.2) {
-      wantMouthOpen = Math.max(wantMouthOpen, Math.min(1.0, manualLungeRef.current * 0.9))
-    } else if (feedState.preyDensity >= 2) {
-      wantMouthOpen = Math.max(wantMouthOpen, Math.min(1.0, feedState.preyDensity * 0.28))
+    // Also open jaw wide whenever fish are right in front of snout, on manual lunge, or on natural feeding surges
+    if (manualLungeRef.current > 0.15) {
+      wantMouthOpen = 1.0
+    } else if (feedState.preyDensity >= 1) {
+      wantMouthOpen = Math.max(wantMouthOpen, Math.min(1.0, 0.55 + feedState.preyDensity * 0.25))
+    } else if (swimEnabled) {
+      // Rhythmic filter-feeding gulp wave so the whale clearly opens wide & feeds regularly!
+      const cycle = (t % 5.2) / 5.2
+      if (cycle > 0.42 && cycle < 0.82) {
+        wantMouthOpen = Math.max(wantMouthOpen, Math.sin(((cycle - 0.42) / 0.40) * Math.PI) * 0.92)
+      }
     }
 
-    // Smooth hydraulic jaw opening (fast lunge open, organic calm close)
-    const jawRate = wantMouthOpen > mouthOpenRef.current ? 4.8 : 2.2
+    // Crisp, expressive hydraulic jaw drop & close
+    const jawRate = wantMouthOpen > mouthOpenRef.current ? 6.5 : 3.2
     mouthOpenRef.current += (wantMouthOpen - mouthOpenRef.current) * (1 - Math.exp(-jawRate * dt))
 
-    // Throat swallow pouch swells right after eating a fish!
-    const targetSwallow = feedState.lastEatAge >= 0 && feedState.lastEatAge < 1.6
-      ? Math.sin((feedState.lastEatAge / 1.6) * Math.PI)
-      : 0
-    swallowPouchRef.current += (targetSwallow - swallowPouchRef.current) * (1 - Math.exp(-5.0 * dt))
+    // Physically swing the separate 3D lower jaw wide open up to 53 degrees (-0.92 rad)!
+    if (lowerJawRef.current) {
+      lowerJawRef.current.rotation.z = -mouthOpenRef.current * 0.92
+    }
 
-    // Keep whale cleanly above the seagrass seabed floor and strictly clear of all planets & rings
+    // Throat swallow pouch swells visibly right after swallowing fish
+    const targetSwallow =
+      feedState.lastEatAge >= 0 && feedState.lastEatAge < 1.5
+        ? Math.sin((feedState.lastEatAge / 1.5) * Math.PI)
+        : 0
+    swallowPouchRef.current +=
+      (targetSwallow - swallowPouchRef.current) * (1 - Math.exp(-6.0 * dt))
+
     if (cruisePos.y < REEF_LAYOUT.floatFloorY + 1.6) {
       cruisePos.y = REEF_LAYOUT.floatFloorY + 1.6
     }
@@ -789,14 +876,13 @@ export function CosmicWhale({
     }
 
     if (swimEnabled) {
-      // Smoothly glide whale along the grand planetary path & hunting deflections
-      const posAlpha = 1 - Math.exp(-2.1 * dt)
+      const posAlpha = 1 - Math.exp(-4.2 * dt)
       desiredDir.subVectors(cruisePos, currentPosRef.current)
       if (desiredDir.lengthSq() > 0.08) {
         desiredDir.normalize()
-        currentDirRef.current.lerp(desiredDir, 1 - Math.exp(-2.8 * dt)).normalize()
+        currentDirRef.current.lerp(desiredDir, 1 - Math.exp(-4.0 * dt)).normalize()
       } else {
-        currentDirRef.current.lerp(cruiseTan, 1 - Math.exp(-2.4 * dt)).normalize()
+        currentDirRef.current.lerp(cruiseTan, 1 - Math.exp(-3.4 * dt)).normalize()
       }
       currentPosRef.current.lerp(cruisePos, posAlpha)
     }
@@ -809,8 +895,7 @@ export function CosmicWhale({
     basisMat.makeBasis(currentDirRef.current, upAxis, rightAxis)
     targetQuat.setFromRotationMatrix(basisMat)
 
-    // Graceful hydrodynamic banking roll (leans gently into turns and lunges)
-    const turnRoll = -0.16 - Math.sin(u * Math.PI * 2) * 0.14 - breachEase * 0.22
+    const turnRoll = -0.18 - Math.sin(u * Math.PI * 2) * 0.16 - breachEase * 0.22
     bankQuat.setFromAxisAngle(xAxis, turnRoll)
     targetQuat.multiply(bankQuat)
 
@@ -822,18 +907,17 @@ export function CosmicWhale({
     whaleWorldPosRef.current.copy(currentPosRef.current)
     whaleForwardRef.current.copy(currentDirRef.current)
 
-    // Export exact live world mouth coordinates to CosmicFishSchools for predation & suction!
     mouthWorld.copy(mouthLocal).applyQuaternion(targetQuat).add(currentPosRef.current)
     feedState.mouthPos.copy(mouthWorld)
     feedState.mouthForward.copy(currentDirRef.current)
     feedState.mouthOpen = mouthOpenRef.current
     if (feedState.lastEatAge >= 0) {
       feedState.lastEatAge += dt
-      if (feedState.lastEatAge > 2.4) feedState.lastEatAge = -1
+      if (feedState.lastEatAge > 2.2) feedState.lastEatAge = -1
     }
 
     const swimVal = swimEnabled ? 1 : 0
-    for (const mat of [bodyMat, wingMat, flukeMat, baleenMat]) {
+    for (const mat of [bodyMat, wingMat, flukeMat, baleenMat, jawMat]) {
       mat.uniforms.uTime.value = t
       mat.uniforms.uSwimEnabled.value = swimVal
       mat.uniforms.uBreachPulse.value = breachEase
@@ -846,17 +930,22 @@ export function CosmicWhale({
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
     breachTimerRef.current = 1.0
-    manualLungeRef.current = 2.4
+    manualLungeRef.current = 3.2
     onWhaleClick?.(e.point.clone())
   }
 
   return (
     <group ref={whaleRootRef} onClick={handleClick} name="cosmic-humpback-whale">
-      {/* Main realistic articulated humpback whale body with hinged jaw & expanding throat pleats */}
+      {/* Main humpback torso + open-bottom upper rostrum */}
       <mesh geometry={bodyGeo} material={bodyMat} />
 
-      {/* 3D Inner Baleen Filter Plates & Oral Cavity (visible when jaw opens wide to eat fish!) */}
+      {/* Bright Ivory Baleen Filter Curtains hanging cleanly inside the upper jaw */}
       <mesh geometry={baleenGeo} material={baleenMat} />
+
+      {/* REAL PHYSICALLY HINGED 3D LOWER JAW (swings wide open up to 53° to swallow fish!) */}
+      <group ref={lowerJawRef} position={[JAW_HINGE_X, JAW_HINGE_Y, 0]}>
+        <mesh geometry={lowerJawGeo} material={jawMat} />
+      </group>
 
       {/* Broad horizontal scalloped humpback tail flukes */}
       <mesh geometry={flukeGeo} material={flukeMat} />
@@ -865,8 +954,8 @@ export function CosmicWhale({
       <mesh geometry={rightWingGeo} material={wingMat} />
       <mesh geometry={leftWingGeo} material={wingMat} />
 
-      {/* Realistic glossy whale eyes with dark iris & specular highlight */}
-      <group position={[eyeX, eyeY, 1.32]}>
+      {/* Realistic glossy whale eyes */}
+      <group position={[eyeX, eyeY, 1.3]}>
         <mesh>
           <sphereGeometry args={[0.22, 20, 20]} />
           <meshBasicMaterial color="#09101f" />
@@ -877,7 +966,7 @@ export function CosmicWhale({
         </mesh>
       </group>
 
-      <group position={[eyeX, eyeY, -1.32]}>
+      <group position={[eyeX, eyeY, -1.3]}>
         <mesh>
           <sphereGeometry args={[0.22, 20, 20]} />
           <meshBasicMaterial color="#09101f" />

@@ -28,8 +28,8 @@ const STAR_VERT = /* glsl */ `
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mvPos;
 
-    float distScale = 110.0 / max(4.0, -mvPos.z);
-    gl_PointSize = clamp(aSize * uPixelRatio * distScale * (0.9 + 0.16 * vTwinkle), 1.2, 16.0);
+    float distScale = 195.0 / max(8.0, -mvPos.z);
+    gl_PointSize = clamp(aSize * uPixelRatio * distScale * (0.9 + 0.18 * vTwinkle), 2.2, 22.0);
   }
 `
 
@@ -43,19 +43,19 @@ const STAR_FRAG = /* glsl */ `
     float d = length(p);
     if (d > 0.5) discard;
 
-    float core = exp(-d * d * 46.0);
-    float halo = exp(-d * 7.2) * 0.38;
+    float core = exp(-d * d * 32.0);
+    float halo = exp(-d * 5.8) * 0.48;
     float spike = 0.0;
 
     if (vKind > 0.5) {
-      float sx = exp(-abs(p.y) * 42.0) * exp(-abs(p.x) * 7.5);
-      float sy = exp(-abs(p.x) * 42.0) * exp(-abs(p.y) * 7.5);
-      spike = (sx + sy) * 0.55;
+      float sx = exp(-abs(p.y) * 34.0) * exp(-abs(p.x) * 6.0);
+      float sy = exp(-abs(p.x) * 34.0) * exp(-abs(p.y) * 6.0);
+      spike = (sx + sy) * 0.72;
     }
 
-    float intensity = (core * 1.2 + halo + spike) * vTwinkle;
+    float intensity = (core * 1.45 + halo + spike) * vTwinkle;
     if (intensity < 0.015) discard;
-    gl_FragColor = vec4(vColor * (0.9 + core * 0.5), clamp(intensity, 0.0, 1.0));
+    gl_FragColor = vec4(vColor * (1.05 + core * 0.65), clamp(intensity, 0.0, 1.0));
   }
 `
 
@@ -152,10 +152,10 @@ export function CosmicStarfield({
   const driftPointsRef = useRef<THREE.Points | null>(null)
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
 
-  // 1. 1,600 crisp deep-space stars
+  // 1. 4,200 luminous sky & deep-space stars
   const { starGeo, starMat } = useMemo(() => {
     const rng = seededRandom(9001)
-    const count = 1600
+    const count = 4200
 
     const positions = new Float32Array(count * 3)
     const sizes = new Float32Array(count)
@@ -163,28 +163,32 @@ export function CosmicStarfield({
     const kinds = new Float32Array(count)
     const colors = new Float32Array(count * 3)
 
-    const cGold = new THREE.Color('#fff2b8')
+    const cGold = new THREE.Color('#fff1a8')
     const cWhite = new THREE.Color('#ffffff')
-    const cCyan = new THREE.Color('#a4f4ff')
-    const cBlue = new THREE.Color('#b4ccff')
+    const cCyan = new THREE.Color('#9af4ff')
+    const cBlue = new THREE.Color('#bad2ff')
+    const cPink = new THREE.Color('#ffd6f5')
 
     for (let i = 0; i < count; i++) {
-      const r = 42.0 + rng() * 68.0
+      // Concentrate 75% in the visible upper cosmic sky hemisphere + 25% full 360°
+      const r = 46.0 + rng() * 64.0
       const theta = rng() * Math.PI * 2
-      const phi = Math.acos(2 * rng() - 1)
+      const cosPhi = i < count * 0.75 ? -0.15 + rng() * 1.15 : 2 * rng() - 1
+      const phi = Math.acos(Math.max(-1, Math.min(1, cosPhi)))
 
       positions[i * 3] = r * Math.sin(phi) * Math.cos(theta)
       positions[i * 3 + 1] = r * Math.cos(phi)
       positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta)
 
-      const isCross = rng() > 0.9
+      const isCross = rng() > 0.86
       kinds[i] = isCross ? 1.0 : 0.0
-      sizes[i] = isCross ? 1.35 + rng() * 1.15 : 0.42 + Math.pow(rng(), 2.2) * 1.1
+      sizes[i] = isCross ? 2.1 + rng() * 1.9 : 0.85 + Math.pow(rng(), 1.8) * 1.85
       phases[i] = rng() * 10.0
 
       const pick = rng()
-      const col = pick < 0.34 ? cWhite : pick < 0.62 ? cBlue : pick < 0.82 ? cGold : cCyan
-      const dim = 0.45 + rng() * 0.55
+      const col =
+        pick < 0.36 ? cWhite : pick < 0.60 ? cBlue : pick < 0.78 ? cGold : pick < 0.92 ? cCyan : cPink
+      const dim = 0.62 + rng() * 0.38
       colors[i * 3] = col.r * dim
       colors[i * 3 + 1] = col.g * dim
       colors[i * 3 + 2] = col.b * dim
