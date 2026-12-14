@@ -5,15 +5,26 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import * as THREE from 'three'
 import {
   CAMERA_PRESETS,
+  CELESTIAL_LAYOUT,
   REEF_LAYOUT,
   type CameraPresetId,
   type WhaleFeedingState,
 } from './palette'
+import { getGroundHeight } from './CosmicReef'
+
+const CAMERA_OBSTACLES = [
+  { center: new THREE.Vector3(...CELESTIAL_LAYOUT.oceanPlanet.center), minDist: CELESTIAL_LAYOUT.oceanPlanet.radius + 2.4 },
+  { center: new THREE.Vector3(...CELESTIAL_LAYOUT.terracottaPlanet.center), minDist: CELESTIAL_LAYOUT.terracottaPlanet.radius + 2.2 },
+  { center: new THREE.Vector3(...CELESTIAL_LAYOUT.crescentMoon.center), minDist: CELESTIAL_LAYOUT.crescentMoon.radius * 1.25 + 2.5 },
+  { center: new THREE.Vector3(...CELESTIAL_LAYOUT.lowerCoralPlanet.center), minDist: CELESTIAL_LAYOUT.lowerCoralPlanet.radius + 2.2 },
+  { center: new THREE.Vector3(...CELESTIAL_LAYOUT.farGasGiant.center), minDist: CELESTIAL_LAYOUT.farGasGiant.radius + 2.6 },
+]
 
 interface CameraRigProps {
   presetId: CameraPresetId
   presetTrigger: number
   parallaxEnabled: boolean
+  speedMultiplier: number
   whaleWorldPosRef: React.RefObject<THREE.Vector3>
   whaleForwardRef: React.RefObject<THREE.Vector3>
   feedingStateRef: React.RefObject<WhaleFeedingState>
@@ -23,6 +34,7 @@ export function CameraRig({
   presetId,
   presetTrigger,
   parallaxEnabled,
+  speedMultiplier,
   whaleWorldPosRef,
   whaleForwardRef,
   feedingStateRef,
@@ -85,6 +97,7 @@ export function CameraRig({
   const followTarget = useRef(new THREE.Vector3())
   const followSide = useRef(new THREE.Vector3())
   const worldUp = useRef(new THREE.Vector3(0, 1, 0))
+  const camPushVec = useRef(new THREE.Vector3())
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -95,9 +108,12 @@ export function CameraRig({
     camera.position.sub(prevOffset.current)
     prevOffset.current.set(0, 0, 0)
 
+    // Keep tracking cameras smoothly locked even when running at 2.5x or 5x speed
+    const trackRateScale = Math.min(3.8, 0.6 + speedMultiplier * 0.65)
+
     if (feedingCamRef.current && !isDragging.current) {
       // Dramatic front-quarter documentary Feeding Cam: frames the opening jaw, baleen plates & fish gulps!
-      const alpha = 1 - Math.exp(-4.6 * dt)
+      const alpha = 1 - Math.exp(-5.0 * trackRateScale * dt)
       followSide.current.crossVectors(whaleForwardRef.current, worldUp.current)
       if (followSide.current.lengthSq() < 0.0001) followSide.current.set(0, 0, 1)
       else followSide.current.normalize()
@@ -116,7 +132,7 @@ export function CameraRig({
       camera.position.lerp(followCamPos.current, alpha)
       controls.target.lerp(followTarget.current, alpha)
     } else if (followWhaleRef.current && !isDragging.current) {
-      const alpha = 1 - Math.exp(-4.0 * dt)
+      const alpha = 1 - Math.exp(-4.4 * trackRateScale * dt)
       followSide.current.crossVectors(whaleForwardRef.current, worldUp.current)
       if (followSide.current.lengthSq() < 0.0001) followSide.current.set(0, 0, 1)
       else followSide.current.normalize()
@@ -150,8 +166,24 @@ export function CameraRig({
     controls.autoRotateSpeed = 0.45
     controls.update()
 
-    if (camera.position.y < REEF_LAYOUT.cameraMinY) {
-      camera.position.y = REEF_LAYOUT.cameraMinY
+    const minCamY = Math.max(
+      REEF_LAYOUT.cameraMinY,
+      getGroundHeight(camera.position.x, camera.position.z) + 1.8,
+    )
+    if (camera.position.y < minCamY) {
+      camera.position.y = minCamY
+    }
+
+    // Prevent tracking cameras from ever clipping inside planets
+    for (let k = 0; k < CAMERA_OBSTACLES.length; k++) {
+      const obs = CAMERA_OBSTACLES[k]
+      camPushVec.current.subVectors(camera.position, obs.center)
+      const d = camPushVec.current.length()
+      if (d < obs.minDist) {
+        if (d < 0.001) camPushVec.current.set(0, 1, 0)
+        else camPushVec.current.divideScalar(d)
+        camera.position.copy(obs.center).addScaledVector(camPushVec.current, obs.minDist)
+      }
     }
 
     const targetX = parallaxEnabled && !isDragging.current ? pointerTarget.current.x : 0

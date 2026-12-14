@@ -22,6 +22,12 @@ const STYLE_OPTIONS: { id: PixelStyleMode; label: string }[] = [
   { id: 'pixel', label: 'Pixel' },
 ]
 
+const SPEED_OPTIONS: { label: string; value: number }[] = [
+  { label: '1×', value: 1 },
+  { label: '2.5×', value: 2.5 },
+  { label: '5×', value: 5 },
+]
+
 const PRESET_LIST = Object.values(CAMERA_PRESETS)
 
 function CosmicWorldScene({
@@ -29,6 +35,7 @@ function CosmicWorldScene({
   presetId,
   presetTrigger,
   swimEnabled,
+  speedMultiplier,
   fishEnabled,
   currentEnabled,
   starlightEnabled,
@@ -46,6 +53,7 @@ function CosmicWorldScene({
   presetId: CameraPresetId
   presetTrigger: number
   swimEnabled: boolean
+  speedMultiplier: number
   fishEnabled: boolean
   currentEnabled: boolean
   starlightEnabled: boolean
@@ -65,15 +73,17 @@ function CosmicWorldScene({
         presetId={presetId}
         presetTrigger={presetTrigger}
         parallaxEnabled={parallaxEnabled}
+        speedMultiplier={speedMultiplier}
         whaleWorldPosRef={whaleWorldPosRef}
         whaleForwardRef={whaleForwardRef}
         feedingStateRef={feedingStateRef}
       />
 
-      <NebulaSky />
-      <CelestialBodies />
+      <NebulaSky speedMultiplier={speedMultiplier} />
+      <CelestialBodies speedMultiplier={speedMultiplier} />
       <CosmicWhale
         swimEnabled={swimEnabled}
+        speedMultiplier={speedMultiplier}
         breachTrigger={breachTrigger}
         feedTrigger={feedTrigger}
         whaleWorldPosRef={whaleWorldPosRef}
@@ -83,12 +93,14 @@ function CosmicWorldScene({
       />
       <CosmicFishSchools
         enabled={fishEnabled}
+        speedMultiplier={speedMultiplier}
         feedingStateRef={feedingStateRef}
         onFishEaten={(total) => onFishEaten(total)}
       />
-      <CosmicReef currentEnabled={currentEnabled} />
+      <CosmicReef currentEnabled={currentEnabled} speedMultiplier={speedMultiplier} />
       <CosmicStarfield
         starlightEnabled={starlightEnabled}
+        speedMultiplier={speedMultiplier}
         burstRef={burstRef}
         feedingStateRef={feedingStateRef}
       />
@@ -104,6 +116,7 @@ export default function App() {
   const [presetId, setPresetId] = useState<CameraPresetId>('artwork')
   const [presetTrigger, setPresetTrigger] = useState(0)
   const [swimEnabled, setSwimEnabled] = useState(true)
+  const [speedMultiplier, setSpeedMultiplier] = useState<number>(1)
   const [fishEnabled, setFishEnabled] = useState(true)
   const [currentEnabled, setCurrentEnabled] = useState(true)
   const [starlightEnabled, setStarlightEnabled] = useState(true)
@@ -173,6 +186,7 @@ export default function App() {
           presetId={presetId}
           presetTrigger={presetTrigger}
           swimEnabled={swimEnabled}
+          speedMultiplier={speedMultiplier}
           fishEnabled={fishEnabled}
           currentEnabled={currentEnabled}
           starlightEnabled={starlightEnabled}
@@ -196,9 +210,16 @@ export default function App() {
               <div className="hud-sub">
                 Living Astral Ocean · Seagrass Meadow · Lunge-Feeding Whale
               </div>
-              <div className="hud-feed-pill">
-                <span className="feed-dot" />
-                <span>FISH EATEN: {eatenCount}</span>
+              <div className="hud-pills-row">
+                <div className="hud-feed-pill">
+                  <span className="feed-dot" />
+                  <span>FISH EATEN: {eatenCount}</span>
+                </div>
+                {speedMultiplier > 1 && (
+                  <div className="hud-speed-pill">
+                    <span>⚡ {speedMultiplier}× SPEED</span>
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -228,6 +249,25 @@ export default function App() {
                       onClick={() => selectPreset(p.id)}
                     >
                       {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="hud-group">
+                <span className="hud-label">Speed</span>
+                <div className="hud-btn-row">
+                  {SPEED_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`hud-btn speed-btn ${speedMultiplier === opt.value ? 'active' : ''}`}
+                      onClick={() => {
+                        setSwimEnabled(true)
+                        setSpeedMultiplier(opt.value)
+                      }}
+                    >
+                      {opt.value > 1 ? `⚡ ${opt.label}` : opt.label}
                     </button>
                   ))}
                 </div>

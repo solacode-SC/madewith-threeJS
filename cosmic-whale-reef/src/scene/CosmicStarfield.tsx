@@ -139,17 +139,20 @@ function seededRandom(seed: number) {
 
 interface CosmicStarfieldProps {
   starlightEnabled: boolean
+  speedMultiplier?: number
   burstRef: React.RefObject<{ origin: THREE.Vector3; age: number }>
   feedingStateRef: React.RefObject<WhaleFeedingState>
 }
 
 export function CosmicStarfield({
   starlightEnabled,
+  speedMultiplier = 1,
   burstRef,
   feedingStateRef,
 }: CosmicStarfieldProps) {
   const starPointsRef = useRef<THREE.Points | null>(null)
   const driftPointsRef = useRef<THREE.Points | null>(null)
+  const simTimeRef = useRef(0)
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
 
   // 1. 4,200 luminous sky & deep-space stars
@@ -330,9 +333,10 @@ export function CosmicStarfield({
     }
   }, [starGeo, starMat, driftGeo, driftMat, breachBurst, gulpBurst])
 
-  useFrame(({ clock }, delta) => {
+  useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
-    const t = clock.getElapsedTime()
+    simTimeRef.current += dt * (0.45 + 0.55 * speedMultiplier)
+    const t = simTimeRef.current
 
     starMat.uniforms.uTime.value = t
     starMat.uniforms.uTwinkleEnabled.value = starlightEnabled ? 1.0 : 0.0

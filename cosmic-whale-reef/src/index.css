@@ -84,8 +84,15 @@ canvas {
   text-transform: uppercase;
 }
 
-.hud-feed-pill {
+.hud-pills-row {
   margin-top: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-feed-pill {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -97,6 +104,21 @@ canvas {
   font-weight: 700;
   letter-spacing: 0.07em;
   color: #9efce8;
+}
+
+.hud-speed-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.24);
+  border: 1px solid rgba(252, 211, 77, 0.62);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #fde68a;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.25);
 }
 
 .feed-dot {
@@ -196,6 +218,24 @@ canvas {
   border-color: #a6f6ff;
   color: #ffffff;
   box-shadow: 0 0 12px rgba(96, 224, 248, 0.35);
+}
+
+.hud-btn.speed-btn {
+  border-color: rgba(250, 204, 21, 0.42);
+  color: #fef08a;
+}
+
+.hud-btn.speed-btn:hover {
+  border-color: #fde047;
+  background: rgba(161, 98, 7, 0.55);
+  color: #ffffff;
+}
+
+.hud-btn.speed-btn.active {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.94), rgba(234, 88, 12, 0.94));
+  border-color: #fde68a;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.52);
 }
 
 .hud-btn.feed-btn {

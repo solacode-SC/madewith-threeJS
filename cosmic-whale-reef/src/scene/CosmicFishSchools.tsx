@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { CELESTIAL_LAYOUT, REEF_LAYOUT, type WhaleFeedingState } from './palette'
 import { buildWhaleCruiseCurve } from './CosmicWhale'
+import { getGroundHeight } from './CosmicReef'
 
 /**
  * Builds a sleek realistic 3D pelagic schooling fish (fusiform body, dorsal fin, forked tail).
@@ -110,12 +111,14 @@ function seededRandom(seed: number) {
 
 interface CosmicFishSchoolsProps {
   enabled: boolean
+  speedMultiplier: number
   feedingStateRef: React.RefObject<WhaleFeedingState>
   onFishEaten?: (totalEaten: number, eatPos: THREE.Vector3) => void
 }
 
 export function CosmicFishSchools({
   enabled,
+  speedMultiplier,
   feedingStateRef,
   onFishEaten,
 }: CosmicFishSchoolsProps) {
@@ -173,19 +176,23 @@ export function CosmicFishSchools({
     () => [
       {
         center: new THREE.Vector3(...CELESTIAL_LAYOUT.oceanPlanet.center),
-        minDist: CELESTIAL_LAYOUT.oceanPlanet.radius + 1.5,
+        minDist: CELESTIAL_LAYOUT.oceanPlanet.ringOuterRadius + 2.8,
       },
       {
         center: new THREE.Vector3(...CELESTIAL_LAYOUT.terracottaPlanet.center),
-        minDist: CELESTIAL_LAYOUT.terracottaPlanet.radius + 1.2,
+        minDist: CELESTIAL_LAYOUT.terracottaPlanet.haloOuterRadius + 2.8,
       },
       {
         center: new THREE.Vector3(...CELESTIAL_LAYOUT.crescentMoon.center),
-        minDist: CELESTIAL_LAYOUT.crescentMoon.radius + 1.2,
+        minDist: CELESTIAL_LAYOUT.crescentMoon.radius * 1.25 + 3.4,
       },
       {
         center: new THREE.Vector3(...CELESTIAL_LAYOUT.lowerCoralPlanet.center),
-        minDist: CELESTIAL_LAYOUT.lowerCoralPlanet.radius + 1.2,
+        minDist: CELESTIAL_LAYOUT.lowerCoralPlanet.ringOuterRadius + 2.8,
+      },
+      {
+        center: new THREE.Vector3(...CELESTIAL_LAYOUT.farGasGiant.center),
+        minDist: 9.25 + 3.0,
       },
     ],
     [],
@@ -237,10 +244,9 @@ export function CosmicFishSchools({
     const mesh = meshRef.current
     if (!mesh) return
 
-    const dt = Math.min(delta, 0.05)
-    if (enabled) {
-      simTimeRef.current += dt
-    }
+    const rawDt = Math.min(delta, 0.05)
+    const dt = enabled ? rawDt * speedMultiplier : 0
+    simTimeRef.current += dt
     const t = simTimeRef.current
     fishMat.uniforms.uTime.value = t
 
@@ -288,50 +294,7 @@ export function CosmicFishSchools({
       pos.addScaledVector(binormal, Math.sin(swirlAngle) * a.radialOffset)
       pos.add(a.suctionOffset)
 
-      // Compute relative vector from whale's mouth to this fish
-      toFish.subVectors(pos, mouthPos)
-      const distToMouth = toFish.length()
-
-      if (distToMouth < 16.0 && distToMouth > 0.01) {
-        const aheadDot = toFish.dot(mouthFwd) / distToMouth
-
-        // Track appetizing fish clusters ahead of the whale so the whale steers to hunt them
-        if (aheadDot > 0.15 && distToMouth < 15.0) {
-          bestPreySum.add(pos)
-          preyCandidates++
-          if (distToMouth < 7.5) {
-            nearMouthCount++
-          }
-        }
-
-        // 1. SUCTION & GULP: Fish right in front of the whale's open mouth get pulled swiftly in & eaten!
-        if (mouthOpen > 0.16 && distToMouth < 6.4 && aheadDot > 0.05) {
-          const pull = (1.0 - distToMouth / 6.4) * (9.5 + mouthOpen * 14.0) * dt
-          a.suctionOffset.addScaledVector(toFish, -pull / Math.max(0.25, distToMouth))
-          pos.addScaledVector(toFish, -pull / Math.max(0.25, distToMouth))
-
-          // Fish swallowed right inside the gaping baleen jaws!
-          if (distToMouth < 2.65 && mouthOpen > 0.22) {
-            a.eatenTimer = 4.0 + (i % 8) * 0.45
-            a.suctionOffset.set(0, 0, 0)
-            newlyEaten++
-            dummy.position.set(0, -999, 0)
-            dummy.scale.setScalar(0.0001)
-            dummy.updateMatrix()
-            mesh.setMatrixAt(i, dummy.matrix)
-            continue
-          }
-        } else if (distToMouth < 3.8 && aheadDot <= 0.05) {
-          // 2. PREDATOR EVASION: Fish near the sides of the whale's head/wings dart outward
-          const flee = (3.8 - distToMouth) * 1.6 * dt
-          a.suctionOffset.addScaledVector(toFish, flee / Math.max(0.4, distToMouth))
-        }
-      }
-
-      // Gently decay suction/evasion offset back toward the shoal current
-      a.suctionOffset.multiplyScalar(Math.exp(-1.6 * dt))
-
-      // Avoid distant planets & keep cleanly above the seagrass seabed
+      // Keep fish cleanly outside EVERY planet, ring, halo, coral, kelp & seabed
       for (let k = 0; k < obstacles.length; k++) {
         const obs = obstacles[k]
         pushVec.subVectors(pos, obs.center)
@@ -342,8 +305,60 @@ export function CosmicFishSchools({
           pos.copy(obs.center).addScaledVector(pushVec, obs.minDist)
         }
       }
+      const minFishY = Math.max(
+        REEF_LAYOUT.reefCeilingY + 1.8,
+        getGroundHeight(pos.x, pos.z) + 3.0,
+      )
+      if (pos.y < minFishY) pos.y = minFishY
 
-      if (pos.y < REEF_LAYOUT.floatFloorY) pos.y = REEF_LAYOUT.floatFloorY
+      // Compute relative vector from whale's mouth to this fish
+      toFish.subVectors(pos, mouthPos)
+      const distToMouth = toFish.length()
+
+      if (distToMouth < 16.0 && distToMouth > 0.01) {
+        const aheadDot = toFish.dot(mouthFwd) / distToMouth
+
+        // Track appetizing fish clusters ahead of the whale (strictly in open safe water)
+        if (aheadDot > 0.15 && distToMouth < 15.0 && pos.y >= REEF_LAYOUT.reefCeilingY + 2.4) {
+          bestPreySum.add(pos)
+          preyCandidates++
+          if (distToMouth < 7.5) {
+            nearMouthCount++
+          }
+        }
+
+        // 1. SUCTION & GULP: Fish right in front of the whale's open mouth get pulled swiftly in & eaten!
+        if (mouthOpen > 0.16 && distToMouth < 6.6 && aheadDot > 0.04) {
+          const pull = Math.min(
+            distToMouth * 0.85,
+            (1.0 - distToMouth / 6.6) * (10.0 + mouthOpen * 15.0) * dt,
+          )
+          a.suctionOffset.addScaledVector(toFish, -pull / Math.max(0.25, distToMouth))
+          pos.addScaledVector(toFish, -pull / Math.max(0.25, distToMouth))
+
+          // Fish swallowed right inside the gaping baleen jaws!
+          if (distToMouth < 2.85 && mouthOpen > 0.22) {
+            a.eatenTimer = 4.0 + (i % 8) * 0.45
+            a.suctionOffset.set(0, 0, 0)
+            newlyEaten++
+            dummy.position.set(0, -999, 0)
+            dummy.scale.setScalar(0.0001)
+            dummy.updateMatrix()
+            mesh.setMatrixAt(i, dummy.matrix)
+            continue
+          }
+        } else if (distToMouth < 3.8 && aheadDot <= 0.04) {
+          // 2. PREDATOR EVASION: Fish near the sides of the whale's head/wings dart outward
+          const flee = Math.min(1.8, (3.8 - distToMouth) * 1.6 * dt)
+          a.suctionOffset.addScaledVector(toFish, flee / Math.max(0.4, distToMouth))
+        }
+      }
+
+      // Gently decay suction/evasion offset back toward the shoal current
+      a.suctionOffset.multiplyScalar(Math.exp(-1.6 * dt))
+
+      // Re-clamp final fish height cleanly above seagrass after suction/evasion
+      if (pos.y < minFishY) pos.y = minFishY
 
       dummy.position.copy(pos)
       lookTarget.copy(pos).add(tangent)
@@ -351,7 +366,7 @@ export function CosmicFishSchools({
       dummy.rotateY(-Math.PI / 2)
       // Shrink slightly right as fish enters the whale's gulping jaws
       const gulpShrink =
-        mouthOpen > 0.25 && distToMouth < 2.5 ? THREE.MathUtils.clamp(distToMouth / 2.5, 0.35, 1.0) : 1.0
+        mouthOpen > 0.25 && distToMouth < 2.6 ? THREE.MathUtils.clamp(distToMouth / 2.6, 0.35, 1.0) : 1.0
       dummy.scale.setScalar(a.scale * gulpShrink)
       dummy.updateMatrix()
 

@@ -301,13 +301,14 @@ function createRingMaterial(color: string, opacity: number) {
   })
 }
 
-export function CelestialBodies() {
+export function CelestialBodies({ speedMultiplier = 1 }: { speedMultiplier?: number }) {
   const oceanPlanetRef = useRef<THREE.Group | null>(null)
   const terracottaRef = useRef<THREE.Group | null>(null)
   const lowerCoralRef = useRef<THREE.Group | null>(null)
   const crescentGroupRef = useRef<THREE.Group | null>(null)
   const companionOrbRef = useRef<THREE.Mesh | null>(null)
   const farPlanetRef = useRef<THREE.Group | null>(null)
+  const simTimeRef = useRef(0)
 
   const crescentGeo = useMemo(() => buildCrescentMoonGeometry(), [])
 
@@ -378,8 +379,9 @@ export function CelestialBodies() {
     }
   }, [crescentGeo, mats])
 
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime()
+  useFrame((_, delta) => {
+    simTimeRef.current += Math.min(delta, 0.05) * (0.5 + 0.5 * speedMultiplier)
+    const t = simTimeRef.current
 
     for (const m of Object.values(mats)) {
       if ('uTime' in m.uniforms) {

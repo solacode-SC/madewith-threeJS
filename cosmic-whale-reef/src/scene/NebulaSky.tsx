@@ -217,10 +217,11 @@ const GODRAY_SHAFTS = [
   { pos: [-2.8, 1.8, 4.5] as [number, number, number], rot: [0, 0.55, -0.18] as [number, number, number], size: [6.5, 26] as [number, number], seed: 9.1 },
 ]
 
-export function NebulaSky() {
+export function NebulaSky({ speedMultiplier = 1 }: { speedMultiplier?: number }) {
   const skyMatRef = useRef<THREE.ShaderMaterial | null>(null)
   const ribbonMatRefs = useRef<(THREE.ShaderMaterial | null)[]>([])
   const godrayMatRefs = useRef<(THREE.ShaderMaterial | null)[]>([])
+  const simTimeRef = useRef(0)
 
   const skyMaterial = useMemo(
     () =>
@@ -288,8 +289,9 @@ export function NebulaSky() {
     }
   }, [skyMaterial, ribbons, godrayMats])
 
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime()
+  useFrame((_, delta) => {
+    simTimeRef.current += Math.min(delta, 0.05) * (0.5 + 0.5 * speedMultiplier)
+    const t = simTimeRef.current
     if (skyMatRef.current) {
       skyMatRef.current.uniforms.uTime.value = t
     }

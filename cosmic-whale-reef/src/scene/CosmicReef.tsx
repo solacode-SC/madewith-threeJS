@@ -493,14 +493,16 @@ function seededRandom(seed: number) {
 
 interface CosmicReefProps {
   currentEnabled: boolean
+  speedMultiplier?: number
 }
 
-export function CosmicReef({ currentEnabled }: CosmicReefProps) {
+export function CosmicReef({ currentEnabled, speedMultiplier = 1 }: CosmicReefProps) {
   const seagrassRef = useRef<THREE.InstancedMesh | null>(null)
   const kelpRef = useRef<THREE.InstancedMesh | null>(null)
   const coralRef = useRef<THREE.InstancedMesh | null>(null)
   const rockRef = useRef<THREE.InstancedMesh | null>(null)
   const anemoneRef = useRef<THREE.InstancedMesh | null>(null)
+  const simTimeRef = useRef(0)
 
   const groundGeo = useMemo(() => buildGroundGeometry(), [])
   const seagrassGeo = useMemo(() => buildSeagrassTuftGeometry(), [])
@@ -741,8 +743,10 @@ export function CosmicReef({ currentEnabled }: CosmicReefProps) {
     anemoneMat,
   ])
 
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime()
+  useFrame((_, delta) => {
+    const rawDt = Math.min(delta, 0.05)
+    simTimeRef.current += rawDt * (0.45 + 0.55 * speedMultiplier)
+    const t = simTimeRef.current
     groundMat.uniforms.uTime.value = t
     seagrassMat.uniforms.uTime.value = t
     seagrassMat.uniforms.uCurrentEnabled.value = currentEnabled ? 1.0 : 0.0
