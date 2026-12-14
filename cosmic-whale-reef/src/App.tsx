@@ -177,8 +177,8 @@ export default function App() {
         camera={{
           position: CAMERA_PRESETS.artwork.position,
           fov: 44,
-          near: 0.1,
-          far: 280,
+          near: 0.2,
+          far: 1400,
         }}
       >
         <CosmicWorldScene

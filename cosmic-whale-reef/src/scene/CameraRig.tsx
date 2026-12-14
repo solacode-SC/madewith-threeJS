@@ -166,10 +166,11 @@ export function CameraRig({
     controls.autoRotateSpeed = 0.45
     controls.update()
 
-    const minCamY = Math.max(
-      REEF_LAYOUT.cameraMinY,
-      getGroundHeight(camera.position.x, camera.position.z) + 1.8,
-    )
+    const camRadial = Math.hypot(camera.position.x, camera.position.z)
+    const minCamY =
+      camRadial < 96
+        ? Math.max(REEF_LAYOUT.cameraMinY, getGroundHeight(camera.position.x, camera.position.z) + 1.8)
+        : -22
     if (camera.position.y < minCamY) {
       camera.position.y = minCamY
     }
@@ -213,12 +214,12 @@ export function CameraRig({
       enableDamping
       dampingFactor={0.07}
       enablePan={false}
-      minDistance={6.5}
-      maxDistance={76}
-      minPolarAngle={0.22}
-      maxPolarAngle={Math.PI * 0.65}
-      rotateSpeed={0.72}
-      zoomSpeed={0.82}
+      minDistance={6.0}
+      maxDistance={240}
+      minPolarAngle={0.14}
+      maxPolarAngle={Math.PI * 0.72}
+      rotateSpeed={0.75}
+      zoomSpeed={1.25}
       onStart={() => {
         isDragging.current = true
         transitionRef.current.active = false

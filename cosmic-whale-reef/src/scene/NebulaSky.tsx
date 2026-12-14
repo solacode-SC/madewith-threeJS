@@ -306,7 +306,7 @@ export function NebulaSky({ speedMultiplier = 1 }: { speedMultiplier?: number })
   return (
     <group name="ocean-cosmos-sky">
       <mesh renderOrder={-10}>
-        <sphereGeometry args={[125, 48, 36]} />
+        <sphereGeometry args={[540, 48, 36]} />
         <primitive object={skyMaterial} ref={skyMatRef} attach="material" />
       </mesh>
 

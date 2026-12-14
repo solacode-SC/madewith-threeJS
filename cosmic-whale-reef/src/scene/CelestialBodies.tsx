@@ -107,10 +107,10 @@ const PLANET_FRAG = /* glsl */ `
     // Warm/cool Rayleigh atmospheric limb glow on sunlit crescent
     col += uRimColor * rim * (0.18 + 0.78 * dayMask + 0.25 * terminator);
 
-    // Subtle cosmic atmospheric perspective (distant planets sit naturally inside the astral mist)
+    // Subtle cosmic atmospheric perspective tuned for both close-up & 3x wide cosmic zoom-out
     float dist = length(cameraPosition - vWorldPos);
-    float haze = smoothstep(22.0, 68.0, dist) * 0.28;
-    col = mix(col, vec3(0.16, 0.17, 0.36), haze);
+    float haze = smoothstep(38.0, 210.0, dist) * 0.24;
+    col = mix(col, vec3(0.14, 0.16, 0.34), haze);
 
     gl_FragColor = vec4(col, 1.0);
   }

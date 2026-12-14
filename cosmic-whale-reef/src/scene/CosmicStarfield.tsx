@@ -28,8 +28,8 @@ const STAR_VERT = /* glsl */ `
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mvPos;
 
-    float distScale = 195.0 / max(8.0, -mvPos.z);
-    gl_PointSize = clamp(aSize * uPixelRatio * distScale * (0.9 + 0.18 * vTwinkle), 2.2, 22.0);
+    float distScale = 280.0 / max(14.0, -mvPos.z);
+    gl_PointSize = clamp(aSize * uPixelRatio * distScale * (0.9 + 0.18 * vTwinkle), 2.0, 22.0);
   }
 `
 
@@ -173,10 +173,11 @@ export function CosmicStarfield({
     const cPink = new THREE.Color('#ffd6f5')
 
     for (let i = 0; i < count; i++) {
-      // Concentrate 75% in the visible upper cosmic sky hemisphere + 25% full 360°
-      const r = 46.0 + rng() * 64.0
+      // Spread 4,200 stars deep through the 540-radius cosmos so even at 3x zoom-out you stay surrounded by stars!
+      const isNearParallax = i < count * 0.28
+      const r = isNearParallax ? 68.0 + rng() * 95.0 : 165.0 + rng() * 260.0
       const theta = rng() * Math.PI * 2
-      const cosPhi = i < count * 0.75 ? -0.15 + rng() * 1.15 : 2 * rng() - 1
+      const cosPhi = i < count * 0.72 ? -0.22 + rng() * 1.22 : 2 * rng() - 1
       const phi = Math.acos(Math.max(-1, Math.min(1, cosPhi)))
 
       positions[i * 3] = r * Math.sin(phi) * Math.cos(theta)

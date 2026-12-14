@@ -62,8 +62,8 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   orbit: {
     id: 'orbit',
     label: 'Cosmic Orbit',
-    position: [26.0, 8.5, 24.0],
-    target: [0.0, 1.5, -14.0],
+    position: [52.0, 18.0, 48.0],
+    target: [0.0, 2.5, -18.0],
     autoOrbit: true,
   },
 }

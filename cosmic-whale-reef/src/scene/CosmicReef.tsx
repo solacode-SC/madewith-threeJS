@@ -115,13 +115,16 @@ const GROUND_FRAG = /* glsl */ `
     // Directional underwater lighting
     col *= 0.58 + 0.56 * smoothstep(0.12, 0.92, ndl);
 
-    // Deep oceanic atmospheric perspective fog blending seamlessly into horizon depth
+    // Deep oceanic atmospheric perspective fog blending seamlessly into the cosmic abyss (zero square rim at 3x zoom!)
     float radial = length(xz);
-    float horizonFade = smoothstep(34.0, 64.0, radial);
-    vec3 oceanDepthFog = vec3(0.08, 0.12, 0.26);
+    float horizonFade = smoothstep(38.0, 78.0, radial);
+    vec3 oceanDepthFog = vec3(0.05, 0.09, 0.20);
     col = mix(col, oceanDepthFog, horizonFade);
 
-    gl_FragColor = vec4(col, 1.0);
+    float edgeAlpha = 1.0 - smoothstep(66.0, 102.0, radial);
+    if (edgeAlpha < 0.008) discard;
+
+    gl_FragColor = vec4(col, edgeAlpha);
   }
 `
 
@@ -205,8 +208,8 @@ const SEAGRASS_FRAG = /* glsl */ `
 
     // Seamless ocean depth fog fade at outer meadow edges
     float radial = length(vWorldPos.xz);
-    float fog = smoothstep(30.0, 56.0, radial);
-    col = mix(col, vec3(0.08, 0.12, 0.26), fog);
+    float fog = smoothstep(32.0, 60.0, radial);
+    col = mix(col, vec3(0.05, 0.09, 0.20), fog);
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -264,8 +267,8 @@ const REEF_FRAG = /* glsl */ `
     col *= 0.58 + 0.54 * ndl;
 
     float radial = length(vWorldPos.xz);
-    float fog = smoothstep(25.0, 48.0, radial);
-    col = mix(col, vec3(0.08, 0.12, 0.26), fog);
+    float fog = smoothstep(28.0, 54.0, radial);
+    col = mix(col, vec3(0.05, 0.09, 0.20), fog);
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -312,7 +315,7 @@ const ANEMONE_FRAG = /* glsl */ `
 `
 
 function buildGroundGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.PlaneGeometry(144, 144, 136, 136)
+  const geo = new THREE.PlaneGeometry(212, 212, 148, 148)
   geo.rotateX(-Math.PI / 2)
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
@@ -519,6 +522,8 @@ export function CosmicReef({ currentEnabled, speedMultiplier = 1 }: CosmicReefPr
         },
         vertexShader: GROUND_VERT,
         fragmentShader: GROUND_FRAG,
+        transparent: true,
+        depthWrite: true,
       }),
     [],
   )
@@ -760,7 +765,7 @@ export function CosmicReef({ currentEnabled, speedMultiplier = 1 }: CosmicReefPr
   return (
     <group name="realistic-ocean-reef">
       {/* Sculpted rippled-sand & rocky seabed with animated underwater sun caustics */}
-      <mesh geometry={groundGeo} material={groundMat} />
+      <mesh geometry={groundGeo} material={groundMat} renderOrder={-5} />
 
       {/* 3,600 multi-blade ocean seagrass tufts (~14,400 blades) swaying in ocean swells */}
       <instancedMesh
