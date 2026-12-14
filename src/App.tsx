@@ -503,6 +503,55 @@ export default function App() {
           onClose={() => setShowAtlasGrid(false)}
         />
       )}
+
+      {/* Smooth Mobile Bottom Thumb Navigation Dock (visible on phones <= 768px) */}
+      <nav className="mobile-bottom-dock" aria-label="Mobile quick navigation">
+        <button
+          type="button"
+          className={`mobile-dock-item ${activeSection === 'hero' ? 'active' : ''}`}
+          onClick={scrollToHero}
+        >
+          <span className="mobile-dock-icon" aria-hidden="true">✦</span>
+          <span>Top</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-dock-item ${
+            activeSection !== 'hero' && layoutMode === 'editorial' ? 'active' : ''
+          }`}
+          onClick={() => {
+            setLayoutMode('editorial')
+            scrollToCollection()
+          }}
+        >
+          <span className="mobile-dock-icon" aria-hidden="true">▤</span>
+          <span>Showcase</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-dock-item ${
+            activeSection !== 'hero' && layoutMode === 'grid' ? 'active' : ''
+          }`}
+          onClick={() => {
+            setLayoutMode('grid')
+            scrollToCollection()
+          }}
+        >
+          <span className="mobile-dock-icon" aria-hidden="true">⊞</span>
+          <span>Grid</span>
+        </button>
+
+        <button
+          type="button"
+          className={`mobile-dock-item ${showAtlasGrid ? 'active' : ''}`}
+          onClick={() => setShowAtlasGrid(true)}
+        >
+          <span className="mobile-dock-icon" aria-hidden="true">⌕</span>
+          <span>Search</span>
+        </button>
+      </nav>
     </div>
   )
 }

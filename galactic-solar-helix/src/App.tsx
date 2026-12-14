@@ -70,6 +70,10 @@ export default function App() {
   const initialBloom = urlParams.get('bloom') === '0' ? false : !isFilmMode
   const autoRecordSec = Number(urlParams.get('autorecord') || '0')
   const uploadUrl = urlParams.get('upload') || ''
+  const isMobileViewport = useMemo(
+    () => typeof window !== 'undefined' && window.innerWidth <= 768,
+    []
+  )
   const initialPreset = parseInitialPreset(urlParams.get('preset'))
 
   const [presetId, setPresetId] = useState<CameraPresetId>(initialPreset)
@@ -78,7 +82,7 @@ export default function App() {
     'ACT I · MILKY WAY BARRED SPIRAL & SOLAR HELIX'
   )
   const [timeScale, setTimeScale] = useState(1)
-  const [quality, setQuality] = useState<QualityTier>('ultra')
+  const [quality, setQuality] = useState<QualityTier>(isMobileViewport ? 'high' : 'ultra')
   const [showFermiBubbles, setShowFermiBubbles] = useState(true)
   const [showDustAndNebulae, setShowDustAndNebulae] = useState(true)
   const [showAsteroidBelt, setShowAsteroidBelt] = useState(true)
@@ -87,7 +91,7 @@ export default function App() {
   const [showTrails, setShowTrails] = useState(true)
   const [showLabels, setShowLabels] = useState(false)
   const [bloomEnabled, setBloomEnabled] = useState(initialBloom)
-  const [fhdFrame, setFhdFrame] = useState(!isFilmMode)
+  const [fhdFrame, setFhdFrame] = useState(!isFilmMode && !isMobileViewport)
   const [hudOpen, setHudOpen] = useState(!isFilmMode)
   const [selectedBodyId, setSelectedBodyId] = useState<string | null>(null)
 
@@ -253,7 +257,7 @@ export default function App() {
             sunTangentRef={sunTangentRef}
             planetPositionsRef={planetPositionsRef}
             isFilmMode={isFilmMode}
-            isShortAspect={isShortAspect}
+            isShortAspect={isShortAspect || isMobileViewport}
             onCinemaShotChange={setCinemaShotLabel}
             onUserOrbitInterrupt={() => setPresetId('hero')}
           />

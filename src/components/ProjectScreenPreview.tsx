@@ -15,7 +15,7 @@ export const ProjectScreenPreview: React.FC<ProjectScreenPreviewProps> = ({
   const [isHovered, setIsHovered] = useState(false)
 
   const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
-    if (livePreview) return
+    if (livePreview || window.matchMedia('(pointer: coarse)').matches) return
     const rect = e.currentTarget.getBoundingClientRect()
     const px = (e.clientX - rect.left) / rect.width
     const py = (e.clientY - rect.top) / rect.height

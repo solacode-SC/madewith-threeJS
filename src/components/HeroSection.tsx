@@ -20,6 +20,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const [featuredIndex, setFeaturedIndex] = useState(0)
   const [isPaused, setIsPaused] = useState(false)
   const [liveHero3D, setLiveHero3D] = useState(false)
+  const touchStartXRef = React.useRef<number | null>(null)
+  const touchStartYRef = React.useRef<number | null>(null)
 
   useEffect(() => {
     if (isPaused || liveHero3D) return
@@ -45,6 +47,33 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const selectIndex = (idx: number) => {
     setLiveHero3D(false)
     setFeaturedIndex(idx)
+  }
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (liveHero3D || e.touches.length !== 1) return
+    touchStartXRef.current = e.touches[0].clientX
+    touchStartYRef.current = e.touches[0].clientY
+    setIsPaused(true)
+  }
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (liveHero3D || touchStartXRef.current === null || touchStartYRef.current === null) {
+      setIsPaused(false)
+      return
+    }
+    const dx = e.changedTouches[0].clientX - touchStartXRef.current
+    const dy = e.changedTouches[0].clientY - touchStartYRef.current
+    touchStartXRef.current = null
+    touchStartYRef.current = null
+    // Trigger slide change only on deliberate horizontal swipe
+    if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0) {
+        goNext()
+      } else {
+        goPrev()
+      }
+    }
+    window.setTimeout(() => setIsPaused(false), 1800)
   }
 
   return (
@@ -153,7 +182,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 </div>
               </div>
 
-              <div className="hero-screen-viewport">
+              <div
+                className="hero-screen-viewport"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+              >
                 {liveHero3D ? (
                   <div className="screen-live-iframe-wrap">
                     <iframe
