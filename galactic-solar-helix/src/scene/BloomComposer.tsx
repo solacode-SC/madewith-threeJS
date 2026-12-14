@@ -51,7 +51,7 @@ const CINEMATIC_GRADE_SHADER = {
 }
 
 export function BloomComposer({ enabled }: BloomComposerProps) {
-  const { gl, scene, camera, size } = useThree()
+  const { gl, scene, camera, size, viewport } = useThree()
 
   const { composer, bloomPass } = useMemo(() => {
     const pixelRatio = gl.getPixelRatio()
@@ -90,8 +90,11 @@ export function BloomComposer({ enabled }: BloomComposerProps) {
     const pr = gl.getPixelRatio()
     composer.setPixelRatio(pr)
     composer.setSize(size.width, size.height)
-    bloomPass.resolution.set(size.width * pr, size.height * pr)
-  }, [composer, bloomPass, gl, size.width, size.height])
+    bloomPass.resolution.set(
+      Math.max(1, Math.floor(size.width * pr)),
+      Math.max(1, Math.floor(size.height * pr))
+    )
+  }, [composer, bloomPass, gl, size.width, size.height, viewport.dpr])
 
   useEffect(() => {
     return () => {

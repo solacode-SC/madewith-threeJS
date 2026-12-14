@@ -16,6 +16,11 @@ import { SolarHelixSystem } from './scene/SolarHelixSystem'
 import { DeepStarfield } from './scene/DeepStarfield'
 import { BloomComposer } from './scene/BloomComposer'
 import { CameraRig } from './scene/CameraRig'
+import {
+  startFhdCanvasRecording,
+  type FhdRecorderHandle,
+  type FhdRecordingResult,
+} from './scene/fhdRecorder'
 
 const PRESET_LIST = Object.values(CAMERA_PRESETS)
 const SPEED_OPTIONS = [
@@ -95,12 +100,23 @@ export default function App() {
   const [hudOpen, setHudOpen] = useState(!isFilmMode)
   const [selectedBodyId, setSelectedBodyId] = useState<string | null>(null)
 
-  // FHD Video Recording state
+  // True 1920×1080 FHD Video Recording & Preview state
   const [isRecording, setIsRecording] = useState(false)
   const [recSeconds, setRecSeconds] = useState(0)
+  const [recCodecLabel, setRecCodecLabel] = useState('1080p60')
+  const [recError, setRecError] = useState<string | null>(null)
+  const [recordedVideo, setRecordedVideo] = useState<FhdRecordingResult | null>(null)
+  const [showVideoModal, setShowVideoModal] = useState(false)
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1920
+  )
+
+  const viewportBoxRef = useRef<HTMLDivElement | null>(null)
   const canvasElRef = useRef<HTMLCanvasElement | null>(null)
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
-  const chunksRef = useRef<Blob[]>([])
+  const fhdRecorderRef = useRef<FhdRecorderHandle | null>(null)
+  const prevFhdFrameRef = useRef<boolean | null>(null)
+  const recStartRafRef = useRef<number>(0)
+  const recordedVideoUrlRef = useRef<string | null>(null)
 
   const sunPosRef = useRef(new THREE.Vector3(-24, -4, 14))
   const sunTangentRef = useRef(new THREE.Vector3(0.5, 0.2, 0.84).normalize())
@@ -169,63 +185,127 @@ export default function App() {
     }
   }, [autoRecordSec, uploadUrl])
 
-  const toggleRecording = useCallback(() => {
-    if (isRecording) {
-      mediaRecorderRef.current?.stop()
-      setIsRecording(false)
+  useEffect(() => {
+    const el = viewportBoxRef.current
+    if (!el) return
+    const updateWidth = () => setViewportWidth(Math.max(320, el.clientWidth))
+    updateWidth()
+    const ro = new ResizeObserver(updateWidth)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      window.cancelAnimationFrame(recStartRafRef.current)
+      fhdRecorderRef.current?.stop()
+      if (recordedVideoUrlRef.current) {
+        URL.revokeObjectURL(recordedVideoUrlRef.current)
+      }
+    }
+  }, [])
+
+  const downloadRecordedVideo = useCallback((video: FhdRecordingResult) => {
+    const a = document.createElement('a')
+    a.href = video.url
+    a.download = `galactic-solar-helix-fhd-1080p-${Date.now()}.${video.extension}`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  }, [])
+
+  const startFreshRecording = useCallback(() => {
+    setRecError(null)
+    setShowVideoModal(false)
+
+    if (!canvasElRef.current || typeof MediaRecorder === 'undefined') {
+      setRecError('Video recording is not supported in this browser.')
       return
     }
 
-    const canvas = canvasElRef.current
-    if (!canvas || typeof MediaRecorder === 'undefined') return
-
-    try {
-      const stream = canvas.captureStream(60)
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : MediaRecorder.isTypeSupported('video/webm;codecs=vp8')
-          ? 'video/webm;codecs=vp8'
-          : 'video/webm'
-
-      const recorder = new MediaRecorder(stream, {
-        mimeType,
-        videoBitsPerSecond: 16_000_000,
-      })
-
-      chunksRef.current = []
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunksRef.current.push(e.data)
-      }
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: mimeType })
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `galactic-solar-helix-ultra-${Date.now()}.webm`
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 4000)
-      }
-
-      recorder.start(250)
-      mediaRecorderRef.current = recorder
-      setIsRecording(true)
-      if (presetId !== 'cinema') {
-        selectPreset('cinema')
-      }
-    } catch (err) {
-      console.error('FHD video recording error:', err)
+    // Lock 16:9 FHD framing while recording so the WebGL camera matches 1920×1080 1:1
+    prevFhdFrameRef.current = fhdFrame
+    if (!fhdFrame) {
+      setFhdFrame(true)
     }
-  }, [isRecording, presetId])
+
+    setIsRecording(true)
+    setRecSeconds(0)
+
+    // Wait two frames so the canvas & BloomComposer lock onto full >=1920×1080 native pixels before frame 1
+    window.cancelAnimationFrame(recStartRafRef.current)
+    recStartRafRef.current = window.requestAnimationFrame(() => {
+      recStartRafRef.current = window.requestAnimationFrame(() => {
+        const handle = startFhdCanvasRecording(() => canvasElRef.current, {
+          onComplete: (result) => {
+            if (recordedVideoUrlRef.current) {
+              URL.revokeObjectURL(recordedVideoUrlRef.current)
+            }
+            recordedVideoUrlRef.current = result.url
+            setRecordedVideo(result)
+            setShowVideoModal(true)
+            setIsRecording(false)
+            fhdRecorderRef.current = null
+            if (prevFhdFrameRef.current === false) {
+              setFhdFrame(false)
+            }
+            prevFhdFrameRef.current = null
+          },
+          onError: (msg) => {
+            setRecError(msg)
+            setIsRecording(false)
+            fhdRecorderRef.current = null
+            if (prevFhdFrameRef.current === false) {
+              setFhdFrame(false)
+            }
+            prevFhdFrameRef.current = null
+          },
+        })
+
+        if (handle) {
+          fhdRecorderRef.current = handle
+          setRecCodecLabel(handle.codecLabel)
+        } else {
+          setIsRecording(false)
+        }
+      })
+    })
+  }, [fhdFrame])
+
+  const toggleRecording = useCallback(() => {
+    if (isRecording) {
+      window.cancelAnimationFrame(recStartRafRef.current)
+      if (fhdRecorderRef.current) {
+        fhdRecorderRef.current.stop()
+      } else {
+        setIsRecording(false)
+        if (prevFhdFrameRef.current === false) {
+          setFhdFrame(false)
+        }
+        prevFhdFrameRef.current = null
+      }
+      return
+    }
+    startFreshRecording()
+  }, [isRecording, startFreshRecording])
+
+  // Ensure WebGL renders at >= 1920×1080 native physical pixels whenever recording FHD!
+  const canvasDpr = useMemo<number | [number, number]>(() => {
+    if (isFilmMode) return 1
+    if (isRecording) {
+      const targetScale = 1920 / Math.max(640, viewportWidth)
+      return Math.min(3, Math.max(1.5, Math.ceil(targetScale * 20) / 20))
+    }
+    return quality === 'ultra' ? [1.5, 2] : [1, 1.5]
+  }, [isFilmMode, isRecording, viewportWidth, quality])
 
   const telemetry = useMemo(() => getTelemetry(selectedBodyId), [selectedBodyId])
 
   return (
     <div className={`stage-shell ${fhdFrame ? 'fhd-frame' : ''}`}>
-      <div className="canvas-viewport">
+      <div className="canvas-viewport" ref={viewportBoxRef}>
         <Canvas
-          dpr={isFilmMode ? 1 : quality === 'ultra' ? [1.5, 2] : [1, 1.5]}
+          dpr={canvasDpr}
           gl={{
             antialias: true,
             powerPreference: 'high-performance',
@@ -339,11 +419,22 @@ export default function App() {
                   type="button"
                   className={`hud-rec-btn ${isRecording ? 'recording' : ''}`}
                   onClick={toggleRecording}
-                  title="Record smooth 60fps FHD video directly from the 3D camera"
+                  title="Record crisp 1920×1080 Full HD 60fps video (24 Mbps) and preview immediately"
                 >
                   <span className="rec-dot" />
-                  {isRecording ? `STOP REC ${formatRecTime(recSeconds)}` : 'REC FHD'}
+                  {isRecording ? `STOP ${formatRecTime(recSeconds)} · FHD` : 'REC FHD 1080p'}
                 </button>
+
+                {recordedVideo && !isRecording && (
+                  <button
+                    type="button"
+                    className="hud-controls-toggle active-video"
+                    onClick={() => setShowVideoModal(true)}
+                    title="Watch or download your last recorded 1080p FHD video"
+                  >
+                    ▶ WATCH FHD
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -508,6 +599,99 @@ export default function App() {
               </div>
             </div>
           )}
+        </div>
+      )}
+      {/* Live FHD Recording Status Pill */}
+      {isRecording && !isFilmMode && (
+        <div className="rec-live-banner" role="status" aria-live="polite">
+          <span className="rec-live-dot" />
+          <span>REC 1920×1080 FHD · 60 FPS · {recCodecLabel}</span>
+          <span className="rec-live-time">{formatRecTime(recSeconds)}</span>
+        </div>
+      )}
+
+      {/* Recording Error Toast */}
+      {recError && !isFilmMode && (
+        <div className="rec-error-toast" role="alert">
+          <span>{recError}</span>
+          <button type="button" onClick={() => setRecError(null)} aria-label="Dismiss error">
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Cinema FHD 1080p Video Preview & Download Modal */}
+      {showVideoModal && recordedVideo && (
+        <div
+          className="video-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="FHD Video Preview"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowVideoModal(false)
+          }}
+        >
+          <div className="video-modal-card">
+            <div className="video-modal-head">
+              <div>
+                <div className="video-modal-title">FHD 1080p RECORDING PREVIEW</div>
+                <div className="video-meta-pills">
+                  <span className="video-pill video-pill-hd">
+                    {recordedVideo.width} × {recordedVideo.height} FHD
+                  </span>
+                  <span className="video-pill">{recordedVideo.fps} FPS</span>
+                  <span className="video-pill">{recordedVideo.codecLabel}</span>
+                  <span className="video-pill">{formatRecTime(recordedVideo.durationSec)}</span>
+                  <span className="video-pill">{recordedVideo.sizeMB} MB</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="video-modal-close"
+                onClick={() => setShowVideoModal(false)}
+                aria-label="Close video preview"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="video-player-stage">
+              <video
+                key={recordedVideo.url}
+                src={recordedVideo.url}
+                className="video-modal-video"
+                controls
+                autoPlay
+                loop
+                playsInline
+                preload="auto"
+              />
+            </div>
+
+            <div className="video-modal-actions">
+              <button
+                type="button"
+                className="video-action-btn primary"
+                onClick={() => downloadRecordedVideo(recordedVideo)}
+              >
+                ⬇ DOWNLOAD FHD (.{recordedVideo.extension.toUpperCase()})
+              </button>
+              <button
+                type="button"
+                className="video-action-btn record-new"
+                onClick={startFreshRecording}
+              >
+                ● RECORD NEW FHD
+              </button>
+              <button
+                type="button"
+                className="video-action-btn"
+                onClick={() => setShowVideoModal(false)}
+              >
+                CLOSE
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
