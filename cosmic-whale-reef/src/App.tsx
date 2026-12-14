@@ -5,6 +5,7 @@ import {
   CAMERA_PRESETS,
   type CameraPresetId,
   type PixelStyleMode,
+  type WhaleFeedingState,
 } from './scene/palette'
 import { NebulaSky } from './scene/NebulaSky'
 import { CosmicWhale } from './scene/CosmicWhale'
@@ -16,9 +17,9 @@ import { PixelDitherRenderer } from './scene/PixelDitherRenderer'
 import { CameraRig } from './scene/CameraRig'
 
 const STYLE_OPTIONS: { id: PixelStyleMode; label: string }[] = [
-  { id: 'pixel', label: 'Pixel' },
+  { id: 'smooth', label: 'HD Realistic' },
   { id: 'crisp', label: 'Crisp' },
-  { id: 'smooth', label: 'HD' },
+  { id: 'pixel', label: 'Pixel' },
 ]
 
 const PRESET_LIST = Object.values(CAMERA_PRESETS)
@@ -33,10 +34,13 @@ function CosmicWorldScene({
   starlightEnabled,
   parallaxEnabled,
   breachTrigger,
+  feedTrigger,
   burstRef,
   whaleWorldPosRef,
   whaleForwardRef,
+  feedingStateRef,
   onWhaleClick,
+  onFishEaten,
 }: {
   styleMode: PixelStyleMode
   presetId: CameraPresetId
@@ -47,10 +51,13 @@ function CosmicWorldScene({
   starlightEnabled: boolean
   parallaxEnabled: boolean
   breachTrigger: number
+  feedTrigger: number
   burstRef: React.RefObject<{ origin: THREE.Vector3; age: number }>
   whaleWorldPosRef: React.RefObject<THREE.Vector3>
   whaleForwardRef: React.RefObject<THREE.Vector3>
+  feedingStateRef: React.RefObject<WhaleFeedingState>
   onWhaleClick: (pos: THREE.Vector3) => void
+  onFishEaten: (total: number) => void
 }) {
   return (
     <>
@@ -60,6 +67,7 @@ function CosmicWorldScene({
         parallaxEnabled={parallaxEnabled}
         whaleWorldPosRef={whaleWorldPosRef}
         whaleForwardRef={whaleForwardRef}
+        feedingStateRef={feedingStateRef}
       />
 
       <NebulaSky />
@@ -67,13 +75,23 @@ function CosmicWorldScene({
       <CosmicWhale
         swimEnabled={swimEnabled}
         breachTrigger={breachTrigger}
+        feedTrigger={feedTrigger}
         whaleWorldPosRef={whaleWorldPosRef}
         whaleForwardRef={whaleForwardRef}
+        feedingStateRef={feedingStateRef}
         onWhaleClick={onWhaleClick}
       />
-      <CosmicFishSchools enabled={fishEnabled} />
+      <CosmicFishSchools
+        enabled={fishEnabled}
+        feedingStateRef={feedingStateRef}
+        onFishEaten={(total) => onFishEaten(total)}
+      />
       <CosmicReef currentEnabled={currentEnabled} />
-      <CosmicStarfield starlightEnabled={starlightEnabled} burstRef={burstRef} />
+      <CosmicStarfield
+        starlightEnabled={starlightEnabled}
+        burstRef={burstRef}
+        feedingStateRef={feedingStateRef}
+      />
 
       <PixelDitherRenderer styleMode={styleMode} />
     </>
@@ -81,7 +99,8 @@ function CosmicWorldScene({
 }
 
 export default function App() {
-  const [styleMode, setStyleMode] = useState<PixelStyleMode>('pixel')
+  // Default to ultra-crisp HD Realistic mode (Crisp & Pixel modes remain selectable in HUD)
+  const [styleMode, setStyleMode] = useState<PixelStyleMode>('smooth')
   const [presetId, setPresetId] = useState<CameraPresetId>('artwork')
   const [presetTrigger, setPresetTrigger] = useState(0)
   const [swimEnabled, setSwimEnabled] = useState(true)
@@ -90,14 +109,27 @@ export default function App() {
   const [starlightEnabled, setStarlightEnabled] = useState(true)
   const [parallaxEnabled, setParallaxEnabled] = useState(true)
   const [breachTrigger, setBreachTrigger] = useState(0)
+  const [feedTrigger, setFeedTrigger] = useState(0)
+  const [eatenCount, setEatenCount] = useState(0)
   const [hudOpen, setHudOpen] = useState(true)
 
   const burstRef = useRef<{ origin: THREE.Vector3; age: number }>({
     origin: new THREE.Vector3(0.8, 0.8, 0.6),
     age: -1,
   })
-  const whaleWorldPosRef = useRef(new THREE.Vector3(0.7, 1.4, 3.2))
-  const whaleForwardRef = useRef(new THREE.Vector3(0.8, 0.3, -0.4).normalize())
+  const whaleWorldPosRef = useRef(new THREE.Vector3(-4.5, 1.4, 5.2))
+  const whaleForwardRef = useRef(new THREE.Vector3(0.88, 0.14, -0.25).normalize())
+  const feedingStateRef = useRef<WhaleFeedingState>({
+    mouthPos: new THREE.Vector3(1.0, 1.4, 4.0),
+    mouthForward: new THREE.Vector3(0.88, 0.14, -0.25).normalize(),
+    mouthOpen: 0,
+    hasPreyTarget: false,
+    preyTargetPos: new THREE.Vector3(0, 1, 0),
+    preyDensity: 0,
+    eatenCount: 0,
+    lastEatAge: -1,
+    lastEatPos: new THREE.Vector3(0, 0, 0),
+  })
 
   const selectPreset = (id: CameraPresetId) => {
     setPresetId(id)
@@ -111,19 +143,29 @@ export default function App() {
     burstRef.current.age = 0
   }, [])
 
+  const triggerLungeFeed = useCallback(() => {
+    setSwimEnabled(true)
+    setFishEnabled(true)
+    setFeedTrigger((n) => n + 1)
+  }, [])
+
   return (
-    <div style={{ width: '100vw', height: '100vh', position: 'relative' }}>
+    <div
+      className={`whale-stage-shell ${styleMode !== 'smooth' ? 'is-pixelated' : ''}`}
+    >
       <Canvas
-        dpr={1}
+        dpr={[1, 2]}
         gl={{
-          antialias: false,
+          antialias: true,
           powerPreference: 'high-performance',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.06,
         }}
         camera={{
           position: CAMERA_PRESETS.artwork.position,
           fov: 44,
           near: 0.1,
-          far: 220,
+          far: 280,
         }}
       >
         <CosmicWorldScene
@@ -136,10 +178,13 @@ export default function App() {
           starlightEnabled={starlightEnabled}
           parallaxEnabled={parallaxEnabled}
           breachTrigger={breachTrigger}
+          feedTrigger={feedTrigger}
           burstRef={burstRef}
           whaleWorldPosRef={whaleWorldPosRef}
           whaleForwardRef={whaleForwardRef}
+          feedingStateRef={feedingStateRef}
           onWhaleClick={triggerStarBreach}
+          onFishEaten={setEatenCount}
         />
       </Canvas>
 
@@ -148,7 +193,13 @@ export default function App() {
           {hudOpen ? (
             <div className="hud-title-card">
               <div className="hud-title">COSMIC WHALE REEF</div>
-              <div className="hud-sub">Pixel-Dithered Astral Ocean · Interactive 3D</div>
+              <div className="hud-sub">
+                Living Astral Ocean · Seagrass Meadow · Lunge-Feeding Whale
+              </div>
+              <div className="hud-feed-pill">
+                <span className="feed-dot" />
+                <span>FISH EATEN: {eatenCount}</span>
+              </div>
             </div>
           ) : (
             <div />
@@ -199,8 +250,15 @@ export default function App() {
               </div>
 
               <div className="hud-group">
-                <span className="hud-label">Living World</span>
+                <span className="hud-label">Ocean Life</span>
                 <div className="hud-btn-row">
+                  <button
+                    type="button"
+                    className="hud-btn feed-btn"
+                    onClick={triggerLungeFeed}
+                  >
+                    ◉ Lunge &amp; Feed
+                  </button>
                   <button
                     type="button"
                     className="hud-btn breach-btn"
@@ -227,7 +285,7 @@ export default function App() {
                     className={`hud-btn ${currentEnabled ? 'active' : ''}`}
                     onClick={() => setCurrentEnabled((v) => !v)}
                   >
-                    Kelp
+                    Seagrass
                   </button>
                   <button
                     type="button"
@@ -248,7 +306,7 @@ export default function App() {
             </div>
 
             <div className="hud-hint">
-              Move mouse for parallax · Drag to orbit 360° · Scroll to zoom · Click whale for Star Breach
+              Drag to orbit 360° · Scroll to zoom · Switch to Feeding Cam or click Lunge &amp; Feed to watch the whale eat fish
             </div>
           </div>
         )}

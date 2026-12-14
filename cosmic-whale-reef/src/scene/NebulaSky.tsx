@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 
@@ -43,9 +43,9 @@ const SKY_FRAG = /* glsl */ `
   float fbm(vec3 p) {
     float v = 0.0;
     float a = 0.5;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
       v += a * noise(p);
-      p = p * 2.03 + vec3(13.1, 7.4, 5.2);
+      p = p * 2.04 + vec3(13.1, 7.4, 5.2);
       a *= 0.5;
     }
     return v;
@@ -55,45 +55,72 @@ const SKY_FRAG = /* glsl */ `
     vec3 dir = normalize(vWorldDir);
     float y = dir.y;
 
-    // Base lavender-violet cosmic gradient matching the pixel-art reference
-    vec3 deepAbyss   = vec3(0.30, 0.17, 0.52);
-    vec3 midViolet   = vec3(0.57, 0.37, 0.84);
-    vec3 softLilac   = vec3(0.75, 0.48, 0.93);
-    vec3 upperOrchid = vec3(0.72, 0.43, 0.89);
+    // Deep realistic oceanic abyssal navy below -> twilight pelagic teal-indigo -> luminous astral nebula sky above
+    vec3 deepAbyss    = vec3(0.03, 0.07, 0.15);
+    vec3 oceanHorizon = vec3(0.08, 0.14, 0.28);
+    vec3 cosmicIndigo = vec3(0.14, 0.14, 0.36);
+    vec3 upperNebula  = vec3(0.24, 0.15, 0.44);
 
-    vec3 col = mix(deepAbyss, midViolet, smoothstep(-0.65, 0.05, y));
-    col = mix(col, softLilac, smoothstep(-0.05, 0.42, y));
-    col = mix(col, upperOrchid, smoothstep(0.55, 0.95, y));
+    vec3 col = mix(deepAbyss, oceanHorizon, smoothstep(-0.55, -0.05, y));
+    col = mix(col, cosmicIndigo, smoothstep(-0.08, 0.32, y));
+    col = mix(col, upperNebula, smoothstep(0.28, 0.88, y));
 
-    // Swirling billowing pink & periwinkle nebula clouds
-    vec3 drift1 = vec3(uTime * 0.018, uTime * 0.009, -uTime * 0.012);
-    vec3 drift2 = vec3(-uTime * 0.014, uTime * 0.011, uTime * 0.016);
+    vec3 drift1 = vec3(uTime * 0.012, uTime * 0.006, -uTime * 0.009);
+    vec3 drift2 = vec3(-uTime * 0.010, uTime * 0.008, uTime * 0.011);
 
-    float n1 = fbm(dir * 3.1 + drift1);
-    float n2 = fbm(dir * 5.2 + drift2 + vec3(n1 * 1.1));
-    float swirl = fbm(dir * 2.4 + vec3(dir.y * 1.4, -dir.x * 1.1, dir.z) + drift1 * 0.6);
+    float n1 = fbm(dir * 2.8 + drift1);
+    float n2 = fbm(dir * 5.4 + drift2 + vec3(n1 * 1.2));
+    float swirl = fbm(dir * 2.2 + vec3(dir.y * 1.3, -dir.x * 1.0, dir.z) + drift1 * 0.5);
 
-    vec3 nebulaPink = vec3(0.89, 0.44, 0.78);
-    vec3 nebulaPeriwinkle = vec3(0.60, 0.56, 0.96);
-    vec3 nebulaDeep = vec3(0.39, 0.24, 0.66);
+    // Rich deep-space aurora & emission nebula veils in upper hemisphere
+    float upperMask = smoothstep(-0.12, 0.35, y);
+    vec3 nebulaTeal   = vec3(0.14, 0.48, 0.62);
+    vec3 nebulaRose   = vec3(0.58, 0.24, 0.56);
+    vec3 nebulaViolet = vec3(0.36, 0.32, 0.74);
 
-    // Rich pink nebula bands curving behind the whale and upper-left planet
-    float pinkMask = smoothstep(0.46, 0.76, n1 * 0.65 + n2 * 0.45);
-    col = mix(col, nebulaPink, pinkMask * 0.52);
+    float roseMask = smoothstep(0.46, 0.78, n1 * 0.62 + n2 * 0.38) * upperMask;
+    float tealMask = smoothstep(0.50, 0.82, swirl) * smoothstep(-0.25, 0.55, y);
+    float vioMask  = smoothstep(0.42, 0.74, n2) * upperMask;
 
-    // Soft periwinkle cloud wisps
-    float blueMask = smoothstep(0.52, 0.82, swirl);
-    col = mix(col, nebulaPeriwinkle, blueMask * 0.42);
+    col = mix(col, nebulaRose, roseMask * 0.44);
+    col = mix(col, nebulaTeal, tealMask * 0.34);
+    col = mix(col, nebulaViolet, vioMask * 0.28);
 
-    // Deep cosmic nebula pockets for contrast behind bright moon & whale
-    float pocket = smoothstep(0.56, 0.82, 1.0 - n1);
-    col = mix(col, nebulaDeep, pocket * 0.36);
+    // Luminous diagonal Milky Way astral dust band across the upper sky
+    float band = exp(-pow((dir.y + dir.x * 0.42 - 0.16) * 3.4, 2.0)) * upperMask;
+    col += vec3(0.18, 0.24, 0.36) * band * (0.45 + 0.55 * n2);
 
-    // Subtle luminous diagonal Milky Way / astral current band
-    float band = exp(-pow((dir.y + dir.x * 0.45 - 0.08) * 3.2, 2.0));
-    col += vec3(0.14, 0.08, 0.20) * band * (0.5 + 0.5 * n2);
+    // Soft sunlit oceanic surface glow overhead (source of underwater light shafts!)
+    float zenith = smoothstep(0.52, 0.98, y);
+    col += vec3(0.14, 0.36, 0.48) * zenith * (0.55 + 0.45 * n1);
 
     gl_FragColor = vec4(col, 1.0);
+  }
+`
+
+// Volumetric Underwater Caustic Light Shafts (God-Rays) slanting down toward the seagrass floor
+const GODRAY_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const GODRAY_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform float uSeed;
+  varying vec2 vUv;
+
+  void main() {
+    // Horizontal soft beam profile + vertical fade near top and bottom
+    float beam = sin(vUv.x * 3.14159);
+    float rays = 0.55 + 0.45 * sin(vUv.x * 16.0 + uTime * 0.55 + uSeed) * cos(vUv.x * 9.0 - uTime * 0.38);
+    float vFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.42, vUv.y);
+    float alpha = pow(max(0.0, beam), 1.8) * vFade * rays * 0.085;
+    if (alpha < 0.003) discard;
+    vec3 col = mix(vec3(0.24, 0.68, 0.82), vec3(0.56, 0.90, 0.98), vUv.y);
+    gl_FragColor = vec4(col, alpha);
   }
 `
 
@@ -114,87 +141,65 @@ const RIBBON_FRAG = /* glsl */ `
   varying vec2 vUv;
 
   void main() {
-    // Flowing stardust wave along the cosmic ribbon
-    float flow = sin(vUv.x * 20.0 - uTime * uSpeed) * 0.5 + 0.5;
-    float sparkle = pow(sin(vUv.x * 46.0 - uTime * uSpeed * 1.7) * 0.5 + 0.5, 4.0);
-    float edgeFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
-    float crossFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
+    float flow = sin(vUv.x * 18.0 - uTime * uSpeed) * 0.5 + 0.5;
+    float sparkle = pow(sin(vUv.x * 42.0 - uTime * uSpeed * 1.6) * 0.5 + 0.5, 5.0);
+    float edgeFade = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
+    float crossFade = smoothstep(0.0, 0.38, vUv.y) * smoothstep(1.0, 0.62, vUv.y);
 
     vec3 col = mix(uColorA, uColorB, flow);
-    col += vec3(0.35, 0.38, 0.45) * sparkle;
+    col += vec3(0.28, 0.36, 0.42) * sparkle;
 
-    float alpha = edgeFade * crossFade * uOpacity * (0.55 + 0.45 * flow);
-    if (alpha < 0.04) discard;
+    float alpha = edgeFade * crossFade * uOpacity * (0.48 + 0.52 * flow);
+    if (alpha < 0.02) discard;
     gl_FragColor = vec4(col, alpha);
   }
 `
 
-interface RibbonSpec {
-  points: [number, number, number][]
-  radius: number
-  colorA: string
-  colorB: string
-  speed: number
-  opacity: number
-}
+const RIBBON_SPECS = [
+  {
+    points: [
+      [-14.5, -2.5, -4.0] as [number, number, number],
+      [-7.2, 2.2, 2.6] as [number, number, number],
+      [1.8, 4.8, -1.8] as [number, number, number],
+      [11.5, 3.2, -7.2] as [number, number, number],
+    ],
+    radius: 0.14,
+    colorA: '#5ad8f0',
+    colorB: '#9e88f5',
+    speed: 1.6,
+    opacity: 0.34,
+  },
+  {
+    points: [
+      [-11.0, -4.4, 4.2] as [number, number, number],
+      [-1.5, -3.5, 5.0] as [number, number, number],
+      [6.8, -2.6, 1.5] as [number, number, number],
+      [13.5, -0.4, -4.8] as [number, number, number],
+    ],
+    radius: 0.11,
+    colorA: '#64e6c8',
+    colorB: '#7ab6ff',
+    speed: 1.35,
+    opacity: 0.28,
+  },
+]
 
-const RIBBON_SPECS: RibbonSpec[] = [
-  // Primary cyan-lavender nebula current spiraling strictly OUTSIDE the ocean planet (r >= 5.2)
-  {
-    points: [
-      [-8.2, -2.8, 1.8],
-      [-5.4, 1.2, 3.6],
-      [-2.2, 4.4, 2.0],
-      [-4.2, 7.2, -2.4],
-      [-8.8, 6.0, -5.8],
-    ],
-    radius: 0.22,
-    colorA: '#8de4f8',
-    colorB: '#c9a4ff',
-    speed: 2.2,
-    opacity: 0.65,
-  },
-  // Secondary pink-orchid current sweeping cleanly below the whale orbit and in front of lower-right planet
-  {
-    points: [
-      [-6.8, -4.6, 3.8],
-      [-1.0, -3.8, 4.4],
-      [4.2, -3.2, 2.2],
-      [7.8, -1.6, -2.2],
-      [10.8, 0.8, -5.6],
-    ],
-    radius: 0.18,
-    colorA: '#f08ce0',
-    colorB: '#95d6ff',
-    speed: 1.85,
-    opacity: 0.58,
-  },
-  // High dreamy nebula veil arching far behind the whale & crescent moon
-  {
-    points: [
-      [-12.5, 4.6, -15.5],
-      [-3.5, 6.8, -16.8],
-      [4.8, 6.2, -16.2],
-      [12.8, 3.2, -14.5],
-    ],
-    radius: 0.42,
-    colorA: '#b894ff',
-    colorB: '#f4a2e6',
-    speed: 0.8,
-    opacity: 0.45,
-  },
+const GODRAY_SHAFTS = [
+  { pos: [-7.5, 1.5, -6.5] as [number, number, number], rot: [0, 0.25, -0.22] as [number, number, number], size: [7.5, 28] as [number, number], seed: 1.2 },
+  { pos: [1.2, 2.0, -4.2] as [number, number, number], rot: [0, -0.18, -0.20] as [number, number, number], size: [9.0, 30] as [number, number], seed: 3.7 },
+  { pos: [8.4, 1.5, -7.8] as [number, number, number], rot: [0, -0.42, -0.24] as [number, number, number], size: [7.0, 28] as [number, number], seed: 6.4 },
+  { pos: [-2.8, 1.8, 4.5] as [number, number, number], rot: [0, 0.55, -0.18] as [number, number, number], size: [6.5, 26] as [number, number], seed: 9.1 },
 ]
 
 export function NebulaSky() {
   const skyMatRef = useRef<THREE.ShaderMaterial | null>(null)
   const ribbonMatRefs = useRef<(THREE.ShaderMaterial | null)[]>([])
+  const godrayMatRefs = useRef<(THREE.ShaderMaterial | null)[]>([])
 
   const skyMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
-        uniforms: {
-          uTime: { value: 0 },
-        },
+        uniforms: { uTime: { value: 0 } },
         vertexShader: SKY_VERT,
         fragmentShader: SKY_FRAG,
         side: THREE.BackSide,
@@ -205,10 +210,8 @@ export function NebulaSky() {
 
   const ribbons = useMemo(() => {
     return RIBBON_SPECS.map((spec) => {
-      const curve = new THREE.CatmullRomCurve3(
-        spec.points.map((p) => new THREE.Vector3(...p)),
-      )
-      const geometry = new THREE.TubeGeometry(curve, 64, spec.radius, 8, false)
+      const curve = new THREE.CatmullRomCurve3(spec.points.map((p) => new THREE.Vector3(...p)))
+      const geometry = new THREE.TubeGeometry(curve, 72, spec.radius, 10, false)
       const material = new THREE.ShaderMaterial({
         uniforms: {
           uTime: { value: 0 },
@@ -228,6 +231,37 @@ export function NebulaSky() {
     })
   }, [])
 
+  const godrayMats = useMemo(
+    () =>
+      GODRAY_SHAFTS.map(
+        (s) =>
+          new THREE.ShaderMaterial({
+            uniforms: {
+              uTime: { value: 0 },
+              uSeed: { value: s.seed },
+            },
+            vertexShader: GODRAY_VERT,
+            fragmentShader: GODRAY_FRAG,
+            transparent: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+          }),
+      ),
+    [],
+  )
+
+  useEffect(() => {
+    return () => {
+      skyMaterial.dispose()
+      ribbons.forEach((r) => {
+        r.geometry.dispose()
+        r.material.dispose()
+      })
+      godrayMats.forEach((m) => m.dispose())
+    }
+  }, [skyMaterial, ribbons, godrayMats])
+
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
     if (skyMatRef.current) {
@@ -236,15 +270,33 @@ export function NebulaSky() {
     for (const mat of ribbonMatRefs.current) {
       if (mat) mat.uniforms.uTime.value = t
     }
+    for (const mat of godrayMatRefs.current) {
+      if (mat) mat.uniforms.uTime.value = t
+    }
   })
 
   return (
-    <group>
+    <group name="ocean-cosmos-sky">
       <mesh renderOrder={-10}>
-        <sphereGeometry args={[95, 40, 32]} />
+        <sphereGeometry args={[125, 48, 36]} />
         <primitive object={skyMaterial} ref={skyMatRef} attach="material" />
       </mesh>
 
+      {/* Shimmering Diagonal Underwater God-Ray Light Shafts */}
+      {GODRAY_SHAFTS.map((shaft, idx) => (
+        <mesh key={idx} position={shaft.pos} rotation={shaft.rot} renderOrder={-2}>
+          <planeGeometry args={shaft.size} />
+          <primitive
+            object={godrayMats[idx]}
+            ref={(el: THREE.ShaderMaterial | null) => {
+              godrayMatRefs.current[idx] = el
+            }}
+            attach="material"
+          />
+        </mesh>
+      ))}
+
+      {/* Delicate Luminous Astral Current Ribbons */}
       {ribbons.map((ribbon, i) => (
         <mesh key={i} geometry={ribbon.geometry}>
           <primitive

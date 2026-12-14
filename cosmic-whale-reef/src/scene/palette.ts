@@ -1,6 +1,20 @@
-export type PixelStyleMode = 'pixel' | 'crisp' | 'smooth'
+import * as THREE from 'three'
 
-export type CameraPresetId = 'artwork' | 'follow' | 'moon' | 'reef' | 'orbit'
+export type PixelStyleMode = 'smooth' | 'crisp' | 'pixel'
+
+export interface WhaleFeedingState {
+  mouthPos: THREE.Vector3
+  mouthForward: THREE.Vector3
+  mouthOpen: number
+  hasPreyTarget: boolean
+  preyTargetPos: THREE.Vector3
+  preyDensity: number
+  eatenCount: number
+  lastEatAge: number
+  lastEatPos: THREE.Vector3
+}
+
+export type CameraPresetId = 'artwork' | 'follow' | 'feeding' | 'reef' | 'orbit'
 
 export interface CameraPreset {
   id: CameraPresetId
@@ -9,88 +23,87 @@ export interface CameraPreset {
   target: [number, number, number]
   autoOrbit?: boolean
   followWhale?: boolean
+  feedingCam?: boolean
 }
 
 export const PIXEL_HEIGHT_BY_MODE: Record<PixelStyleMode, number> = {
-  pixel: 256,
-  crisp: 380,
   smooth: 0,
+  crisp: 420,
+  pixel: 260,
 }
 
 export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   artwork: {
     id: 'artwork',
-    label: 'Artwork',
-    position: [0.0, 0.6, 23.0],
-    target: [0.0, -1.6, 0.0],
+    label: 'Cosmic Vista',
+    position: [0.0, 1.2, 24.5],
+    target: [0.0, -1.8, -4.0],
   },
   follow: {
     id: 'follow',
     label: 'Follow Whale',
-    position: [6.0, 3.2, 13.0],
-    target: [0.0, 1.0, 0.0],
+    position: [8.0, 3.6, 14.0],
+    target: [0.0, 0.8, 0.0],
     followWhale: true,
   },
-  moon: {
-    id: 'moon',
-    label: 'Crescent',
-    position: [-2.0, 4.8, 17.5],
-    target: [5.2, 4.2, -9.5],
+  feeding: {
+    id: 'feeding',
+    label: 'Feeding Cam',
+    position: [5.0, 2.2, 10.0],
+    target: [0.0, 0.5, 0.0],
+    feedingCam: true,
   },
   reef: {
     id: 'reef',
-    label: 'Reef Up',
-    position: [1.8, -4.4, 15.0],
-    target: [-0.8, 1.2, -1.5],
+    label: 'Seagrass Floor',
+    position: [2.4, -6.2, 16.5],
+    target: [-0.5, -3.5, -2.5],
   },
   orbit: {
     id: 'orbit',
     label: 'Cosmic Orbit',
-    position: [16.0, 5.5, 19.0],
-    target: [-1.5, 0.2, -1.5],
+    position: [19.0, 5.8, 22.0],
+    target: [0.0, -0.8, -2.0],
     autoOrbit: true,
   },
 }
 
 /**
- * Vertical bands that keep the reef and the floating world apart:
- * - nothing on the seabed (kelp, coral, rocks, anemones) rises above reefCeilingY
- * - nothing floating (fish, ribbons, planets, whale) dips below floatFloorY
- * leaving a clean empty gap between the ground and everything above it.
+ * Vertical bands keeping the lush seagrass seabed cleanly below the whale & fish zone.
  */
 export const REEF_LAYOUT = {
-  groundBaseY: -10.4,
-  reefCeilingY: -7.4,
-  floatFloorY: -5.9,
-  cameraMinY: -8.6,
+  groundBaseY: -10.2,
+  reefCeilingY: -5.8,
+  floatFloorY: -4.8,
+  cameraMinY: -8.8,
 } as const
 
 /**
- * Single source of truth for all celestial body positions & bounding radii
- * so the whale, fish streams, ribbons, and reef NEVER intersect any sphere.
+ * Celestial bodies pushed further into deep cosmic distance so they feel monumental
+ * and never crowd the foreground whale, fish shoals, or seagrass meadow.
  */
 export const CELESTIAL_LAYOUT = {
   oceanPlanet: {
-    center: [-3.1, -2.5, -2.0] as [number, number, number],
-    radius: 3.35,
-    ringOuterRadius: 4.55,
+    center: [-14.5, 2.4, -30.0] as [number, number, number],
+    radius: 5.2,
+    ringOuterRadius: 8.6,
   },
   terracottaPlanet: {
-    center: [-8.6, 6.4, -10.5] as [number, number, number],
-    radius: 1.75,
-    haloOuterRadius: 2.6,
+    center: [-26.0, 16.0, -44.0] as [number, number, number],
+    radius: 3.3,
+    haloOuterRadius: 5.2,
   },
   crescentMoon: {
-    center: [6.6, 4.9, -11.2] as [number, number, number],
-    radius: 3.2,
+    center: [18.0, 12.2, -34.0] as [number, number, number],
+    radius: 4.4,
   },
   lowerCoralPlanet: {
-    center: [8.4, -3.2, -8.4] as [number, number, number],
-    radius: 1.75,
-    ringOuterRadius: 2.55,
+    center: [24.0, -1.2, -32.0] as [number, number, number],
+    radius: 3.1,
+    ringOuterRadius: 5.0,
   },
   farGasGiant: {
-    center: [5.5, 3.5, 28.0] as [number, number, number],
-    radius: 3.5,
+    center: [12.0, 9.5, 48.0] as [number, number, number],
+    radius: 5.8,
   },
 } as const

@@ -57,13 +57,16 @@ const POST_FRAG = /* glsl */ `
     vec3 col = texture2D(uSceneTex, sampleUv).rgb;
 
     if (uPixelate > 0.5) {
-      // Ordered 4x4 Bayer color dithering for authentic lush pixel-art gradients
       float bayer = bayer4x4(pixelCoord) - 0.5;
-      // Preserve crisp white/gold stars from being darkened by dithering
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
       float starProtect = 1.0 - smoothstep(0.86, 0.98, luma);
       vec3 dithered = col + (bayer * uDitherAmount * starProtect);
       col = floor(clamp(dithered, 0.0, 1.0) * uColorSteps + 0.5) / uColorSteps;
+    } else {
+      // Crisp cinematic underwater optical polish (delicate edge vignette + soft contrast)
+      vec2 centered = vUv - 0.5;
+      float vig = 1.0 - smoothstep(0.22, 0.78, dot(centered, centered)) * 0.24;
+      col *= vig;
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -78,11 +81,12 @@ export function PixelDitherRenderer({ styleMode }: PixelDitherRendererProps) {
   const { gl, scene, camera, size } = useThree()
 
   const { renderTarget, postScene, postCamera, postMaterial } = useMemo(() => {
-    const rt = new THREE.WebGLRenderTarget(320, 196, {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
+    const rt = new THREE.WebGLRenderTarget(1280, 720, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
       type: THREE.UnsignedByteType,
+      samples: 4,
       depthBuffer: true,
       stencilBuffer: false,
       generateMipmaps: false,
@@ -93,10 +97,10 @@ export function PixelDitherRenderer({ styleMode }: PixelDitherRendererProps) {
     const pMat = new THREE.ShaderMaterial({
       uniforms: {
         uSceneTex: { value: rt.texture },
-        uResolution: { value: new THREE.Vector2(320, 196) },
-        uDitherAmount: { value: 0.095 },
-        uColorSteps: { value: 11.0 },
-        uPixelate: { value: 1.0 },
+        uResolution: { value: new THREE.Vector2(1280, 720) },
+        uDitherAmount: { value: 0.05 },
+        uColorSteps: { value: 18.0 },
+        uPixelate: { value: 0.0 },
       },
       vertexShader: POST_VERT,
       fragmentShader: POST_FRAG,
@@ -123,6 +127,7 @@ export function PixelDitherRenderer({ styleMode }: PixelDitherRendererProps) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       const w = Math.max(64, Math.round(size.width * dpr))
       const h = Math.max(64, Math.round(size.height * dpr))
+      renderTarget.samples = 4
       renderTarget.texture.minFilter = THREE.LinearFilter
       renderTarget.texture.magFilter = THREE.LinearFilter
       renderTarget.texture.needsUpdate = true
@@ -132,6 +137,7 @@ export function PixelDitherRenderer({ styleMode }: PixelDitherRendererProps) {
     } else {
       const pixelH = targetH
       const pixelW = Math.max(64, Math.round(pixelH * aspect))
+      renderTarget.samples = 0
       renderTarget.texture.minFilter = THREE.NearestFilter
       renderTarget.texture.magFilter = THREE.NearestFilter
       renderTarget.texture.needsUpdate = true
