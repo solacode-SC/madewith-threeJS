@@ -129,6 +129,13 @@ canvas {
   color: #9ff5c4;
 }
 
+.hud-controls-toggle.active-ultra {
+  border-color: rgba(130, 196, 255, 0.65);
+  color: #c2e4ff;
+  background: rgba(16, 30, 52, 0.82);
+  box-shadow: 0 0 12px rgba(96, 176, 255, 0.25);
+}
+
 @keyframes pulseDot {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.35; transform: scale(0.8); }
