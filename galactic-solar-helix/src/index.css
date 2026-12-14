@@ -1,0 +1,446 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #020307;
+  color: #f6efe2;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.stage-shell {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.canvas-viewport {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.stage-shell.fhd-frame .canvas-viewport {
+  aspect-ratio: 16 / 9;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  box-shadow: 0 0 0 1px rgba(255, 204, 110, 0.16), 0 24px 80px rgba(0, 0, 0, 0.95);
+}
+
+.hud-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cinema-shot-pill {
+  margin-top: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: #ffe8b0;
+  background: rgba(255, 174, 52, 0.14);
+  border: 1px solid rgba(255, 198, 96, 0.35);
+  border-radius: 4px;
+  padding: 3px 8px;
+}
+
+.cinema-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffbe44;
+  box-shadow: 0 0 8px #ffbe44;
+  animation: pulseDot 1.6s ease-in-out infinite;
+}
+
+.hud-rec-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffd8d2;
+  background: rgba(58, 12, 16, 0.82);
+  border: 1px solid rgba(255, 92, 82, 0.55);
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: all 0.18s ease;
+}
+
+.hud-rec-btn:hover {
+  background: rgba(128, 22, 26, 0.92);
+  border-color: #ff6e61;
+  color: #ffffff;
+}
+
+.hud-rec-btn.recording {
+  background: linear-gradient(135deg, rgba(215, 32, 32, 0.95), rgba(145, 14, 22, 0.95));
+  border-color: #ff9c8a;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(255, 52, 42, 0.55);
+}
+
+.rec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff473a;
+  box-shadow: 0 0 8px #ff473a;
+}
+
+.hud-rec-btn.recording .rec-dot {
+  background: #ffffff;
+  animation: pulseDot 0.9s ease-in-out infinite;
+}
+
+.hud-controls-toggle.active-frame {
+  border-color: rgba(108, 224, 159, 0.58);
+  color: #9ff5c4;
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+.hud-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 22px;
+  z-index: 20;
+}
+
+.hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.hud-top-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.hud-title-card {
+  pointer-events: auto;
+  background: linear-gradient(145deg, rgba(10, 12, 20, 0.82), rgba(18, 13, 10, 0.72));
+  border: 1px solid rgba(255, 198, 92, 0.36);
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 224, 150, 0.14);
+  backdrop-filter: blur(12px);
+  padding: 11px 16px;
+  border-radius: 8px;
+}
+
+.hud-kicker {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #6ce09f;
+  margin-bottom: 3px;
+}
+
+.hud-title {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  background: linear-gradient(90deg, #fff4d1 0%, #ffc45c 55%, #ff6f3c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hud-sub {
+  margin-top: 3px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(244, 232, 208, 0.76);
+}
+
+.hud-controls-toggle {
+  pointer-events: auto;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #ffe4a6;
+  background: rgba(12, 14, 22, 0.8);
+  border: 1px solid rgba(255, 198, 92, 0.38);
+  border-radius: 6px;
+  padding: 8px 13px;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: all 0.18s ease;
+}
+
+.hud-controls-toggle:hover {
+  background: rgba(34, 24, 14, 0.9);
+  border-color: #ffd16b;
+  transform: translateY(-1px);
+}
+
+.telemetry-card {
+  pointer-events: auto;
+  width: 286px;
+  background: linear-gradient(155deg, rgba(10, 12, 20, 0.86), rgba(14, 16, 22, 0.78));
+  border: 1px solid rgba(255, 200, 100, 0.38);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.68);
+  backdrop-filter: blur(12px);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.telemetry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.telemetry-name {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.telemetry-jp {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 11px;
+  opacity: 0.72;
+  margin-left: 4px;
+}
+
+.telemetry-sub {
+  font-size: 10px;
+  color: rgba(232, 224, 210, 0.65);
+  margin-top: 2px;
+}
+
+.telemetry-close {
+  background: transparent;
+  border: none;
+  color: rgba(255, 232, 190, 0.65);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.telemetry-close:hover {
+  color: #ffffff;
+}
+
+.telemetry-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 10px 0 8px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 212, 130, 0.14);
+  border-bottom: 1px solid rgba(255, 212, 130, 0.14);
+}
+
+.telemetry-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.telemetry-stat-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(214, 228, 220, 0.56);
+}
+
+.telemetry-stat-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff3d4;
+}
+
+.telemetry-fact {
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(242, 234, 220, 0.84);
+}
+
+.hud-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-panel {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(10, 12, 19, 0.82);
+  border: 1px solid rgba(255, 196, 94, 0.28);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(12px);
+  border-radius: 10px;
+  padding: 9px 14px;
+  max-width: min(1080px, 96vw);
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-divider {
+  width: 1px;
+  height: 22px;
+  background: rgba(255, 206, 120, 0.18);
+}
+
+.hud-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: rgba(255, 212, 138, 0.72);
+  padding-right: 3px;
+}
+
+.hud-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.hud-btn {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(244, 234, 214, 0.85);
+  background: rgba(28, 30, 44, 0.68);
+  border: 1px solid rgba(255, 206, 126, 0.2);
+  border-radius: 5px;
+  padding: 5px 9px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.hud-btn:hover {
+  background: rgba(58, 42, 24, 0.82);
+  border-color: rgba(255, 206, 102, 0.75);
+  color: #ffffff;
+}
+
+.hud-btn.active {
+  background: linear-gradient(135deg, rgba(212, 128, 28, 0.88), rgba(168, 76, 18, 0.92));
+  border-color: #ffe08a;
+  color: #fffdf6;
+  box-shadow: 0 0 14px rgba(255, 184, 68, 0.38);
+}
+
+.hud-btn.active-red {
+  background: linear-gradient(135deg, rgba(196, 36, 28, 0.88), rgba(132, 14, 20, 0.92));
+  border-color: #ff7b5c;
+  color: #fff6f2;
+  box-shadow: 0 0 14px rgba(255, 62, 38, 0.42);
+}
+
+.hud-btn.active-emerald {
+  background: linear-gradient(135deg, rgba(26, 136, 78, 0.88), rgba(16, 92, 56, 0.92));
+  border-color: #79f2ad;
+  color: #f2fff7;
+  box-shadow: 0 0 14px rgba(68, 220, 136, 0.35);
+}
+
+.hud-hint {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: rgba(244, 230, 206, 0.72);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+  text-align: center;
+}
+
+.planet-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #ffe8b2;
+  background: rgba(8, 10, 18, 0.76);
+  border: 1px solid rgba(255, 200, 96, 0.45);
+  border-radius: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.planet-tag.selected {
+  color: #ffffff;
+  background: rgba(192, 104, 20, 0.88);
+  border-color: #fff0b8;
+}
+
+@media (max-width: 780px) {
+  .hud-root {
+    padding: 10px;
+  }
+  .telemetry-card {
+    display: none;
+  }
+  .hud-divider,
+  .hud-label {
+    display: none;
+  }
+  .hud-panel {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+}

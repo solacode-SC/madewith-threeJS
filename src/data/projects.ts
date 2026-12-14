@@ -31,6 +31,7 @@ export interface ProjectWorld {
     | 'cobalt-poppy-meadow'
     | 'starlit-dither-tree'
     | 'cosmic-whale-reef'
+    | 'galactic-solar-helix'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -752,6 +753,69 @@ const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
       portalGround: '#1F4D3A',
       portalHighlight: '#FAE686',
       inkAccent: '#6E429A',
+    },
+  },
+  {
+    id: '12',
+    slug: 'galactic-solar-helix',
+    worldUrl: '/worlds/galactic-solar-helix/',
+    screenshotUrl: '/screenshots/galactic-solar-helix.png',
+    categoryJp: '// 銀河螺旋太陽系といて座A* • 12',
+    categoryEn: 'GALACTIC HELIX OBSERVATORY',
+    sheetTitle: 'Galactic Solar Helix',
+    fullTitle: 'Helios & the Sagittarius A* Vortex',
+    shortSummary:
+      'Witness the Solar System hurtling at 230 km/s along an undulating emerald galactic wave around Sagittarius A*, with pulsing crimson Fermi bubbles, 34,000 sparkling spiral-arm stars, an emerald heliosphere bow-shock, and 8 planets carving luminous 60.2° golden corkscrew helices.',
+    pillLeft: '34,000+ Stars',
+    pillRight: '60.2° Helical Orbits',
+    toolBadges: ['Three.js', 'GLSL', 'UnrealBloom'],
+    tags: ['Black Hole Lensing', 'Fermi Bubbles', 'Helical Planet Trails', 'Heliosphere Shader', 'UnrealBloom'],
+    highlights: [
+      { label: 'Galactic Core', value: 'Sagittarius A* + Fermi Lobes' },
+      { label: 'Solar Motion', value: 'Undulating Wave + 60.2° Helix' },
+      { label: 'Post-FX', value: 'HDR ACES + UnrealBloomPass' },
+    ],
+    conceptHeadlineJp: 'いて座A*の巨大ブラックホールと黄金の螺旋を描く太陽系！！',
+    conceptHeadlineEn: 'Sagittarius A* & Crimson Fermi Bubbles × Helical Solar System Vortex',
+    conceptLead:
+      'Experience how the Sun and all 8 planets truly travel through the Milky Way—oscillating vertically across the galactic plane while corkscrewing inside a glowing emerald heliosphere.',
+    featureBracketHeadline: 'RELATIVISTIC BLACK HOLE × HELICAL SOLAR VORTEX',
+    featureStory: [
+      'Centers the Milky Way around a custom-GLSL Sagittarius A* black hole featuring a pitch-black event horizon, differentially swirling accretion plasma, a view-aligned gravitational lensing halo, and twin pulsing crimson Fermi gamma-ray bubbles.',
+      'Surrounds the galactic core with 34,000 sparkling logarithmic spiral-arm stars and an undulating emerald-jade orbital wave curtain lined with fine vertical telemetry ticks showing the Sun’s vertical oscillation across the galactic plane.',
+      'Animates Helios and all 8 procedurally textured planets (including Earth’s Moon and Saturn’s Cassini rings) tilted at 60.2° to the galactic plane so every planet weaves a live, glowing golden 3D corkscrew trail inside a bow-shock emerald heliosphere.',
+    ],
+    protagonist: {
+      name: 'Helios Vortex',
+      titleJp: '螺旋太陽系',
+      role: 'Galactic Spiral Voyager',
+      badgeColor: '#D97706',
+      accentColor: '#FBBF24',
+      trait: '230 km/s Undulating Galactic Orbit & Helical Wake',
+    },
+    landmarks: [
+      'Sagittarius A* Event Horizon & Lensed Accretion Eye',
+      'Twin Pulsing Crimson Fermi Gamma-Ray Bubbles',
+      '34,000-Star Logarithmic Milky Way Spiral Arms',
+      'Undulating Emerald Galactic Wave Curtain & Ticks',
+      'Helios, 8 Planets, Helical Corkscrew Trails & Heliosphere',
+    ],
+    controls: [
+      { keys: 'Drag / Scroll', action: 'Full 360-degree damped orbit & zoom around the galaxy' },
+      { keys: 'Camera Presets', action: 'Galactic Hero, Solar Vortex (chase), Sgr A*, Wave Edge & Top' },
+      { keys: 'Warp Speed', action: 'Pause or warp orbital time from 0.5× up to 5× speed' },
+      { keys: 'Click Bodies', action: 'Inspect Sagittarius A*, Sun, or any planet for live telemetry' },
+      { keys: 'Layer Toggles', action: 'Toggle Fermi Bubbles, Wave Sheet, Heliosphere, Helix, Labels & Bloom' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#EA580C',
+      portalOuterRing: '#0A0D16',
+      portalSkyTop: '#05070E',
+      portalSkyBottom: '#1A1108',
+      portalGround: '#0F2E1E',
+      portalHighlight: '#FBBF24',
+      inkAccent: '#EA580C',
     },
   },
 ]
