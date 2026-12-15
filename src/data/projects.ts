@@ -32,6 +32,8 @@ export interface ProjectWorld {
     | 'starlit-dither-tree'
     | 'cosmic-whale-reef'
     | 'galactic-solar-helix'
+    | 'nostalgic-past-hallway'
+    | 'golden-gothic-library'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -816,6 +818,130 @@ const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
       portalGround: '#0F2E1E',
       portalHighlight: '#FBBF24',
       inkAccent: '#EA580C',
+    },
+  },
+  {
+    id: '13',
+    slug: 'nostalgic-past-hallway',
+    worldUrl: '/worlds/nostalgic-past-hallway/',
+    screenshotUrl: '/screenshots/nostalgic-past-hallway.png',
+    categoryJp: '// 追憶の陽光廊下ピクセル • 13',
+    categoryEn: 'NOSTALGIC PIXEL CORRIDOR',
+    sheetTitle: 'Sunlit Past Hallway',
+    fullTitle: 'Echoes of the Sunlit Hallway',
+    shortSummary:
+      'Walk down a rose-plum twilight school corridor where diagonal golden sunbeams turn wooden floorboards into glowing lime-green wildflower meadows, complete with a perched crow, taped crayon drawings, wooden alphabet blocks, and a retro pixel-art post-processing shader.',
+    pillLeft: 'Pixel GLSL',
+    pillRight: '10 Sunlit Pools',
+    toolBadges: ['Three.js', 'Pixel GLSL', 'R3F'],
+    tags: ['Pixel Art Shader', 'Volumetric Sunbeams', 'Instanced Meadows', 'Interactive Relics', 'Atmosphere Modes'],
+    highlights: [
+      { label: 'Visual Style', value: 'Pixel Art • Crisp • Smooth HD' },
+      { label: 'Botanicals', value: '2,200+ Swaying Blades & Flowers' },
+      { label: 'Atmospheres', value: 'Sunset Rose • Golden • Twilight' },
+    ],
+    conceptHeadlineJp: '過去へは簡単に戻れるけれど、もう誰もそこにはいない。',
+    conceptHeadlineEn: 'Rose-Plum Twilight School Corridor × Sunlit Wildflower Floor Pools',
+    conceptLead:
+      'Stroll down an abandoned nostalgic hallway bathed in afternoon light—where every sunlit window casts a living chartreuse meadow across the floorboards toward a radiant doorway at the vanishing point.',
+    featureBracketHeadline: 'VOLUMETRIC SUNBEAMS × BAYER PIXEL-ART 3D',
+    featureStory: [
+      'Constructs a 73-meter repeating Japanese-style school corridor in warm dusty rose-plum and dark mahogany trim, featuring procedural horizontal wood paneling, gridded acoustic ceiling tiles with recessed circular fixtures, dark classroom doors, and radiant sunlit windows.',
+      'A custom GLSL floor shader blends horizontal floorboards seamlessly into ten organic sunlit meadow pools—sprouting over 2,200 GPU-swaying instanced grass blades, four-petal plum wildflowers, and slender crimson stalks with interactive golden pollen ripples on click.',
+      'Finished with volumetric diagonal sunbeams, floating bokeh dust orbs, 4-point pixel sparkles, an interactive perched crow, taped crayon drawings, an alphabet block, and a custom nearest-neighbor Bayer-dithered pixel-art post-processor with three mood palettes.',
+    ],
+    protagonist: {
+      name: 'Hallway Crow',
+      titleJp: '夕暮れのカラス',
+      role: 'Keeper of Quiet Memories',
+      badgeColor: '#9B596D',
+      accentColor: '#C6EB4C',
+      trait: 'Perched by the Classroom Door & Watches the Empty Corridor',
+    },
+    landmarks: [
+      'Ten Sunlit Chartreuse Wildflower Floor Pools',
+      'Volumetric Golden Afternoon Window Sunbeams',
+      'Interactive Perched Crow & Classroom Doors',
+      'Taped Crayon Drawings, Chalk Doodles & Alphabet Block',
+      'Radiant Vanishing-Point Memory Doorway',
+    ],
+    controls: [
+      { keys: 'WASD / Scroll', action: 'Walk forward or backward along the sunlit corridor' },
+      { keys: 'Drag / Mouse', action: 'Look around the hallway and enjoy subtle parallax' },
+      { keys: 'Click Grass / Props', action: 'Send golden pollen ripples or wake the crow & memories' },
+      { keys: 'Render & Mood', action: 'Switch Pixel Art / Crisp / Smooth HD & 3 twilight palettes' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#9B596D',
+      portalOuterRing: '#3D1D2E',
+      portalSkyTop: '#9B596D',
+      portalSkyBottom: '#F6CA6E',
+      portalGround: '#9CD135',
+      portalHighlight: '#C6EB4C',
+      inkAccent: '#9B596D',
+    },
+  },
+  {
+    id: '14',
+    slug: 'golden-gothic-library',
+    worldUrl: '/worlds/golden-gothic-library/',
+    screenshotUrl: '/screenshots/golden-gothic-library.png',
+    categoryJp: '// 黄金夕陽のゴシック大図書館 • 14',
+    categoryEn: 'GOTHIC SUNSET SANCTUARY',
+    sheetTitle: 'Golden Gothic Library',
+    fullTitle: 'Sanctuary of Golden Pages',
+    shortSummary:
+      'Step inside a towering 360-degree Gothic cathedral library where blazing sunset light pours through a pointed tracery arch onto 3,200+ instanced books, creeping sunlit ivy, a seated reader at her glowing desk lamp, mezzanine galleries, and a spiral staircase.',
+    pillLeft: '3,200+ Books',
+    pillRight: '360° Cathedral',
+    toolBadges: ['Three.js', 'Pixel GLSL', 'R3F'],
+    tags: ['Pixel Art Shader', 'Gothic Architecture', 'Instanced Books', '360° Interior', 'Atmosphere Modes'],
+    highlights: [
+      { label: 'Library Scale', value: '3,200+ Instanced Volumes & Mezzanine' },
+      { label: 'Visual Style', value: 'Pixel Art • Crisp • Smooth HD' },
+      { label: 'Atmospheres', value: 'Golden Sunset • Amber Dusk • Moonlit' },
+    ],
+    conceptHeadlineJp: '黄金の夕陽が差し込むゴシック尖頭アーチと三千冊の静寂！！',
+    conceptHeadlineEn: 'Soaring Gothic Lancet Tracery × 360° Sunlit Cathedral Library',
+    conceptLead:
+      'Explore a two-story vaulted library sanctuary bathed in chiaroscuro sunset light—walk freely around the reader’s desk, look up at the glowing autumn canopy, or turn 180° toward the grand arched oak doors and rose window.',
+    featureBracketHeadline: 'CHIAROSCURO SUNSET × 360° GOTHIC LIBRARY',
+    featureStory: [
+      'Carves a true extruded pointed Gothic arch window with lancet mullions, trefoil sub-arches, and rose crown tracery opening onto a backlit golden-amber autumn canopy and pale luminous sky.',
+      'Lines all four walls and two mezzanine tiers with over 3,200 GPU-instanced antique books, rolling wooden ladders, creeping sunlit ivy clusters, vaulted ceiling ribs, wrought-iron candle chandeliers, and a spiral iron staircase.',
+      'Centers on an intimate sunlit reading vignette—an animated reader seated in a winged velvet armchair beside an interactive glowing brass banker’s lamp, a rim-lit wooden chair, and a custom GLSL hardwood floor glittering with golden sunset reflections.',
+    ],
+    protagonist: {
+      name: 'The Sunset Reader',
+      titleJp: '夕陽の読書家',
+      role: 'Keeper of Golden Pages',
+      badgeColor: '#F5983B',
+      accentColor: '#FFEAB3',
+      trait: 'Reads Quietly Beneath the Pointed Gothic Arch',
+    },
+    landmarks: [
+      'Soaring Pointed Gothic Window & Backlit Autumn Canopy',
+      'Seated Reader, Winged Armchair & Interactive Desk Lamp',
+      '3,200+ Instanced Volumes & Sunlit Creeping Ivy Shelves',
+      'Two-Story Mezzanine Gallery & Spiral Iron Staircase',
+      'Grand Arched Oak Entrance Doors & Rose Oculus Window',
+    ],
+    controls: [
+      { keys: 'WASD / Scroll', action: 'Walk freely anywhere across the cathedral library floor' },
+      { keys: 'Drag 360° / Q-E', action: 'Turn a full 360° to inspect every shelf, balcony, and door' },
+      { keys: 'Click Lamp / Floor', action: 'Toggle desk lamp & chandeliers or send golden ripples' },
+      { keys: 'Render & Mood', action: 'Switch Pixel Art / Crisp / Smooth HD & 3 lighting moods' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#E87D2F',
+      portalOuterRing: '#251E38',
+      portalSkyTop: '#D8F4FF',
+      portalSkyBottom: '#FFAD45',
+      portalGround: '#3F375C',
+      portalHighlight: '#FFEAB3',
+      inkAccent: '#E87D2F',
     },
   },
 ]

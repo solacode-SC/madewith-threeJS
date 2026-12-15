@@ -21,6 +21,8 @@ const WORLD_SLUGS = [
   'sunlit-adobe-maze',
   'maple-valley-city',
   'sky-biplane-village',
+  'nostalgic-past-hallway',
+  'golden-gothic-library',
 ]
 
 const MIME_TYPES = {

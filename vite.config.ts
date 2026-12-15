@@ -16,6 +16,8 @@ const WORLD_SLUGS = [
   'starlit-dither-tree',
   'cosmic-whale-reef',
   'galactic-solar-helix',
+  'nostalgic-past-hallway',
+  'golden-gothic-library',
 ]
 
 const MIME_TYPES: Record<string, string> = {
