@@ -5,9 +5,12 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { CameraPreset, QualityLevel } from '../state'
+import type { PersianRoomSurfaceTextures } from '../textures/persianRoom'
 import type { PersianWallTextures } from '../textures/persianWall'
-import { createPersianWallAssembly, TABLE_BACK_Z, WALL_Z } from './persianWall'
+import { createPersianMirrorAssembly } from './mirror'
+import { createPersianWallAssembly, FLOOR_Y, TABLE_BACK_Z, WALL_Z } from './persianWall'
 
 export interface CameraPresetPose {
   position: THREE.Vector3
@@ -35,8 +38,12 @@ export const CAMERA_PRESET_POSES: Record<CameraPreset, CameraPresetPose> = {
     target: new THREE.Vector3(0.0, 0.47, 0.0),
   },
   socket: {
-    position: new THREE.Vector3(0.55, 0.23, 0.16),
-    target: new THREE.Vector3(0.41, 0.135, WALL_Z + 0.02),
+    position: new THREE.Vector3(0.54, 0.21, 0.14),
+    target: new THREE.Vector3(0.42, 0.14, WALL_Z + 0.015),
+  },
+  mirror: {
+    position: new THREE.Vector3(0.18, 0.35, 0.44),
+    target: new THREE.Vector3(-0.47, 0.25, -0.15),
   },
 }
 
@@ -63,8 +70,8 @@ export interface StudioSceneBundle {
 export function createStudioScene(
   container: HTMLElement,
   tableMat: THREE.MeshStandardMaterial,
-  wallMat: THREE.MeshStandardMaterial,
   persianTex: PersianWallTextures,
+  persianRoomTex: PersianRoomSurfaceTextures,
   initialQuality: QualityLevel
 ): StudioSceneBundle {
   const width = Math.max(1, container.clientWidth)
@@ -160,7 +167,7 @@ export function createStudioScene(
   const hemiLight = new THREE.HemisphereLight('#5c7396', '#211711', 0.22)
   scene.add(hemiLight)
 
-  // --- TABLE & SAFAVID PERSIAN WALL ---
+  // --- TABLE WITH TURNED LEGS, ANTIQUE PERSIAN MIRROR & FULL 360° SAFAVID ROOM ---
   const roomGroup = new THREE.Group()
   roomGroup.name = 'studio-room'
 
@@ -172,26 +179,51 @@ export function createStudioScene(
   tableGeo.translate(0, -0.022, tableCenterZ)
   const tableMesh = new THREE.Mesh(tableGeo, tableMat)
   tableMesh.name = 'walnut-table'
+  tableMesh.castShadow = true
   tableMesh.receiveShadow = true
   roomGroup.add(tableMesh)
 
-  // Recessed dark walnut apron below tabletop
+  // Recessed dark walnut apron + 4 turned walnut legs resting cleanly on the Persian carpet (y = FLOOR_Y)
+  const legParts: THREE.BufferGeometry[] = []
   const apronGeo = new THREE.BoxGeometry(1.36, 0.09, tableDepth - 0.09)
   apronGeo.translate(0, -0.088, tableCenterZ)
-  const apronMesh = new THREE.Mesh(apronGeo, tableMat)
-  apronMesh.receiveShadow = true
-  roomGroup.add(apronMesh)
+  legParts.push(apronGeo)
 
-  // Traditional Safavid-era Iranian wall 0.35 m behind the lamp (glazed tile dado, carved stucco, arch niche & muqarnas)
-  const persianWall = createPersianWallAssembly(persianTex)
+  const legProfile: THREE.Vector2[] = [
+    new THREE.Vector2(0.016, FLOOR_Y),
+    new THREE.Vector2(0.020, FLOOR_Y + 0.03),
+    new THREE.Vector2(0.015, FLOOR_Y + 0.06),
+    new THREE.Vector2(0.022, FLOOR_Y + 0.28),
+    new THREE.Vector2(0.028, FLOOR_Y + 0.48),
+    new THREE.Vector2(0.022, FLOOR_Y + 0.54),
+    new THREE.Vector2(0.030, -0.09),
+  ]
+  const legXs = [-0.62, 0.62]
+  const legZs = [TABLE_BACK_Z + 0.085, 0.56 - 0.085]
+  for (const lx of legXs) {
+    for (const lz of legZs) {
+      const leg = new THREE.LatheGeometry(legProfile, 16)
+      leg.translate(lx, 0, lz)
+      legParts.push(leg)
+    }
+  }
+  const legNonIdx = legParts.map((g) => (g.index ? g.toNonIndexed() : g))
+  const mergedTableFrame = mergeGeometries(legNonIdx, false)!
+  for (const g of legParts) g.dispose()
+  for (const g of legNonIdx) g.dispose()
+  mergedTableFrame.computeVertexNormals()
+  const tableFrameMesh = new THREE.Mesh(mergedTableFrame, tableMat)
+  tableFrameMesh.castShadow = true
+  tableFrameMesh.receiveShadow = true
+  roomGroup.add(tableFrameMesh)
+
+  // Full 360° Safavid Persian room (all 4 walls, travertine & Persian carpet floor, coffered cedar roof)
+  const persianWall = createPersianWallAssembly(persianTex, persianRoomTex)
   roomGroup.add(persianWall.group)
 
-  // Subtle floor plane far below so orbiting downward never reveals void
-  const floorGeo = new THREE.PlaneGeometry(5.0, 5.0)
-  floorGeo.rotateX(-Math.PI / 2)
-  floorGeo.translate(0, -0.74, 0)
-  const floorMesh = new THREE.Mesh(floorGeo, wallMat)
-  roomGroup.add(floorMesh)
+  // Real-time reflective antique Persian arched mirror (Ayeneh) standing on back-left of walnut table
+  const persianMirror = createPersianMirrorAssembly(initialQuality === 'high')
+  roomGroup.add(persianMirror.group)
 
   scene.add(roomGroup)
 
@@ -233,6 +265,7 @@ export function createStudioScene(
   const setQuality = (quality: QualityLevel) => {
     const nextPr = Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.25)
     renderer.setPixelRatio(nextPr)
+    persianMirror.setQuality(quality === 'high')
     const sRes = quality === 'high' ? 2048 : 1024
     if (bulbLight.shadow.mapSize.width !== sRes) {
       bulbLight.shadow.mapSize.set(sRes, sRes)
@@ -256,9 +289,9 @@ export function createStudioScene(
     composerRT.dispose()
     envRT.dispose()
     tableGeo.dispose()
-    apronGeo.dispose()
+    mergedTableFrame.dispose()
     persianWall.dispose()
-    floorGeo.dispose()
+    persianMirror.dispose()
     renderer.dispose()
     if (renderer.domElement.parentNode === container) {
       container.removeChild(renderer.domElement)

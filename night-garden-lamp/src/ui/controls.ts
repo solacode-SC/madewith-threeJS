@@ -163,13 +163,13 @@ export function createControlsUI(
     ['embroidery', 'Embroidery'],
     ['top', 'Top View'],
     ['socket', 'Wall Socket'],
+    ['mirror', 'Mirror'],
   ]
   const camBtns = {} as Record<CameraPreset, HTMLButtonElement>
   for (const [id, label] of presetDefs) {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'ctrl-btn'
-    if (id === 'socket') btn.style.gridColumn = 'span 2'
     btn.textContent = label
     btn.addEventListener('click', () => {
       store.set('cameraPreset', id)

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 export type RoomMode = 'evening' | 'daylight'
-export type CameraPreset = 'whole' | 'fringe' | 'embroidery' | 'top' | 'socket'
+export type CameraPreset = 'whole' | 'fringe' | 'embroidery' | 'top' | 'socket' | 'mirror'
 export type QualityLevel = 'high' | 'low'
 
 export interface LampSettings {
@@ -67,7 +67,8 @@ export function loadSavedSettings(): LampSettings {
         parsed.cameraPreset === 'fringe' ||
         parsed.cameraPreset === 'embroidery' ||
         parsed.cameraPreset === 'top' ||
-        parsed.cameraPreset === 'socket'
+        parsed.cameraPreset === 'socket' ||
+        parsed.cameraPreset === 'mirror'
           ? parsed.cameraPreset
           : 'whole',
       exploded: typeof parsed.exploded === 'boolean' ? parsed.exploded : defaults.exploded,

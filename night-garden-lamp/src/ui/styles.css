@@ -81,6 +81,48 @@ body,
   color: rgba(232, 222, 208, 0.72);
 }
 
+.mains-status-pill {
+  pointer-events: auto;
+  margin-top: 8px;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(14, 17, 24, 0.76);
+  border: 1px solid rgba(214, 198, 178, 0.26);
+  backdrop-filter: blur(12px);
+  color: #f3ece0;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.mains-status-pill:hover {
+  border-color: rgba(232, 163, 106, 0.65);
+  background: rgba(24, 28, 38, 0.88);
+}
+
+.mains-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6c7486;
+  flex-shrink: 0;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mains-status-pill.is-plugged .mains-dot {
+  background: #f5b95b;
+  box-shadow: 0 0 10px rgba(245, 185, 91, 0.85);
+}
+
 .interaction-hint {
   position: fixed;
   bottom: max(14px, env(safe-area-inset-bottom, 14px));

@@ -12,7 +12,7 @@ import { createStemAndSocketAssembly } from './lamp/stem'
 import { createTrimAssembly } from './lamp/trim'
 import { createLampMaterialSuite } from './materials/materials'
 import { FringePendulumSim } from './physics/pendulum'
-import { WALL_Z } from './scene/persianWall'
+import { CEILING_Y, FRONT_WALL_Z, SIDE_WALL_X, WALL_Z } from './scene/persianWall'
 import { CAMERA_PRESET_POSES, createStudioScene } from './scene/scene'
 import {
   kelvinToColor,
@@ -24,6 +24,7 @@ import { generateShadeTextures } from './textures/embroidery'
 import { generateLaceTextures } from './textures/lace'
 import { generateMarbleTextures } from './textures/marble'
 import { generatePatinaAndBraidTextures } from './textures/patina'
+import { generatePersianRoomTextures } from './textures/persianRoom'
 import { generatePersianWallTextures } from './textures/persianWall'
 import { generateWoodAndWallTextures } from './textures/wood'
 import { createControlsUI } from './ui/controls'
@@ -112,10 +113,11 @@ async function bootstrap(): Promise<void> {
   const marbleTex = generateMarbleTextures(propTexSize)
   const patinaTex = generatePatinaAndBraidTextures(propTexSize)
 
-  await setProgress(70, 'Carving Safavid stucco & firing Haft-Rang girih tiles…')
+  await setProgress(68, 'Carving Safavid walls, carpet floor & coffered ceiling…')
   const persianTex = generatePersianWallTextures(shadeTexSize)
+  const persianRoomTex = generatePersianRoomTextures(propTexSize)
 
-  await setProgress(86, 'Finishing walnut table & assembling beaded fringe…')
+  await setProgress(86, 'Finishing walnut table, mirror & beaded fringe…')
   const roomTex = generateWoodAndWallTextures(propTexSize)
 
   // 2. Materials & Studio Scene
@@ -130,8 +132,8 @@ async function bootstrap(): Promise<void> {
   const studio = createStudioScene(
     canvasMount,
     materials.tableWood,
-    materials.wallPlaster,
     persianTex,
+    persianRoomTex,
     initialQuality
   )
 
@@ -167,6 +169,7 @@ async function bootstrap(): Promise<void> {
     store.get().isPluggedIn,
     (plugged) => {
       store.set('isPluggedIn', plugged)
+      plugAsm.setPluggedVisual(plugged)
       audio.playPlugClick(plugged)
     }
   )
@@ -191,14 +194,31 @@ async function bootstrap(): Promise<void> {
     finialAsm.group
   )
 
-  // 4. Title badge, interaction hint & exploded view callout layer
+  // 4. Title badge, clean mains/socket status display, interaction hint & exploded view callout layer
   const titleBadge = document.createElement('div')
   titleBadge.className = 'title-badge'
   titleBadge.innerHTML = `
     <h1>Night Garden</h1>
     <p>Embroidered Silk &amp; Beaded Table Lamp</p>
   `
+  const mainsStatusBtn = document.createElement('button')
+  mainsStatusBtn.type = 'button'
+  mainsStatusBtn.className = 'mains-status-pill'
+  mainsStatusBtn.title = 'Click to focus on the wall socket & plug'
+  titleBadge.appendChild(mainsStatusBtn)
   stageRoot.appendChild(titleBadge)
+
+  const syncMainsPill = () => {
+    const s = store.get()
+    mainsStatusBtn.classList.toggle('is-plugged', s.isPluggedIn)
+    const label = s.isPluggedIn
+      ? s.isOn
+        ? 'Wall Socket: Plugged In · Lit'
+        : 'Wall Socket: Plugged In · Off'
+      : 'Wall Socket: Unplugged (Press P)'
+    mainsStatusBtn.innerHTML = `<span class="mains-dot"></span><span>${label}</span>`
+  }
+  syncMainsPill()
 
   const hintEl = document.createElement('div')
   hintEl.className = 'interaction-hint'
@@ -263,6 +283,11 @@ async function bootstrap(): Promise<void> {
   studio.controls.target.copy(initialPose.target)
   studio.controls.update()
 
+  mainsStatusBtn.addEventListener('click', () => {
+    store.set('cameraPreset', 'socket')
+    triggerCameraPreset('socket')
+  })
+
   const toggleLampWithSound = () => {
     const nowOn = store.toggleLamp()
     audio.playSwitchClick(nowOn)
@@ -287,6 +312,7 @@ async function bootstrap(): Promise<void> {
     onReset: () => {
       store.reset()
       plugAsm.sim.initPose(true)
+      plugAsm.setPluggedVisual(true)
       audio.setEnabled(store.get().soundEnabled)
       studio.setQuality(store.get().quality)
       materials.setQuality(store.get().quality === 'high')
@@ -297,6 +323,7 @@ async function bootstrap(): Promise<void> {
 
   // Subscribe to settings changes
   const unsubStore = store.subscribe((s, key) => {
+    syncMainsPill()
     if (key === 'soundEnabled' || !key) {
       audio.setEnabled(s.soundEnabled)
     }
@@ -667,11 +694,24 @@ async function bootstrap(): Promise<void> {
     }
 
     studio.controls.update()
-    // Strictly clamp camera & target above the walnut tabletop (y = 0) and in front of the Persian wall
+    // Strictly clamp camera & target inside all 4 Safavid room walls, above walnut table & below coffered roof
     if (studio.controls.target.y < 0.04) studio.controls.target.y = 0.04
     if (studio.controls.target.y > 0.98) studio.controls.target.y = 0.98
-    if (studio.camera.position.y < 0.035) studio.camera.position.y = 0.035
-    if (studio.camera.position.z < WALL_Z + 0.08) studio.camera.position.z = WALL_Z + 0.08
+    studio.camera.position.x = THREE.MathUtils.clamp(
+      studio.camera.position.x,
+      -SIDE_WALL_X + 0.14,
+      SIDE_WALL_X - 0.14
+    )
+    studio.camera.position.y = THREE.MathUtils.clamp(
+      studio.camera.position.y,
+      0.035,
+      CEILING_Y - 0.09
+    )
+    studio.camera.position.z = THREE.MathUtils.clamp(
+      studio.camera.position.z,
+      WALL_Z + 0.09,
+      FRONT_WALL_Z - 0.16
+    )
 
     // 7. Render frame (HDR Bloom composer in High quality, direct WebGL in Low quality)
     studio.render(s.quality === 'high')
@@ -707,6 +747,7 @@ async function bootstrap(): Promise<void> {
     marbleTex.dispose()
     patinaTex.dispose()
     persianTex.dispose()
+    persianRoomTex.dispose()
     roomTex.dispose()
     studio.dispose()
   })

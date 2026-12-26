@@ -10,6 +10,7 @@ export interface WallSocketAndPlugAssembly {
   cordMesh: THREE.Mesh
   plugHitTarget: THREE.Mesh
   sim: PowerCableSim
+  setPluggedVisual: (plugged: boolean) => void
   updateFromSim: () => void
   dispose: () => void
 }
@@ -82,8 +83,8 @@ export function createWallSocketAndPlugAssembly(
   // =========================================================================
   const socketGroup = new THREE.Group()
   socketGroup.name = 'european-wall-socket'
-  // Mount flush onto front of glazed dado tiles (WALL_Z + 0.006)
-  socketGroup.position.set(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.006)
+  // Mount cleanly proud of the dedicated ivory marble socket plaque (WALL_Z + 0.009)
+  socketGroup.position.set(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.009)
 
   const brassParts: THREE.BufferGeometry[] = []
 
@@ -163,6 +164,34 @@ export function createWallSocketAndPlugAssembly(
   const recessMesh = new THREE.Mesh(mergedRecess, socketRecessMat)
   recessMesh.receiveShadow = true
   socketGroup.add(recessMesh)
+
+  // Subtle antique brass bezel + glowing warm-amber pilot jewel right above socket (clean power display!)
+  const pilotBezelGeo = new THREE.TorusGeometry(0.0046, 0.0014, 10, 20)
+  pilotBezelGeo.translate(0, 0.056, 0.002)
+  geometries.push(pilotBezelGeo)
+  const pilotBezelMesh = new THREE.Mesh(pilotBezelGeo, agedBrassMat)
+  socketGroup.add(pilotBezelMesh)
+
+  const pilotJewelMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(initialPlugged ? '#f5b858' : '#2a2420'),
+    emissive: new THREE.Color('#ffaa38'),
+    emissiveIntensity: initialPlugged ? 1.85 : 0.0,
+    roughness: 0.18,
+    metalness: 0.05,
+  })
+  materials.push(pilotJewelMat)
+  const pilotJewelGeo = new THREE.SphereGeometry(0.0038, 14, 12)
+  pilotJewelGeo.scale(1, 1, 0.55)
+  pilotJewelGeo.translate(0, 0.056, 0.0025)
+  geometries.push(pilotJewelGeo)
+  const pilotJewelMesh = new THREE.Mesh(pilotJewelGeo, pilotJewelMat)
+  pilotJewelMesh.name = 'socket-mains-pilot-jewel'
+  socketGroup.add(pilotJewelMesh)
+
+  const setPluggedVisual = (plugged: boolean) => {
+    pilotJewelMat.color.set(plugged ? '#f5b858' : '#2a2420')
+    pilotJewelMat.emissiveIntensity = plugged ? 1.85 : 0.0
+  }
 
   // =========================================================================
   // 2. MATCHING IVORY CERAMIC 2-PIN EUROPEAN PLUG
@@ -408,6 +437,7 @@ export function createWallSocketAndPlugAssembly(
     cordMesh,
     plugHitTarget,
     sim,
+    setPluggedVisual,
     updateFromSim,
     dispose: () => {
       for (const g of geometries) g.dispose()

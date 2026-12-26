@@ -25,8 +25,8 @@ const TABLE_THICK = 0.044
 
 // Fixed cord exit at back of marble foot
 export const FOOT_CORD_EXIT = new THREE.Vector3(0.0, 0.009, -0.107)
-// Plug origin when fully seated into the recessed wall socket (pins at -Z enter holes inside wall)
-export const PLUG_SEATED_POS = new THREE.Vector3(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.015)
+// Plug origin when fully seated into the recessed wall socket (mounted on ivory stone plaque at WALL_Z + 0.009)
+export const PLUG_SEATED_POS = new THREE.Vector3(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.018)
 // Distance from plug origin to its rubber strain-relief cord entry (+Z local)
 export const PLUG_STRAIN_OFFSET = 0.056
 
@@ -100,13 +100,13 @@ export class PowerCableSim {
       endPos = this.plugOffsetLocal.clone().applyQuaternion(this.plugQuat).add(this.plugPos)
     }
 
-    // Create a natural S-curve across the back of the table so 1.10 m of cord drapes softly without stretching
-    const p1 = new THREE.Vector3(-0.04, 0.008, -0.22)
-    const p2 = new THREE.Vector3(0.14, 0.006, -0.275)
-    const p3 = new THREE.Vector3(0.36, 0.006, -0.245)
+    // Create a clean, graceful single sweep along the rear-right of the walnut tabletop up into the plug
+    const p1 = new THREE.Vector3(0.03, 0.007, -0.205)
+    const p2 = new THREE.Vector3(0.18, 0.005, -0.255)
+    const p3 = new THREE.Vector3(0.40, 0.005, -0.245)
     const p4 = plugged
-      ? new THREE.Vector3(0.42, 0.055, -0.25)
-      : new THREE.Vector3(0.28, 0.008, -0.20)
+      ? new THREE.Vector3(0.45, 0.055, -0.235)
+      : new THREE.Vector3(0.35, 0.008, -0.19)
 
     const initCurve = new THREE.CatmullRomCurve3([start, p1, p2, p3, p4, endPos])
     const pt = new THREE.Vector3()
@@ -485,8 +485,8 @@ export class PowerCableSim {
         const n = nodes[i]
         const radMargin = i === count - 1 && !endPinned ? 0.017 : CORD_RADIUS
 
-        // A. Wall plane collision (stay strictly in front of glazed tiles at WALL_Z + 0.006)
-        const minWallZ = WALL_Z + 0.0065 + radMargin
+        // A. Wall plane collision (stay strictly in front of glazed tiles & socket plaque)
+        const minWallZ = WALL_Z + 0.011 + radMargin
         if (n.z < minWallZ) n.z = minWallZ
 
         // B. Walnut tabletop + edges solid box collision
@@ -526,8 +526,21 @@ export class PowerCableSim {
           }
         }
 
+        // C2. Antique tabletop mirror exclusion on left (-0.48, -0.15)
+        if (n.y < 0.48) {
+          const mdx = n.x - -0.48
+          const mdz = n.z - -0.15
+          const mDist = Math.hypot(mdx, mdz)
+          const mMin = 0.14 + radMargin
+          if (mDist < mMin && mDist > 1e-6) {
+            const ms = mMin / mDist
+            n.x = -0.48 + mdx * ms
+            n.z = -0.15 + mdz * ms
+          }
+        }
+
         // D. Room floor limit
-        if (n.y < -0.68) n.y = -0.68
+        if (n.y < -0.735) n.y = -0.735
       }
     }
 
