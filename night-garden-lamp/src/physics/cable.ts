@@ -25,8 +25,8 @@ const TABLE_THICK = 0.044
 
 // Fixed cord exit at back of marble foot
 export const FOOT_CORD_EXIT = new THREE.Vector3(0.0, 0.009, -0.107)
-// Plug origin when fully seated into the recessed wall socket (mounted on ivory stone plaque at WALL_Z + 0.009)
-export const PLUG_SEATED_POS = new THREE.Vector3(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.018)
+// Plug origin when fully seated into the compact brass socket flush on the glazed tile (WALL_Z + 0.0062)
+export const PLUG_SEATED_POS = new THREE.Vector3(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.013)
 // Distance from plug origin to its rubber strain-relief cord entry (+Z local)
 export const PLUG_STRAIN_OFFSET = 0.056
 
@@ -485,8 +485,8 @@ export class PowerCableSim {
         const n = nodes[i]
         const radMargin = i === count - 1 && !endPinned ? 0.017 : CORD_RADIUS
 
-        // A. Wall plane collision (stay strictly in front of glazed tiles & socket plaque)
-        const minWallZ = WALL_Z + 0.011 + radMargin
+        // A. Wall plane collision (stay strictly in front of glazed tiles)
+        const minWallZ = WALL_Z + 0.007 + radMargin
         if (n.z < minWallZ) n.z = minWallZ
 
         // B. Walnut tabletop + edges solid box collision
@@ -523,19 +523,6 @@ export class PowerCableSim {
             const s = minLampR / radial
             n.x *= s
             n.z *= s
-          }
-        }
-
-        // C2. Antique tabletop mirror exclusion on left (-0.48, -0.15)
-        if (n.y < 0.48) {
-          const mdx = n.x - -0.48
-          const mdz = n.z - -0.15
-          const mDist = Math.hypot(mdx, mdz)
-          const mMin = 0.14 + radMargin
-          if (mDist < mMin && mDist > 1e-6) {
-            const ms = mMin / mDist
-            n.x = -0.48 + mdx * ms
-            n.z = -0.15 + mdz * ms
           }
         }
 

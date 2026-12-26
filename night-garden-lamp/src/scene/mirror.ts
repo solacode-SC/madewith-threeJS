@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { SIDE_WALL_X } from './persianWall'
 
 export interface PersianMirrorAssembly {
   group: THREE.Group
@@ -9,9 +10,15 @@ export interface PersianMirrorAssembly {
 }
 
 /**
- * Generates a pointed Persian four-centred arch contour for the antique Ayeneh salon mirror.
+ * Generates a classic Safavid four-centred pointed arch contour for the wall-integrated mirror.
  */
-function sampleMirrorArch(halfW: number, baseH: number, springH: number, apexH: number, segs = 18): THREE.Vector2[] {
+function sampleMirrorArch(
+  halfW: number,
+  baseH: number,
+  springH: number,
+  apexH: number,
+  segs = 20
+): THREE.Vector2[] {
   const pts: THREE.Vector2[] = []
   pts.push(new THREE.Vector2(-halfW, baseH))
   const leftCurve = new THREE.CubicBezierCurve(
@@ -35,45 +42,41 @@ function sampleMirrorArch(halfW: number, baseH: number, springH: number, apexH: 
 }
 
 /**
- * Builds an ornate antique Persian arched brass & turquoise-inlaid mirror (Ayeneh)
- * standing on the back-left of the walnut table, angled optically toward the lamp and viewer
- * so its real-time Three.js Reflector pane mirrors the glowing silk dome, moving bead fringe,
- * and Safavid wall behind it!
+ * Builds a wall-integrated Safavid Persian Ayeneh arched mirror set directly into the left wall's
+ * carved stucco arcade (x = -SIDE_WALL_X, z = +0.28 m, y = 0.34..1.16 m, facing +X into the room).
+ * Integrates seamlessly with the stucco dado rail and reflects the glowing Night Garden lamp,
+ * swinging bead fringe, walnut table, and opposite Persian walls live in real time!
  */
 export function createPersianMirrorAssembly(highQuality: boolean): PersianMirrorAssembly {
   const group = new THREE.Group()
-  group.name = 'antique-persian-mirror'
+  group.name = 'wall-integrated-persian-mirror'
 
-  // Optically angled on back-left of the walnut tabletop so from both the hero 3/4 view and Mirror preset
-  // it reflects the glowing Night Garden silk dome, embroidered flowers, and sparkling glass beads LIVE!
-  group.position.set(-0.48, 0.0, -0.15)
-  group.rotation.y = 0.99 // ~56.7° facing right-forward toward lamp & camera
-
-  const tiltGroup = new THREE.Group()
-  tiltGroup.rotation.x = -0.145 // Classic antique vanity easel tilt (~8.3° upward) framing the silk dome
-  group.add(tiltGroup)
+  // Integrated flush into the left Safavid wall (facing +X straight toward the lamp & salon!)
+  group.position.set(-SIDE_WALL_X + 0.003, 0.0, 0.28)
+  group.rotation.y = Math.PI / 2
 
   const geometries: THREE.BufferGeometry[] = []
   const materials: THREE.Material[] = []
 
-  // Materials
+  // Materials matching the Safavid room palette (ivory stucco surround + aged brass & turquoise inlay)
+  const stuccoSurroundMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#dbd0b8'),
+    roughness: 0.85,
+    metalness: 0.0,
+    envMapIntensity: 0.28,
+  })
   const antiqueBrassMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#9f8048'),
+    color: new THREE.Color('#a48448'),
     metalness: 0.92,
     roughness: 0.34,
     envMapIntensity: 1.35,
   })
-  const turquoiseCabMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#248c9c'),
+  const turquoiseInlayMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#1f8696'),
     roughness: 0.14,
     metalness: 0.05,
     clearcoat: 0.9,
     clearcoatRoughness: 0.06,
-  })
-  const woodBackMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#342218'),
-    roughness: 0.68,
-    metalness: 0.04,
   })
   const fallbackSilverMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#d8dde6'),
@@ -82,155 +85,139 @@ export function createPersianMirrorAssembly(highQuality: boolean): PersianMirror
     clearcoat: 1.0,
     envMapIntensity: 1.9,
   })
-  materials.push(antiqueBrassMat, turquoiseCabMat, woodBackMat, fallbackSilverMat)
+  materials.push(stuccoSurroundMat, antiqueBrassMat, turquoiseInlayMat, fallbackSilverMat)
 
-  // Mirror dimensions: ~0.27 m wide × 0.44 m tall
-  const outerPts = sampleMirrorArch(0.135, 0.022, 0.295, 0.425, 18)
-  const innerPts = sampleMirrorArch(0.114, 0.042, 0.288, 0.398, 18)
+  // Arch dimensions integrated neatly between dado rail (y = 0.28) and mid frieze rail (y = 1.16)
+  // Width = 0.64 m, Height = 0.82 m (y = 0.31 .. 1.13 m)
+  const stuccoPts = sampleMirrorArch(0.32, 0.31, 0.84, 1.12, 20)
+  const brassPts = sampleMirrorArch(0.285, 0.34, 0.825, 1.085, 20)
+  const glassPts = sampleMirrorArch(0.262, 0.36, 0.815, 1.06, 20)
 
-  // 1. Extruded Carved Brass Arched Frame (outer contour with pointed arch cutout for glass)
-  const frameShape = new THREE.Shape()
-  frameShape.moveTo(outerPts[0].x, outerPts[0].y)
-  for (let i = 1; i < outerPts.length; i++) frameShape.lineTo(outerPts[i].x, outerPts[i].y)
-  frameShape.closePath()
+  // 1. Carved Ivory Stucco Architectural Arch Niche Surround flush with the left wall
+  const surroundShape = new THREE.Shape()
+  surroundShape.moveTo(stuccoPts[0].x, stuccoPts[0].y)
+  for (let i = 1; i < stuccoPts.length; i++) surroundShape.lineTo(stuccoPts[i].x, stuccoPts[i].y)
+  surroundShape.closePath()
 
-  const glassHole = new THREE.Path()
-  glassHole.moveTo(innerPts[0].x, innerPts[0].y)
-  for (let i = 1; i < innerPts.length; i++) glassHole.lineTo(innerPts[i].x, innerPts[i].y)
-  glassHole.closePath()
-  frameShape.holes.push(glassHole)
+  const surroundHole = new THREE.Path()
+  surroundHole.moveTo(brassPts[0].x, brassPts[0].y)
+  for (let i = 1; i < brassPts.length; i++) surroundHole.lineTo(brassPts[i].x, brassPts[i].y)
+  surroundHole.closePath()
+  surroundShape.holes.push(surroundHole)
 
-  const frameExtrude = new THREE.ExtrudeGeometry(frameShape, {
-    depth: 0.015,
+  const surroundGeo = new THREE.ExtrudeGeometry(surroundShape, {
+    depth: 0.018,
     bevelEnabled: true,
-    bevelThickness: 0.0045,
-    bevelSize: 0.004,
-    bevelSegments: 3,
+    bevelThickness: 0.005,
+    bevelSize: 0.005,
+    bevelSegments: 2,
     curveSegments: 16,
   })
-  frameExtrude.translate(0, 0, -0.014)
+  // Slight projecting sill resting atop the dado rail
+  const sillGeo = new THREE.BoxGeometry(0.70, 0.022, 0.028)
+  sillGeo.translate(0, 0.305, 0.012)
+  const sNonIdx = [surroundGeo.toNonIndexed(), sillGeo.toNonIndexed()]
+  const mergedSurround = mergeGeometries(sNonIdx, false)!
+  surroundGeo.dispose()
+  sillGeo.dispose()
+  for (const g of sNonIdx) g.dispose()
+  mergedSurround.computeVertexNormals()
+  geometries.push(mergedSurround)
 
-  const brassParts: THREE.BufferGeometry[] = [frameExtrude]
+  const surroundMesh = new THREE.Mesh(mergedSurround, stuccoSurroundMat)
+  surroundMesh.castShadow = true
+  surroundMesh.receiveShadow = true
+  group.add(surroundMesh)
 
-  // Projecting beaded inner brass fillet framing the mirror glass cleanly
-  const inner3D = innerPts.map((p) => new THREE.Vector3(p.x, p.y, 0.004))
+  // 2. Recessed Antique Brass & Beaded Inner Frame hugging the mirror glass
+  const brassShape = new THREE.Shape()
+  brassShape.moveTo(brassPts[0].x, brassPts[0].y)
+  for (let i = 1; i < brassPts.length; i++) brassShape.lineTo(brassPts[i].x, brassPts[i].y)
+  brassShape.closePath()
+
+  const brassHole = new THREE.Path()
+  brassHole.moveTo(glassPts[0].x, glassPts[0].y)
+  for (let i = 1; i < glassPts.length; i++) brassHole.lineTo(glassPts[i].x, glassPts[i].y)
+  brassHole.closePath()
+  brassShape.holes.push(brassHole)
+
+  const brassFrame = new THREE.ExtrudeGeometry(brassShape, {
+    depth: 0.013,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+    curveSegments: 16,
+  })
+
+  // Delicate inner beaded brass arch fillet
+  const inner3D = glassPts.map((p) => new THREE.Vector3(p.x, p.y, 0.012))
   inner3D.push(inner3D[0].clone())
-  brassParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(inner3D), 72, 0.0036, 8, false))
+  const innerBead = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(inner3D), 80, 0.0042, 8, false)
 
-  // Sculpted lotus-finial crest crowning the pointed arch apex (y = 0.425 .. 0.478 m)
-  const crestProfile: THREE.Vector2[] = [
-    new THREE.Vector2(0.0, 0.422),
-    new THREE.Vector2(0.018, 0.426),
-    new THREE.Vector2(0.024, 0.436),
-    new THREE.Vector2(0.014, 0.448),
-    new THREE.Vector2(0.018, 0.456),
-    new THREE.Vector2(0.009, 0.468),
-    new THREE.Vector2(0.001, 0.478),
-  ]
-  const crestGeo = new THREE.LatheGeometry(crestProfile, 16)
-  crestGeo.scale(1.0, 1.0, 0.45)
-  crestGeo.translate(0, 0, -0.004)
-  brassParts.push(crestGeo)
-
-  // Two scrolled brass feet resting solidly on the walnut tabletop at y = 0.000 m
-  for (const side of [-1, 1]) {
-    const foot = new THREE.CylinderGeometry(0.009, 0.014, 0.024, 14)
-    foot.translate(side * 0.105, 0.012, -0.005)
-    brassParts.push(foot)
-  }
-
-  const brassNonIdx = brassParts.map((g) => (g.index ? g.toNonIndexed() : g))
-  const mergedBrass = mergeGeometries(brassNonIdx, false)!
-  for (const g of brassParts) g.dispose()
-  for (const g of brassNonIdx) g.dispose()
+  const bNonIdx = [brassFrame.toNonIndexed(), innerBead.toNonIndexed()]
+  const mergedBrass = mergeGeometries(bNonIdx, false)!
+  brassFrame.dispose()
+  innerBead.dispose()
+  for (const g of bNonIdx) g.dispose()
   mergedBrass.computeVertexNormals()
   geometries.push(mergedBrass)
 
   const brassMesh = new THREE.Mesh(mergedBrass, antiqueBrassMat)
   brassMesh.castShadow = true
   brassMesh.receiveShadow = true
-  tiltGroup.add(brassMesh)
+  group.add(brassMesh)
 
-  // 2. Turquoise enamel cabochon accents set into the brass arch frame (apex & shoulders)
+  // 3. Turquoise enamel inlay cabochons echoing the glazed Persian tilework
   const cabParts: THREE.BufferGeometry[] = []
-  const cabPositions: Array<[number, number, number]> = [
-    [0, 0.412, 0.005],
-    [-0.124, 0.285, 0.005],
-    [0.124, 0.285, 0.005],
-    [-0.124, 0.055, 0.005],
-    [0.124, 0.055, 0.005],
-    [0, 0.032, 0.005],
+  const cabCoords: Array<[number, number]> = [
+    [0, 1.076],
+    [-0.273, 0.82],
+    [0.273, 0.82],
+    [-0.273, 0.56],
+    [0.273, 0.56],
+    [-0.273, 0.35],
+    [0.273, 0.35],
+    [0, 0.348],
   ]
-  for (const [cx, cy, cz] of cabPositions) {
-    const cab = new THREE.SphereGeometry(0.0052, 12, 10)
-    cab.scale(1.0, 1.25, 0.55)
-    cab.translate(cx, cy, cz)
+  for (const [cx, cy] of cabCoords) {
+    const cab = new THREE.SphereGeometry(0.0068, 12, 10)
+    cab.scale(1.0, 1.25, 0.5)
+    cab.translate(cx, cy, 0.016)
     cabParts.push(cab)
   }
-  const cabNonIdx = cabParts.map((g) => (g.index ? g.toNonIndexed() : g))
-  const mergedCabs = mergeGeometries(cabNonIdx, false)!
+  const cNonIdx = cabParts.map((g) => (g.index ? g.toNonIndexed() : g))
+  const mergedCabs = mergeGeometries(cNonIdx, false)!
   for (const g of cabParts) g.dispose()
-  for (const g of cabNonIdx) g.dispose()
+  for (const g of cNonIdx) g.dispose()
   geometries.push(mergedCabs)
-  const cabMesh = new THREE.Mesh(mergedCabs, turquoiseCabMat)
-  tiltGroup.add(cabMesh)
+  group.add(new THREE.Mesh(mergedCabs, turquoiseInlayMat))
 
-  // 3. Solid walnut backplate & hinged rear easel strut (resting cleanly on y = 0.000 m)
-  const backShape = new THREE.Shape()
-  backShape.moveTo(outerPts[0].x * 0.96, outerPts[0].y + 0.004)
-  for (let i = 1; i < outerPts.length; i++) {
-    backShape.lineTo(outerPts[i].x * 0.96, outerPts[i].y - 0.004)
-  }
-  backShape.closePath()
-  const backGeo = new THREE.ExtrudeGeometry(backShape, {
-    depth: 0.006,
-    bevelEnabled: false,
-    curveSegments: 14,
-  })
-  backGeo.translate(0, 0, -0.021)
-
-  const easelStrut = new THREE.BoxGeometry(0.036, 0.25, 0.010)
-  easelStrut.rotateX(0.36)
-  easelStrut.translate(0, 0.12, -0.068)
-
-  const backNonIdx = [backGeo.toNonIndexed(), easelStrut.toNonIndexed()]
-  const mergedBack = mergeGeometries(backNonIdx, false)!
-  backGeo.dispose()
-  easelStrut.dispose()
-  for (const g of backNonIdx) g.dispose()
-  mergedBack.computeVertexNormals()
-  geometries.push(mergedBack)
-
-  const backMesh = new THREE.Mesh(mergedBack, woodBackMat)
-  backMesh.castShadow = true
-  backMesh.receiveShadow = true
-  tiltGroup.add(backMesh)
-
-  // 4. Pointed Arch Mirror Glass Geometry (real-time Reflector in High quality + glossy fallback in Low)
+  // 4. Recessed Real-Time Arched Mirror Glass (Reflector in High quality, crisp silver fallback in Low)
   const mirrorShape = new THREE.Shape()
-  mirrorShape.moveTo(innerPts[0].x, innerPts[0].y)
-  for (let i = 1; i < innerPts.length; i++) mirrorShape.lineTo(innerPts[i].x, innerPts[i].y)
+  mirrorShape.moveTo(glassPts[0].x, glassPts[0].y)
+  for (let i = 1; i < glassPts.length; i++) mirrorShape.lineTo(glassPts[i].x, glassPts[i].y)
   mirrorShape.closePath()
 
   const mirrorGeo = new THREE.ShapeGeometry(mirrorShape, 20)
   geometries.push(mirrorGeo)
 
   const reflector = new Reflector(mirrorGeo, {
-    color: 0xdce0e8, // Crisp subtly-warm antique silvered glass
-    textureWidth: 768,
+    color: 0xdde1e8,
+    textureWidth: 1024,
     textureHeight: 1024,
     clipBias: 0.0025,
     multisample: 2,
   })
-  reflector.name = 'persian-mirror-reflector'
-  reflector.position.z = 0.0012
+  reflector.name = 'wall-mirror-reflector'
+  reflector.position.z = 0.008
   reflector.visible = highQuality
-  tiltGroup.add(reflector)
+  group.add(reflector)
 
   const fallbackGlass = new THREE.Mesh(mirrorGeo, fallbackSilverMat)
-  fallbackGlass.position.z = 0.0012
+  fallbackGlass.position.z = 0.008
   fallbackGlass.visible = !highQuality
-  tiltGroup.add(fallbackGlass)
+  group.add(fallbackGlass)
 
   return {
     group,

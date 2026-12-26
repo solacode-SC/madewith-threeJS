@@ -79,41 +79,42 @@ export function createWallSocketAndPlugAssembly(
   )
 
   // =========================================================================
-  // 1. ROUND RECESSED EUROPEAN WALL SOCKET (Type C/F) at x = +0.42, y = 0.14
+  // 1. COMPACT ROUND RECESSED EUROPEAN WALL SOCKET (Type C/F) INTEGRATED ON GLAZED TILE
+  //    Smaller refined 68 mm antique-brass bezel seated flush on the unbroken Persian tilework!
   // =========================================================================
   const socketGroup = new THREE.Group()
   socketGroup.name = 'european-wall-socket'
-  // Mount cleanly proud of the dedicated ivory marble socket plaque (WALL_Z + 0.009)
-  socketGroup.position.set(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.009)
+  // Mount flush directly on the continuous glazed Haft-Rang tile face (WALL_Z + 0.0062)
+  socketGroup.position.set(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.0062)
 
   const brassParts: THREE.BufferGeometry[] = []
 
-  // Turned bevelled aged-brass round faceplate with central circular recessed well opening
+  // Compact bevelled aged-brass circular faceplate (r = 0.034 m -> 68 mm diameter, harmonizes with 95 mm tile!)
   const plateProfile: THREE.Vector2[] = [
-    new THREE.Vector2(0.0205, -0.006), // Recessed well rim interior
-    new THREE.Vector2(0.0205, 0.0065),
-    new THREE.Vector2(0.023, 0.0075),
-    new THREE.Vector2(0.039, 0.0072),
-    new THREE.Vector2(0.0435, 0.0045), // Stepped bevel edge
-    new THREE.Vector2(0.0445, 0.0005),
-    new THREE.Vector2(0.0445, -0.002),
+    new THREE.Vector2(0.0172, -0.005), // Recessed well interior rim
+    new THREE.Vector2(0.0172, 0.0046),
+    new THREE.Vector2(0.0195, 0.0054),
+    new THREE.Vector2(0.0295, 0.0050),
+    new THREE.Vector2(0.0332, 0.0030), // Fine architectural bevel
+    new THREE.Vector2(0.0340, 0.0005),
+    new THREE.Vector2(0.0340, -0.0015),
   ]
   const plateGeo = new THREE.LatheGeometry(plateProfile, 48)
-  plateGeo.rotateX(Math.PI / 2) // Faceplate normal along +Z into the room!
+  plateGeo.rotateX(Math.PI / 2)
   brassParts.push(plateGeo)
 
-  // Two slotted brass mounting screws at left & right of faceplate (±32 mm)
+  // Two small slotted brass mounting screws at ±24.5 mm
   for (const side of [-1, 1]) {
-    const head = new THREE.CylinderGeometry(0.0034, 0.0034, 0.0024, 16)
+    const head = new THREE.CylinderGeometry(0.0025, 0.0025, 0.0018, 14)
     head.rotateX(Math.PI / 2)
-    head.translate(side * 0.0315, 0, 0.0076)
+    head.translate(side * 0.0245, 0, 0.0054)
     brassParts.push(head)
   }
 
   // Subtle Type F top & bottom brass earth-contact clips inside the well
   for (const side of [-1, 1]) {
-    const clip = new THREE.BoxGeometry(0.0042, 0.0032, 0.011)
-    clip.translate(0, side * 0.0185, 0.001)
+    const clip = new THREE.BoxGeometry(0.0034, 0.0026, 0.009)
+    clip.translate(0, side * 0.0156, 0.0005)
     brassParts.push(clip)
   }
 
@@ -129,28 +130,25 @@ export function createWallSocketAndPlugAssembly(
   socketBrassMesh.receiveShadow = true
   socketGroup.add(socketBrassMesh)
 
-  // Dark recessed well cylinder + back wall + two dark 4.8 mm pin holes spaced 19 mm apart
+  // Dark recessed well cylinder + back wall + two dark pin holes (19 mm spacing = ±9.5 mm)
   const recessParts: THREE.BufferGeometry[] = []
-  const wellWall = new THREE.CylinderGeometry(0.0204, 0.0204, 0.013, 32, 1, true)
+  const wellWall = new THREE.CylinderGeometry(0.0171, 0.0171, 0.010, 32, 1, true)
   wellWall.rotateX(Math.PI / 2)
-  wellWall.scale(-1, 1, 1) // Inside-facing cylinder wall
-  wellWall.translate(0, 0, 0.0)
+  wellWall.scale(-1, 1, 1)
   recessParts.push(wellWall)
 
-  const wellBack = new THREE.CircleGeometry(0.0205, 32)
-  wellBack.translate(0, 0, -0.0055)
+  const wellBack = new THREE.CircleGeometry(0.0172, 32)
+  wellBack.translate(0, 0, -0.0046)
   recessParts.push(wellBack)
 
-  // Two dark pin-hole sockets (19 mm centre-to-centre = ±9.5 mm)
   for (const side of [-1, 1]) {
-    const hole = new THREE.CircleGeometry(0.0029, 16)
-    hole.translate(side * 0.0095, 0, -0.0048)
+    const hole = new THREE.CircleGeometry(0.0027, 16)
+    hole.translate(side * 0.0095, 0, -0.0040)
     recessParts.push(hole)
 
-    // Tiny screw slot dark lines on the two mounting screws
-    const slot = new THREE.BoxGeometry(0.0052, 0.0007, 0.0008)
+    const slot = new THREE.BoxGeometry(0.0038, 0.00055, 0.0006)
     slot.rotateZ(side > 0 ? 0.38 : -0.52)
-    slot.translate(side * 0.0315, 0, 0.009)
+    slot.translate(side * 0.0245, 0, 0.0064)
     recessParts.push(slot)
   }
 
@@ -165,9 +163,9 @@ export function createWallSocketAndPlugAssembly(
   recessMesh.receiveShadow = true
   socketGroup.add(recessMesh)
 
-  // Subtle antique brass bezel + glowing warm-amber pilot jewel right above socket (clean power display!)
-  const pilotBezelGeo = new THREE.TorusGeometry(0.0046, 0.0014, 10, 20)
-  pilotBezelGeo.translate(0, 0.056, 0.002)
+  // Tiny jewel pilot indicator integrated directly into the upper edge of the brass faceplate!
+  const pilotBezelGeo = new THREE.TorusGeometry(0.0029, 0.0009, 8, 16)
+  pilotBezelGeo.translate(0, 0.0252, 0.0052)
   geometries.push(pilotBezelGeo)
   const pilotBezelMesh = new THREE.Mesh(pilotBezelGeo, agedBrassMat)
   socketGroup.add(pilotBezelMesh)
@@ -180,9 +178,9 @@ export function createWallSocketAndPlugAssembly(
     metalness: 0.05,
   })
   materials.push(pilotJewelMat)
-  const pilotJewelGeo = new THREE.SphereGeometry(0.0038, 14, 12)
+  const pilotJewelGeo = new THREE.SphereGeometry(0.0023, 12, 10)
   pilotJewelGeo.scale(1, 1, 0.55)
-  pilotJewelGeo.translate(0, 0.056, 0.0025)
+  pilotJewelGeo.translate(0, 0.0252, 0.0056)
   geometries.push(pilotJewelGeo)
   const pilotJewelMesh = new THREE.Mesh(pilotJewelGeo, pilotJewelMat)
   pilotJewelMesh.name = 'socket-mains-pilot-jewel'
@@ -194,36 +192,36 @@ export function createWallSocketAndPlugAssembly(
   }
 
   // =========================================================================
-  // 2. MATCHING IVORY CERAMIC 2-PIN EUROPEAN PLUG
-  //    Local origin (0,0,0) = front face of ceramic body; -Z = 19mm brass pins; +Z = grip & strain relief
+  // 2. SLEEK MATCHING IVORY CERAMIC 2-PIN EUROPEAN PLUG
+  //    Local origin (0,0,0) = front face; -Z = 19mm brass pins; +Z = grip & strain relief
   // =========================================================================
   const plugGroup = new THREE.Group()
   plugGroup.name = 'ceramic-power-plug'
 
   const ceramicParts: THREE.BufferGeometry[] = []
 
-  // Sculpted bevelled ivory ceramic plug body (cylindrical socket collar + ergonomically tapered handle)
+  // Sleek vintage ivory ceramic plug body scaled cleanly to fit the compact 68 mm brass bezel
   const plugProfile: THREE.Vector2[] = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.0175, 0.0),      // Front pin-face entering well
-    new THREE.Vector2(0.0182, 0.002),
-    new THREE.Vector2(0.0182, 0.015),    // Fits neatly inside 20.5 mm recessed well
-    new THREE.Vector2(0.0205, 0.018),    // Outer finger collar lip
-    new THREE.Vector2(0.0195, 0.026),
-    new THREE.Vector2(0.0155, 0.036),    // Tapered vintage dome handle
-    new THREE.Vector2(0.0095, 0.043),
-    new THREE.Vector2(0.0068, 0.045),
-    new THREE.Vector2(0.0, 0.045),
+    new THREE.Vector2(0.0148, 0.0),      // Front pin-face entering recessed well
+    new THREE.Vector2(0.0156, 0.002),
+    new THREE.Vector2(0.0156, 0.013),    // Fits smoothly inside 17.2 mm well
+    new THREE.Vector2(0.0176, 0.016),    // Refined finger collar lip
+    new THREE.Vector2(0.0166, 0.024),
+    new THREE.Vector2(0.0132, 0.034),    // Tapered vintage dome handle
+    new THREE.Vector2(0.0085, 0.041),
+    new THREE.Vector2(0.0064, 0.044),
+    new THREE.Vector2(0.0, 0.044),
   ]
   const bodyLathe = new THREE.LatheGeometry(plugProfile, 36)
-  bodyLathe.rotateX(Math.PI / 2) // Extends along +Z from 0 to +0.045 m
+  bodyLathe.rotateX(Math.PI / 2)
   ceramicParts.push(bodyLathe)
 
-  // Tactile moulded ceramic grip ridges along left & right sides of the plug handle
+  // Tactile moulded ceramic grip ridges along left & right sides
   for (const side of [-1, 1]) {
     for (let r = 0; r < 4; r++) {
-      const ridge = new THREE.BoxGeometry(0.0022, 0.014, 0.0022)
-      ridge.translate(side * 0.0196, 0, 0.020 + r * 0.0042)
+      const ridge = new THREE.BoxGeometry(0.0018, 0.012, 0.002)
+      ridge.translate(side * 0.0168, 0, 0.018 + r * 0.0038)
       ceramicParts.push(ridge)
     }
   }

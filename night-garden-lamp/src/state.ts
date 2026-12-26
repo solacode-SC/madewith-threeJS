@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 export type RoomMode = 'evening' | 'daylight'
-export type CameraPreset = 'whole' | 'fringe' | 'embroidery' | 'top' | 'socket' | 'mirror'
+export type CameraPreset = 'whole' | 'room' | 'fringe' | 'embroidery' | 'top' | 'socket' | 'mirror'
 export type QualityLevel = 'high' | 'low'
 
 export interface LampSettings {
@@ -64,6 +64,7 @@ export function loadSavedSettings(): LampSettings {
           : defaults.breeze,
       roomMode: parsed.roomMode === 'daylight' ? 'daylight' : 'evening',
       cameraPreset:
+        parsed.cameraPreset === 'room' ||
         parsed.cameraPreset === 'fringe' ||
         parsed.cameraPreset === 'embroidery' ||
         parsed.cameraPreset === 'top' ||

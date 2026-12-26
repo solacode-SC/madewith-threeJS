@@ -10,7 +10,7 @@ import type { CameraPreset, QualityLevel } from '../state'
 import type { PersianRoomSurfaceTextures } from '../textures/persianRoom'
 import type { PersianWallTextures } from '../textures/persianWall'
 import { createPersianMirrorAssembly } from './mirror'
-import { createPersianWallAssembly, FLOOR_Y, TABLE_BACK_Z, WALL_Z } from './persianWall'
+import { createPersianWallAssembly, FLOOR_Y, SIDE_WALL_X, TABLE_BACK_Z, WALL_Z } from './persianWall'
 
 export interface CameraPresetPose {
   position: THREE.Vector3
@@ -25,6 +25,10 @@ export const CAMERA_PRESET_POSES: Record<CameraPreset, CameraPresetPose> = {
     position: new THREE.Vector3(0.74, 0.43, 1.12),
     target: new THREE.Vector3(0.0, 0.325, 0.0),
   },
+  room: {
+    position: new THREE.Vector3(1.36, 0.72, 2.86),
+    target: new THREE.Vector3(-0.08, 0.36, 0.05),
+  },
   fringe: {
     position: new THREE.Vector3(0.24, 0.33, 0.40),
     target: new THREE.Vector3(0.04, 0.33, 0.08),
@@ -38,12 +42,12 @@ export const CAMERA_PRESET_POSES: Record<CameraPreset, CameraPresetPose> = {
     target: new THREE.Vector3(0.0, 0.47, 0.0),
   },
   socket: {
-    position: new THREE.Vector3(0.54, 0.21, 0.14),
-    target: new THREE.Vector3(0.42, 0.14, WALL_Z + 0.015),
+    position: new THREE.Vector3(0.50, 0.19, 0.02),
+    target: new THREE.Vector3(0.42, 0.14, WALL_Z + 0.01),
   },
   mirror: {
-    position: new THREE.Vector3(0.18, 0.35, 0.44),
-    target: new THREE.Vector3(-0.47, 0.25, -0.15),
+    position: new THREE.Vector3(0.34, 0.80, 0.62),
+    target: new THREE.Vector3(-SIDE_WALL_X + 0.02, 0.64, 0.28),
   },
 }
 
@@ -115,13 +119,13 @@ export function createStudioScene(
   controls.target.copy(CAMERA_PRESET_POSES.whole.target)
   controls.enableDamping = true
   controls.dampingFactor = 0.065
-  controls.minDistance = 0.22
-  controls.maxDistance = 2.35
-  controls.maxPolarAngle = Math.PI * 0.495 // Never drops beneath the walnut table surface!
+  controls.minDistance = 0.14
+  controls.maxDistance = 3.70
+  controls.maxPolarAngle = Math.PI * 0.52 // Allows wide room framing while clamping camera above table/floor
   controls.minPolarAngle = 0.08
-  controls.panSpeed = 0.55
+  controls.panSpeed = 0.62
   controls.rotateSpeed = 0.72
-  controls.zoomSpeed = 0.85
+  controls.zoomSpeed = 1.05
   controls.update()
 
   // --- LIGHTING ---

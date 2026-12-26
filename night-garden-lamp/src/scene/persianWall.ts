@@ -5,10 +5,10 @@ import type { PersianRoomSurfaceTextures } from '../textures/persianRoom'
 import type { PersianWallTextures } from '../textures/persianWall'
 
 export const WALL_Z = -0.35
-export const FRONT_WALL_Z = 2.65
-export const SIDE_WALL_X = 1.45
+export const FRONT_WALL_Z = 3.55
+export const SIDE_WALL_X = 1.85
 export const FLOOR_Y = -0.74
-export const CEILING_Y = 1.32
+export const CEILING_Y = 2.02
 export const TABLE_BACK_Z = -0.312
 export const SOCKET_POS = new THREE.Vector3(0.42, 0.14, WALL_Z)
 
@@ -48,7 +48,7 @@ function applyWallStuccoUVs(geo: THREE.BufferGeometry): void {
   const minX = -SIDE_WALL_X
   const maxX = SIDE_WALL_X
   const minY = 0.28
-  const maxY = 1.38
+  const maxY = CEILING_Y
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i)
     const y = pos.getY(i)
@@ -60,14 +60,15 @@ function applyWallStuccoUVs(geo: THREE.BufferGeometry): void {
 }
 
 /**
- * Builds the complete 360° Safavid Persian Reception Room enclosing the Night Garden lamp:
- * - Back wall (z = -0.35 m): 0.70 m pointed arch niche (apex y = 0.95), Shamseh medallion (y = 0.78),
- *   Khataei spandrels, vertical girih side panels, 3D 3-tier muqarnas cornice, 118+ tilted Haft-Rang
- *   glazed dado tiles, and a clean dedicated ivory-marble socket surround bay at (0.42, 0.14).
- * - Left wall (x = -1.45), Right wall (x = +1.45), Rear wall (z = +2.65): matching glazed dado,
- *   dado cap rails, carved ivory gach-bori stucco arcades, and continuous crown cornices.
+ * Builds the complete spacious 360° Safavid Persian Reception Room (3.70 m × 3.90 m × 2.76 m tall):
+ * - Back wall (z = -0.35 m): continuous uninterrupted Haft-Rang glazed tile dado (the compact brass
+ *   socket integrates cleanly onto the tilework with zero square cutout!), 0.70 m pointed Persian arch
+ *   niche (apex y = 0.95), Shamseh sunburst medallion (y = 0.78), Khataei spandrels, vertical girih
+ *   side panels, and a 3-tier 3D muqarnas cornice crowning the top edge.
+ * - Left, Right & Rear walls: continuous glazed dado, moulded dado cap rails, carved ivory gach-bori
+ *   stucco blind arches, skirting baseboards, and continuous crown cornices.
  * - Floor (y = -0.74 m): honed Persian travertine stone flagstones & central woven Isfahan carpet.
- * - Roof / Ceiling (y = 1.32 m): coffered painted cedarwood & gilded girih star vault with real 3D beams.
+ * - Roof / Ceiling (y = 2.02 m): coffered painted cedarwood & gilded Karbandi dome vault with 3D beams.
  */
 export function createPersianWallAssembly(
   textures: PersianWallTextures,
@@ -125,16 +126,15 @@ export function createPersianWallAssembly(
     clearcoatRoughness: 0.08,
     envMapIntensity: 0.9,
   })
-  // Repeating tiled dado material for left, right & rear walls (clean & low draw-call)
   const sideDadoColor = textures.dadoColorMap.clone()
   sideDadoColor.needsUpdate = true
-  sideDadoColor.repeat.set(7.5, 2.6)
+  sideDadoColor.repeat.set(9.5, 2.6)
   const sideDadoNormal = textures.dadoNormalMap.clone()
   sideDadoNormal.needsUpdate = true
-  sideDadoNormal.repeat.set(7.5, 2.6)
+  sideDadoNormal.repeat.set(9.5, 2.6)
   const sideDadoRough = textures.dadoRoughnessMap.clone()
   sideDadoRough.needsUpdate = true
-  sideDadoRough.repeat.set(7.5, 2.6)
+  sideDadoRough.repeat.set(9.5, 2.6)
   const sideDadoMat = new THREE.MeshPhysicalMaterial({
     map: sideDadoColor,
     normalMap: sideDadoNormal,
@@ -151,21 +151,6 @@ export function createPersianWallAssembly(
     color: new THREE.Color('#807566'),
     roughness: 0.95,
     metalness: 0.0,
-  })
-  // Clean honed ivory limestone / marble mounting plaque for the European wall socket
-  const socketPlaqueMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#eae1cc'),
-    roughness: 0.24,
-    metalness: 0.0,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: 0.75,
-  })
-  const socketPlaqueTrimMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#9f8046'),
-    metalness: 0.92,
-    roughness: 0.32,
-    envMapIntensity: 1.2,
   })
   const floorMat = new THREE.MeshStandardMaterial({
     map: roomTextures.floorColorMap,
@@ -199,16 +184,14 @@ export function createPersianWallAssembly(
     tileMat,
     sideDadoMat,
     groutBackMat,
-    socketPlaqueMat,
-    socketPlaqueTrimMat,
     floorMat,
     ceilingMat,
     cedarBeamMat
   )
 
-  const roomW = SIDE_WALL_X * 2 // 2.90 m
-  const roomD = FRONT_WALL_Z - WALL_Z // 3.00 m
-  const roomCenterZ = (WALL_Z + FRONT_WALL_Z) * 0.5 // +1.15 m
+  const roomW = SIDE_WALL_X * 2 // 3.70 m
+  const roomD = FRONT_WALL_Z - WALL_Z // 3.90 m
+  const roomCenterZ = (WALL_Z + FRONT_WALL_Z) * 0.5 // +1.60 m
 
   // =========================================================================
   // 1. HERO BACK WALL (z = -0.35 m): POINTED ARCH NICHE, SHAMSEH & MUQARNAS
@@ -216,8 +199,8 @@ export function createPersianWallAssembly(
   const wallOuter = new THREE.Shape()
   wallOuter.moveTo(-SIDE_WALL_X, 0.28)
   wallOuter.lineTo(SIDE_WALL_X, 0.28)
-  wallOuter.lineTo(SIDE_WALL_X, 1.38)
-  wallOuter.lineTo(-SIDE_WALL_X, 1.38)
+  wallOuter.lineTo(SIDE_WALL_X, CEILING_Y)
+  wallOuter.lineTo(-SIDE_WALL_X, CEILING_Y)
   wallOuter.closePath()
 
   const archCurvePts = samplePointedArchPoints(0.35, 0.66, 0.95, 22)
@@ -260,8 +243,7 @@ export function createPersianWallAssembly(
   nicheBackMesh.receiveShadow = true
   group.add(nicheBackMesh)
 
-  // Merged 3D architectural relief: arch soffit, arch torus moulding, dado cap rails around all 4 walls,
-  // 3-tier muqarnas cornice on back wall, and stepped crown cornices on side/rear walls!
+  // Merged 3D architectural relief across all 4 walls
   const archTrimParts: THREE.BufferGeometry[] = []
 
   const fullArchOutline: THREE.Vector2[] = [
@@ -303,7 +285,7 @@ export function createPersianWallAssembly(
   sillGeo.translate(0, 0.28, WALL_Z - nicheDepth * 0.5 + 0.008)
   archTrimParts.push(sillGeo)
 
-  // Dado cap rails & skirting baseboards wrapping cleanly around ALL 4 walls!
+  // Dado cap rails & skirting baseboards wrapping cleanly around ALL 4 walls
   const backRail = new THREE.BoxGeometry(roomW, 0.022, 0.018)
   backRail.translate(0, 0.282, WALL_Z + 0.008)
   archTrimParts.push(backRail)
@@ -312,21 +294,30 @@ export function createPersianWallAssembly(
   frontRail.translate(0, 0.282, FRONT_WALL_Z - 0.008)
   archTrimParts.push(frontRail)
 
+  // Intermediate frieze cornice rail at y = 1.16 m tying the back arch top to the upper gallery
+  const midBackRail = new THREE.BoxGeometry(roomW, 0.018, 0.014)
+  midBackRail.translate(0, 1.16, WALL_Z + 0.007)
+  archTrimParts.push(midBackRail)
+
+  const corniceStart = CEILING_Y - 0.24 // 1.78 m
   for (const side of [-1, 1]) {
     const sideRail = new THREE.BoxGeometry(0.018, 0.022, roomD)
     sideRail.translate(side * (SIDE_WALL_X - 0.008), 0.282, roomCenterZ)
     archTrimParts.push(sideRail)
 
-    // Floor skirting plinth on left & right walls
-    const sideSkirt = new THREE.BoxGeometry(0.022, 0.07, roomD)
-    sideSkirt.translate(side * (SIDE_WALL_X - 0.010), FLOOR_Y + 0.035, roomCenterZ)
+    const sideMidRail = new THREE.BoxGeometry(0.014, 0.018, roomD)
+    sideMidRail.translate(side * (SIDE_WALL_X - 0.007), 1.16, roomCenterZ)
+    archTrimParts.push(sideMidRail)
+
+    const sideSkirt = new THREE.BoxGeometry(0.024, 0.075, roomD)
+    sideSkirt.translate(side * (SIDE_WALL_X - 0.012), FLOOR_Y + 0.0375, roomCenterZ)
     archTrimParts.push(sideSkirt)
 
-    // Stepped crown cornice on left & right walls matching back wall muqarnas height
+    // Stepped crown cornice on left & right walls matching back wall muqarnas elevation
     for (let t = 0; t < 3; t++) {
-      const zOut = 0.018 + t * 0.020
-      const step = new THREE.BoxGeometry(zOut, 0.055, roomD)
-      step.translate(side * (SIDE_WALL_X - zOut * 0.5), 1.13 + t * 0.06, roomCenterZ)
+      const zOut = 0.020 + t * 0.022
+      const step = new THREE.BoxGeometry(zOut, 0.068, roomD)
+      step.translate(side * (SIDE_WALL_X - zOut * 0.5), corniceStart + 0.034 + t * 0.070, roomCenterZ)
       archTrimParts.push(step)
     }
 
@@ -339,29 +330,28 @@ export function createPersianWallAssembly(
     }
   }
 
-  // Skirting plinth & stepped crown cornice on front/rear wall (z = FRONT_WALL_Z)
-  const backSkirt = new THREE.BoxGeometry(roomW, 0.07, 0.022)
-  backSkirt.translate(0, FLOOR_Y + 0.035, WALL_Z + 0.01)
+  const backSkirt = new THREE.BoxGeometry(roomW, 0.075, 0.024)
+  backSkirt.translate(0, FLOOR_Y + 0.0375, WALL_Z + 0.012)
   archTrimParts.push(backSkirt)
 
-  const frontSkirt = new THREE.BoxGeometry(roomW, 0.07, 0.022)
-  frontSkirt.translate(0, FLOOR_Y + 0.035, FRONT_WALL_Z - 0.01)
+  const frontSkirt = new THREE.BoxGeometry(roomW, 0.075, 0.024)
+  frontSkirt.translate(0, FLOOR_Y + 0.0375, FRONT_WALL_Z - 0.012)
   archTrimParts.push(frontSkirt)
 
   for (let t = 0; t < 3; t++) {
-    const zOut = 0.018 + t * 0.020
-    const step = new THREE.BoxGeometry(roomW, 0.055, zOut)
-    step.translate(0, 1.13 + t * 0.06, FRONT_WALL_Z - zOut * 0.5)
+    const zOut = 0.020 + t * 0.022
+    const step = new THREE.BoxGeometry(roomW, 0.068, zOut)
+    step.translate(0, corniceStart + 0.034 + t * 0.070, FRONT_WALL_Z - zOut * 0.5)
     archTrimParts.push(step)
   }
 
-  // Three-tier 3D Muqarnas stalactite cornice along back wall top edge (y = 1.09 .. 1.29 m)
+  // Three-tier 3D Muqarnas stalactite cornice crowning the back wall right beneath the coffered ceiling
   const tiers = [
-    { y0: 1.09, h: 0.055, zOut: 0.016, count: 32, shift: 0.0 },
-    { y0: 1.145, h: 0.062, zOut: 0.036, count: 32, shift: 0.5 },
-    { y0: 1.207, h: 0.065, zOut: 0.058, count: 32, shift: 0.0 },
+    { y0: corniceStart, h: 0.068, zOut: 0.020, count: 38, shift: 0.0 },
+    { y0: corniceStart + 0.068, h: 0.072, zOut: 0.044, count: 38, shift: 0.5 },
+    { y0: corniceStart + 0.140, h: 0.074, zOut: 0.068, count: 38, shift: 0.0 },
   ]
-  const corniceSpan = 2.88
+  const corniceSpan = roomW - 0.02
   for (const tier of tiers) {
     const cellW = corniceSpan / tier.count
     const ledge = new THREE.BoxGeometry(corniceSpan, 0.012, tier.zOut)
@@ -378,8 +368,8 @@ export function createPersianWallAssembly(
       archTrimParts.push(prism)
     }
   }
-  const topCrown = new THREE.BoxGeometry(roomW, 0.034, 0.070)
-  topCrown.translate(0, 1.29, WALL_Z + 0.034)
+  const topCrown = new THREE.BoxGeometry(roomW, 0.036, 0.078)
+  topCrown.translate(0, CEILING_Y - 0.018, WALL_Z + 0.038)
   archTrimParts.push(topCrown)
 
   const trimNonIdx = archTrimParts.map((g) => (g.index ? g.toNonIndexed() : g))
@@ -396,7 +386,7 @@ export function createPersianWallAssembly(
   group.add(archTrimMesh)
 
   // =========================================================================
-  // 2. LOWER DADO ON BACK WALL + CLEAN DEDICATED IVORY STONE SOCKET BAY
+  // 2. CONTINUOUS HAFT-RANG GLAZED TILE DADO (Zero cut/break around socket!)
   // =========================================================================
   const dadoBackGeo = new THREE.PlaneGeometry(roomW + 0.02, 0.28 - FLOOR_Y)
   dadoBackGeo.translate(0, (0.28 + FLOOR_Y) * 0.5, WALL_Z - 0.002)
@@ -406,44 +396,9 @@ export function createPersianWallAssembly(
   dadoBackMesh.receiveShadow = true
   group.add(dadoBackMesh)
 
-  // Clean honed ivory limestone architectural socket plaque around (0.42, 0.14) so the wall socket
-  // sits on a calm, refined frame instead of cluttered busy glazed tiles!
-  const plaqueGeo = new THREE.BoxGeometry(0.146, 0.146, 0.009)
-  plaqueGeo.translate(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.0045)
-  geometries.push(plaqueGeo)
-  const plaqueMesh = new THREE.Mesh(plaqueGeo, socketPlaqueMat)
-  plaqueMesh.name = 'clean-socket-stone-plaque'
-  plaqueMesh.castShadow = true
-  plaqueMesh.receiveShadow = true
-  group.add(plaqueMesh)
-
-  // Slender aged-brass border moulding framing the clean ivory stone socket plaque
-  const frameBars: THREE.BufferGeometry[] = []
-  const pw = 0.152
-  const barT = 0.0045
-  const barD = 0.011
-  const topBar = new THREE.BoxGeometry(pw, barT, barD)
-  topBar.translate(SOCKET_POS.x, SOCKET_POS.y + pw * 0.5, WALL_Z + barD * 0.5)
-  const botBar = new THREE.BoxGeometry(pw, barT, barD)
-  botBar.translate(SOCKET_POS.x, SOCKET_POS.y - pw * 0.5, WALL_Z + barD * 0.5)
-  const leftBar = new THREE.BoxGeometry(barT, pw, barD)
-  leftBar.translate(SOCKET_POS.x - pw * 0.5, SOCKET_POS.y, WALL_Z + barD * 0.5)
-  const rightBar = new THREE.BoxGeometry(barT, pw, barD)
-  rightBar.translate(SOCKET_POS.x + pw * 0.5, SOCKET_POS.y, WALL_Z + barD * 0.5)
-  frameBars.push(topBar, botBar, leftBar, rightBar)
-  const fbNonIdx = frameBars.map((g) => (g.index ? g.toNonIndexed() : g))
-  const plaqueFrameGeo = mergeGeometries(fbNonIdx, false)!
-  for (const g of frameBars) g.dispose()
-  for (const g of fbNonIdx) g.dispose()
-  geometries.push(plaqueFrameGeo)
-  const plaqueFrameMesh = new THREE.Mesh(plaqueFrameGeo, socketPlaqueTrimMat)
-  plaqueFrameMesh.castShadow = true
-  plaqueFrameMesh.receiveShadow = true
-  group.add(plaqueFrameMesh)
-
-  // Instanced individual micro-tilted Haft-Rang glazed tiles across the back dado
-  // (cleanly omitting tiles inside the 14.6 cm ivory marble socket bay!)
-  const cols = 30
+  // Unbroken artisan Haft-Rang glazed tiles across the entire 3.70 m dado so the compact
+  // antique brass European socket integrates directly onto the Persian tilework!
+  const cols = 38
   const rows = 10
   const tilePitch = 0.095
   const tileFace = 0.0925
@@ -463,10 +418,6 @@ export function createPersianWallAssembly(
     if (ty < FLOOR_Y + 0.04) continue
     for (let c = 0; c < cols; c++) {
       const tx = -((cols - 1) * 0.5) * tilePitch + c * tilePitch
-      // Clean cutout around the ivory stone socket surround!
-      if (Math.abs(tx - SOCKET_POS.x) < 0.115 && Math.abs(ty - SOCKET_POS.y) < 0.115) {
-        continue
-      }
       tileCoords.push({ x: tx, y: ty })
     }
   }
@@ -481,12 +432,14 @@ export function createPersianWallAssembly(
   const tint = new THREE.Color()
   for (let i = 0; i < tileCoords.length; i++) {
     const { x: tx, y: ty } = tileCoords[i]
-    const zJitter = (rng() - 0.5) * 0.0011
+    // Keep the exact tile directly behind the socket flat so the brass bezel seats flush with zero gap
+    const isSocketTile = Math.abs(tx - SOCKET_POS.x) < 0.055 && Math.abs(ty - SOCKET_POS.y) < 0.055
+    const zJitter = isSocketTile ? 0 : (rng() - 0.5) * 0.0011
     dummy.position.set(tx, ty, WALL_Z + tileDepth * 0.5 + zJitter)
     dummy.rotation.set(
-      (rng() - 0.5) * 0.016,
-      (rng() - 0.5) * 0.016,
-      (rng() - 0.5) * 0.004
+      isSocketTile ? 0 : (rng() - 0.5) * 0.016,
+      isSocketTile ? 0 : (rng() - 0.5) * 0.016,
+      isSocketTile ? 0 : (rng() - 0.5) * 0.004
     )
     dummy.scale.set(1, 1, 1)
     dummy.updateMatrix()
@@ -503,7 +456,7 @@ export function createPersianWallAssembly(
   // =========================================================================
   // 3. LEFT, RIGHT & REAR SAFAVID WALLS (Full 360° Room Enclosure!)
   // =========================================================================
-  const upperH = CEILING_Y - 0.28 // 1.04 m
+  const upperH = CEILING_Y - 0.28 // 1.74 m
   const upperCenterY = 0.28 + upperH * 0.5
   const dadoH = 0.28 - FLOOR_Y // 1.02 m
   const dadoCenterY = FLOOR_Y + dadoH * 0.5
@@ -573,10 +526,10 @@ export function createPersianWallAssembly(
   group.add(floorMesh)
 
   // =========================================================================
-  // 5. COFFERED SAFAVID CEDARWOOD & GILDED GIRIH CEILING / ROOF (y = 1.32 m)
+  // 5. COFFERED SAFAVID CEDARWOOD & GILDED GIRIH CEILING / ROOF (y = 2.02 m)
   // =========================================================================
   const ceilingGeo = new THREE.PlaneGeometry(roomW + 0.04, roomD + 0.04)
-  ceilingGeo.rotateX(Math.PI / 2) // Faces downward (-Y) into room
+  ceilingGeo.rotateX(Math.PI / 2)
   ceilingGeo.translate(0, CEILING_Y, roomCenterZ)
   geometries.push(ceilingGeo)
 
@@ -585,23 +538,22 @@ export function createPersianWallAssembly(
   ceilingMesh.receiveShadow = true
   group.add(ceilingMesh)
 
-  // Real 3D carved cedarwood coffer ceiling beams & central octagonal dome tray
+  // Real 3D carved cedarwood coffer ceiling beams & central octagonal Karbandi dome ring
   const beamParts: THREE.BufferGeometry[] = []
-  for (const bx of [-0.95, 0.95]) {
-    const b = new THREE.BoxGeometry(0.065, 0.052, roomD)
-    b.translate(bx, CEILING_Y - 0.024, roomCenterZ)
+  for (const bx of [-1.15, 1.15]) {
+    const b = new THREE.BoxGeometry(0.08, 0.07, roomD)
+    b.translate(bx, CEILING_Y - 0.032, roomCenterZ)
     beamParts.push(b)
   }
-  for (const bz of [0.35, 1.95]) {
-    const b = new THREE.BoxGeometry(roomW, 0.052, 0.065)
-    b.translate(0, CEILING_Y - 0.024, bz)
+  for (const bz of [0.55, 2.55]) {
+    const b = new THREE.BoxGeometry(roomW, 0.07, 0.08)
+    b.translate(0, CEILING_Y - 0.032, bz)
     beamParts.push(b)
   }
-  // Octagonal gilded-rim ceiling coffer ring framing the central dome above the lamp
-  const domeRim = new THREE.TorusGeometry(0.62, 0.028, 8, 8)
+  const domeRim = new THREE.TorusGeometry(0.78, 0.036, 8, 8)
   domeRim.rotateX(Math.PI / 2)
   domeRim.rotateY(Math.PI / 8)
-  domeRim.translate(0, CEILING_Y - 0.02, roomCenterZ)
+  domeRim.translate(0, CEILING_Y - 0.028, roomCenterZ)
   beamParts.push(domeRim)
 
   const bNonIdx = beamParts.map((g) => (g.index ? g.toNonIndexed() : g))

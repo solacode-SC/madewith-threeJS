@@ -650,11 +650,12 @@ export function generatePersianWallTextures(size: number): PersianWallTextures {
   const saCtx = stuccoAo.getContext('2d')!
   const smCtx = stuccoMetal.getContext('2d')!
 
-  // Helper converting world (wx, wy) on the wall into stucco canvas pixel coords
-  const wallMinX = -1.45
-  const wallMaxX = 1.45
+  // Helper converting world (wx, wy) on the back wall into stucco canvas pixel coords
+  // Matches expanded Safavid room width [-1.85, +1.85] (3.70 m) & upper wall height [0.28, 2.02] (1.74 m)
+  const wallMinX = -1.85
+  const wallMaxX = 1.85
   const wallMinY = 0.28
-  const wallMaxY = 1.38
+  const wallMaxY = 2.02
   const toPxX = (wx: number) => ((wx - wallMinX) / (wallMaxX - wallMinX)) * stuccoW
   const toPxY = (wy: number) => (1 - (wy - wallMinY) / (wallMaxY - wallMinY)) * stuccoH
   const pxPerM = stuccoW / (wallMaxX - wallMinX)
@@ -744,14 +745,17 @@ export function generatePersianWallTextures(size: number): PersianWallTextures {
     }
   }
 
-  // Subtle carved gach-bori eslimi frieze across left & right main fields
+  // Subtle carved gach-bori eslimi frieze across left & right main fields & upper gallery band
   for (const side of [-1, 1]) {
     const fx0 = toPxX(side * 0.78)
-    const fx1 = toPxX(side * 1.38)
-    drawEslimiVine(fx0, toPxY(0.42), fx1, toPxY(0.42), pxPerM * 0.022, 3)
-    drawEslimiVine(fx0, toPxY(0.68), fx1, toPxY(0.68), pxPerM * 0.024, 3)
-    drawEslimiVine(fx0, toPxY(0.94), fx1, toPxY(0.94), pxPerM * 0.022, 3)
+    const fx1 = toPxX(side * 1.76)
+    drawEslimiVine(fx0, toPxY(0.46), fx1, toPxY(0.46), pxPerM * 0.024, 4)
+    drawEslimiVine(fx0, toPxY(0.76), fx1, toPxY(0.76), pxPerM * 0.026, 4)
+    drawEslimiVine(fx0, toPxY(1.06), fx1, toPxY(1.06), pxPerM * 0.024, 4)
+    drawEslimiVine(fx0, toPxY(1.42), fx1, toPxY(1.42), pxPerM * 0.026, 4)
   }
+  // Upper carved stucco horizontal frieze above the arch spandrels (y = 1.38 m)
+  drawEslimiVine(toPxX(-0.72), toPxY(1.40), toPxX(0.72), toPxY(1.40), pxPerM * 0.028, 5)
 
   // B. Arch Border & Spandrels: Khataei Scrolls with Shah Abbasi Flowers & Leaves
   //    Arch spans x ∈ [-0.35, +0.35], apex at y = 0.95 -> spandrel box x ∈ [-0.42, +0.42], y ∈ [0.64, 1.05]

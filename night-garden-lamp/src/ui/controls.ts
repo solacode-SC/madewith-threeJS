@@ -159,17 +159,19 @@ export function createControlsUI(
   camGrid.className = 'btn-grid'
   const presetDefs: Array<[CameraPreset, string]> = [
     ['whole', 'Whole Lamp'],
+    ['room', 'Whole Room'],
     ['fringe', 'Fringe'],
     ['embroidery', 'Embroidery'],
     ['top', 'Top View'],
     ['socket', 'Wall Socket'],
-    ['mirror', 'Mirror'],
+    ['mirror', 'Wall Mirror'],
   ]
   const camBtns = {} as Record<CameraPreset, HTMLButtonElement>
   for (const [id, label] of presetDefs) {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'ctrl-btn'
+    if (id === 'mirror') btn.style.gridColumn = 'span 2'
     btn.textContent = label
     btn.addEventListener('click', () => {
       store.set('cameraPreset', id)

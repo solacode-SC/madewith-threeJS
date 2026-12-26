@@ -696,21 +696,21 @@ async function bootstrap(): Promise<void> {
     studio.controls.update()
     // Strictly clamp camera & target inside all 4 Safavid room walls, above walnut table & below coffered roof
     if (studio.controls.target.y < 0.04) studio.controls.target.y = 0.04
-    if (studio.controls.target.y > 0.98) studio.controls.target.y = 0.98
+    if (studio.controls.target.y > 1.35) studio.controls.target.y = 1.35
     studio.camera.position.x = THREE.MathUtils.clamp(
       studio.camera.position.x,
-      -SIDE_WALL_X + 0.14,
-      SIDE_WALL_X - 0.14
+      -SIDE_WALL_X + 0.16,
+      SIDE_WALL_X - 0.16
     )
     studio.camera.position.y = THREE.MathUtils.clamp(
       studio.camera.position.y,
       0.035,
-      CEILING_Y - 0.09
+      CEILING_Y - 0.12
     )
     studio.camera.position.z = THREE.MathUtils.clamp(
       studio.camera.position.z,
-      WALL_Z + 0.09,
-      FRONT_WALL_Z - 0.16
+      WALL_Z + 0.10,
+      FRONT_WALL_Z - 0.18
     )
 
     // 7. Render frame (HDR Bloom composer in High quality, direct WebGL in Low quality)
