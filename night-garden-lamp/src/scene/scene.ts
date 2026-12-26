@@ -6,6 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import type { CameraPreset, QualityLevel } from '../state'
+import type { PersianWallTextures } from '../textures/persianWall'
+import { createPersianWallAssembly, TABLE_BACK_Z, WALL_Z } from './persianWall'
 
 export interface CameraPresetPose {
   position: THREE.Vector3
@@ -31,6 +33,10 @@ export const CAMERA_PRESET_POSES: Record<CameraPreset, CameraPresetPose> = {
   top: {
     position: new THREE.Vector3(0.18, 0.96, 0.35),
     target: new THREE.Vector3(0.0, 0.47, 0.0),
+  },
+  socket: {
+    position: new THREE.Vector3(0.55, 0.23, 0.16),
+    target: new THREE.Vector3(0.41, 0.135, WALL_Z + 0.02),
   },
 }
 
@@ -58,6 +64,7 @@ export function createStudioScene(
   container: HTMLElement,
   tableMat: THREE.MeshStandardMaterial,
   wallMat: THREE.MeshStandardMaterial,
+  persianTex: PersianWallTextures,
   initialQuality: QualityLevel
 ): StudioSceneBundle {
   const width = Math.max(1, container.clientWidth)
@@ -153,32 +160,31 @@ export function createStudioScene(
   const hemiLight = new THREE.HemisphereLight('#5c7396', '#211711', 0.22)
   scene.add(hemiLight)
 
-  // --- TABLE & STUDIO WALL ---
+  // --- TABLE & SAFAVID PERSIAN WALL ---
   const roomGroup = new THREE.Group()
   roomGroup.name = 'studio-room'
 
-  // Bevelled solid antique walnut tabletop: top surface sits at EXACT y = 0.000 m
-  const tableGeo = new THREE.BoxGeometry(1.48, 0.044, 1.05)
-  tableGeo.translate(0, -0.022, 0)
+  // Bevelled solid antique walnut tabletop: top surface sits at EXACT y = 0.000 m,
+  // ending just in front of the Persian wall (z = TABLE_BACK_Z = -0.312 m -> front z = +0.56 m)
+  const tableDepth = 0.56 - TABLE_BACK_Z
+  const tableCenterZ = (0.56 + TABLE_BACK_Z) * 0.5
+  const tableGeo = new THREE.BoxGeometry(1.48, 0.044, tableDepth)
+  tableGeo.translate(0, -0.022, tableCenterZ)
   const tableMesh = new THREE.Mesh(tableGeo, tableMat)
   tableMesh.name = 'walnut-table'
   tableMesh.receiveShadow = true
   roomGroup.add(tableMesh)
 
-  // Subtle recessed dark walnut apron below tabletop
-  const apronGeo = new THREE.BoxGeometry(1.36, 0.09, 0.94)
-  apronGeo.translate(0, -0.088, 0)
+  // Recessed dark walnut apron below tabletop
+  const apronGeo = new THREE.BoxGeometry(1.36, 0.09, tableDepth - 0.09)
+  apronGeo.translate(0, -0.088, tableCenterZ)
   const apronMesh = new THREE.Mesh(apronGeo, tableMat)
   apronMesh.receiveShadow = true
   roomGroup.add(apronMesh)
 
-  // Plain, dim blue-grey matte plaster wall behind the table catching lamp light & bead shadows
-  const wallGeo = new THREE.PlaneGeometry(4.2, 2.8)
-  wallGeo.translate(0, 0.85, -0.58)
-  const wallMesh = new THREE.Mesh(wallGeo, wallMat)
-  wallMesh.name = 'studio-wall'
-  wallMesh.receiveShadow = true
-  roomGroup.add(wallMesh)
+  // Traditional Safavid-era Iranian wall 0.35 m behind the lamp (glazed tile dado, carved stucco, arch niche & muqarnas)
+  const persianWall = createPersianWallAssembly(persianTex)
+  roomGroup.add(persianWall.group)
 
   // Subtle floor plane far below so orbiting downward never reveals void
   const floorGeo = new THREE.PlaneGeometry(5.0, 5.0)
@@ -251,7 +257,7 @@ export function createStudioScene(
     envRT.dispose()
     tableGeo.dispose()
     apronGeo.dispose()
-    wallGeo.dispose()
+    persianWall.dispose()
     floorGeo.dispose()
     renderer.dispose()
     if (renderer.domElement.parentNode === container) {

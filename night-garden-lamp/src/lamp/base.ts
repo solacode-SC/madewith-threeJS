@@ -7,13 +7,12 @@ import * as THREE from 'three'
  */
 export function createBaseAssembly(
   marbleMat: THREE.MeshPhysicalMaterial,
-  bronzeMat: THREE.MeshStandardMaterial,
-  cordMat: THREE.MeshStandardMaterial
+  bronzeMat: THREE.MeshStandardMaterial
 ): {
   group: THREE.Group
   marbleMesh: THREE.Mesh
   collarMesh: THREE.Mesh
-  cordMesh: THREE.Mesh
+  grommetMesh: THREE.Mesh
   dispose: () => void
 } {
   const group = new THREE.Group()
@@ -61,32 +60,24 @@ export function createBaseAssembly(
   collarMesh.receiveShadow = true
   group.add(collarMesh)
 
-  // 3. Cloth-covered antique power cord exiting back (-Z) of the marble foot and trailing off the walnut table
-  const cordCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, 0.008, -0.104),
-    new THREE.Vector3(0.008, 0.0045, -0.16),
-    new THREE.Vector3(0.055, 0.004, -0.26),
-    new THREE.Vector3(0.115, 0.004, -0.38),
-    new THREE.Vector3(0.145, 0.004, -0.49),
-    new THREE.Vector3(0.155, -0.025, -0.545),
-    new THREE.Vector3(0.16, -0.14, -0.56),
-  ])
-  const cordGeo = new THREE.TubeGeometry(cordCurve, 64, 0.0034, 10, false)
-  const cordMesh = new THREE.Mesh(cordGeo, cordMat)
-  cordMesh.name = 'cloth-power-cord'
-  cordMesh.castShadow = true
-  cordMesh.receiveShadow = true
-  group.add(cordMesh)
+  // 3. Small antique bronze cord exit grommet at back (-Z) of marble foot where Verlet power cord emerges
+  const grommetGeo = new THREE.CylinderGeometry(0.0056, 0.0064, 0.008, 16)
+  grommetGeo.rotateX(Math.PI / 2)
+  grommetGeo.translate(0.0, 0.009, -0.107)
+  const grommetMesh = new THREE.Mesh(grommetGeo, bronzeMat)
+  grommetMesh.name = 'cord-exit-grommet'
+  grommetMesh.castShadow = true
+  group.add(grommetMesh)
 
   return {
     group,
     marbleMesh,
     collarMesh,
-    cordMesh,
+    grommetMesh,
     dispose: () => {
       marbleGeo.dispose()
       collarGeo.dispose()
-      cordGeo.dispose()
+      grommetGeo.dispose()
     },
   }
 }

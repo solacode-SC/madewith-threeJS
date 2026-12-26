@@ -6,11 +6,13 @@ import { createBulbAssembly } from './lamp/bulb'
 import { createPullChainAssembly } from './lamp/chain'
 import { createFinialAssembly } from './lamp/finial'
 import { createFringeAssembly } from './lamp/fringe'
+import { createWallSocketAndPlugAssembly } from './lamp/plug'
 import { createShadeAssembly } from './lamp/shade'
 import { createStemAndSocketAssembly } from './lamp/stem'
 import { createTrimAssembly } from './lamp/trim'
 import { createLampMaterialSuite } from './materials/materials'
 import { FringePendulumSim } from './physics/pendulum'
+import { WALL_Z } from './scene/persianWall'
 import { CAMERA_PRESET_POSES, createStudioScene } from './scene/scene'
 import {
   kelvinToColor,
@@ -22,6 +24,7 @@ import { generateShadeTextures } from './textures/embroidery'
 import { generateLaceTextures } from './textures/lace'
 import { generateMarbleTextures } from './textures/marble'
 import { generatePatinaAndBraidTextures } from './textures/patina'
+import { generatePersianWallTextures } from './textures/persianWall'
 import { generateWoodAndWallTextures } from './textures/wood'
 import { createControlsUI } from './ui/controls'
 
@@ -109,7 +112,10 @@ async function bootstrap(): Promise<void> {
   const marbleTex = generateMarbleTextures(propTexSize)
   const patinaTex = generatePatinaAndBraidTextures(propTexSize)
 
-  await setProgress(78, 'Finishing walnut table & assembling beaded fringe…')
+  await setProgress(70, 'Carving Safavid stucco & firing Haft-Rang girih tiles…')
+  const persianTex = generatePersianWallTextures(shadeTexSize)
+
+  await setProgress(86, 'Finishing walnut table & assembling beaded fringe…')
   const roomTex = generateWoodAndWallTextures(propTexSize)
 
   // 2. Materials & Studio Scene
@@ -125,15 +131,16 @@ async function bootstrap(): Promise<void> {
     canvasMount,
     materials.tableWood,
     materials.wallPlaster,
+    persianTex,
     initialQuality
   )
 
-  // 3. Assemble Night Garden Lamp (each part grouped cleanly for Exploded View!)
+  // 3. Assemble Night Garden Lamp (lamp geometry, materials & physics remain untouched!)
   const lampRoot = new THREE.Group()
   lampRoot.name = 'night-garden-lamp'
   studio.scene.add(lampRoot)
 
-  const baseAsm = createBaseAssembly(materials.marble, materials.bronze, materials.powerCord)
+  const baseAsm = createBaseAssembly(materials.marble, materials.bronze)
   const stemSocketAsm = createStemAndSocketAssembly(materials.bronze)
   const bulbAsm = createBulbAssembly(materials.bulbGlass, materials.filament, materials.wireFrame)
   const shadeAsm = createShadeAssembly(materials.silk, materials.wireFrame)
@@ -154,9 +161,20 @@ async function bootstrap(): Promise<void> {
     materials.finialSilver
   )
 
+  // Wall socket, ceramic plug & 64-segment Verlet indigo/gold power cord
+  const plugAsm = createWallSocketAndPlugAssembly(
+    persianTex,
+    store.get().isPluggedIn,
+    (plugged) => {
+      store.set('isPluggedIn', plugged)
+      audio.playPlugClick(plugged)
+    }
+  )
+  studio.scene.add(plugAsm.socketGroup, plugAsm.plugGroup, plugAsm.cordMesh)
+
   // Place marble foot & bronze collar separately inside base group for crisp exploded separation
   const marbleGroup = new THREE.Group()
-  marbleGroup.add(baseAsm.marbleMesh, baseAsm.cordMesh)
+  marbleGroup.add(baseAsm.marbleMesh, baseAsm.grommetMesh)
   const collarGroup = new THREE.Group()
   collarGroup.add(baseAsm.collarMesh)
 
@@ -184,7 +202,7 @@ async function bootstrap(): Promise<void> {
 
   const hintEl = document.createElement('div')
   hintEl.className = 'interaction-hint'
-  hintEl.textContent = 'Pull or click tassel (L) to switch · Brush across bead fringe · Drag to orbit'
+  hintEl.textContent = 'Pull tassel (L) to switch · Drag wall plug (P) · Brush bead fringe · Drag to orbit'
   stageRoot.appendChild(hintEl)
 
   const labelsLayer = document.createElement('div')
@@ -253,6 +271,7 @@ async function bootstrap(): Promise<void> {
 
   const controlsUI = createControlsUI(stageRoot, store, {
     onToggleSwitch: toggleLampWithSound,
+    onTogglePlug: () => plugAsm.sim.triggerAnimatedToggle(),
     onSelectPreset: (preset) => triggerCameraPreset(preset),
     onSavePng: () => {
       studio.render(store.get().quality === 'high')
@@ -267,11 +286,12 @@ async function bootstrap(): Promise<void> {
     },
     onReset: () => {
       store.reset()
+      plugAsm.sim.initPose(true)
       audio.setEnabled(store.get().soundEnabled)
       studio.setQuality(store.get().quality)
       materials.setQuality(store.get().quality === 'high')
       triggerCameraPreset('whole')
-      controlsUI.showToast('Lamp & camera reset')
+      controlsUI.showToast('Lamp, plug & camera reset')
     },
   })
 
@@ -301,10 +321,14 @@ async function bootstrap(): Promise<void> {
   let hasPrevBrush = false
 
   let draggingChain = false
+  let draggingPlug = false
   let chainSwitchedDuringDrag = false
   let chainPointerDownPos = { x: 0, y: 0 }
   let activePointerId = -1
   let isOrbiting = false
+  const plugDragPlane = new THREE.Plane()
+  const plugDragNormal = new THREE.Vector3()
+  const plugDragHit = new THREE.Vector3()
 
   const updateNDC = (clientX: number, clientY: number) => {
     const rect = studio.renderer.domElement.getBoundingClientRect()
@@ -319,8 +343,9 @@ async function bootstrap(): Promise<void> {
     updateNDC(e.clientX, e.clientY)
     raycaster.setFromCamera(pointerNDC, studio.camera)
 
-    const hits = raycaster.intersectObject(pullChainAsm.hitTarget, false)
-    if (hits.length > 0) {
+    // 1. Check pull-chain tassel grab
+    const chainHits = raycaster.intersectObject(pullChainAsm.hitTarget, false)
+    if (chainHits.length > 0) {
       draggingChain = true
       chainSwitchedDuringDrag = false
       activePointerId = e.pointerId
@@ -329,13 +354,33 @@ async function bootstrap(): Promise<void> {
       canvasEl.setPointerCapture(e.pointerId)
       canvasEl.style.cursor = 'grabbing'
 
-      // Camera-facing vertical drag plane through the tassel
       studio.camera.getWorldDirection(scratchCamDir)
       scratchCamDir.y = 0
       if (scratchCamDir.lengthSq() < 1e-4) scratchCamDir.set(0, 0, 1)
       scratchCamDir.normalize()
-      dragPlane.setFromNormalAndCoplanarPoint(scratchCamDir, hits[0].point)
-      pullChainAsm.sim.beginDrag(hits[0].point)
+      dragPlane.setFromNormalAndCoplanarPoint(scratchCamDir, chainHits[0].point)
+      pullChainAsm.sim.beginDrag(chainHits[0].point)
+      return
+    }
+
+    // 2. Check ceramic wall-plug grab (orbit controls disabled during drag!)
+    const plugHits = raycaster.intersectObject(plugAsm.plugHitTarget, false)
+    if (plugHits.length > 0) {
+      draggingPlug = true
+      activePointerId = e.pointerId
+      studio.controls.enabled = false
+      canvasEl.setPointerCapture(e.pointerId)
+      canvasEl.style.cursor = 'grabbing'
+
+      // Inclined plane passing through the plug lets dragging pull smoothly OUT (+Z) from wall & onto table,
+      // and push smoothly BACK (-Z) into the recessed wall socket!
+      plugDragNormal.set(
+        THREE.MathUtils.clamp((studio.camera.position.x - plugAsm.sim.plugPos.x) * 0.25, -0.25, 0.25),
+        0.64,
+        0.74
+      ).normalize()
+      plugDragPlane.setFromNormalAndCoplanarPoint(plugDragNormal, plugAsm.sim.plugPos)
+      plugAsm.sim.beginDrag(plugHits[0].point)
       return
     }
 
@@ -349,7 +394,6 @@ async function bootstrap(): Promise<void> {
     if (draggingChain && e.pointerId === activePointerId) {
       if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
         const travel = pullChainAsm.sim.updateDrag(dragIntersect)
-        // Pulling tassel downward past 16 mm threshold snaps the antique switch!
         if (!chainSwitchedDuringDrag && travel >= 0.016) {
           chainSwitchedDuringDrag = true
           const nowOn = store.toggleLamp()
@@ -359,10 +403,18 @@ async function bootstrap(): Promise<void> {
       return
     }
 
-    // Hover cursor cue over tassel
+    if (draggingPlug && e.pointerId === activePointerId) {
+      if (raycaster.ray.intersectPlane(plugDragPlane, plugDragHit)) {
+        plugAsm.sim.updateDrag(plugDragHit)
+      }
+      return
+    }
+
+    // Hover cursor cue over tassel or ceramic wall plug
     if (!isOrbiting && e.pointerType === 'mouse') {
       const tasselHover = raycaster.intersectObject(pullChainAsm.hitTarget, false)
-      canvasEl.style.cursor = tasselHover.length > 0 ? 'grab' : ''
+      const plugHover = tasselHover.length === 0 ? raycaster.intersectObject(plugAsm.plugHitTarget, false) : []
+      canvasEl.style.cursor = tasselHover.length > 0 || plugHover.length > 0 ? 'grab' : ''
     }
 
     // Brush across beaded fringe (works on hover for mouse, or non-orbiting touch sweeps)
@@ -412,6 +464,16 @@ async function bootstrap(): Promise<void> {
         canvasEl.releasePointerCapture(e.pointerId)
       }
     }
+    if (draggingPlug && e.pointerId === activePointerId) {
+      plugAsm.sim.endDrag()
+      draggingPlug = false
+      activePointerId = -1
+      studio.controls.enabled = true
+      canvasEl.style.cursor = ''
+      if (canvasEl.hasPointerCapture(e.pointerId)) {
+        canvasEl.releasePointerCapture(e.pointerId)
+      }
+    }
     isOrbiting = false
     hasPrevBrush = false
   }
@@ -420,6 +482,8 @@ async function bootstrap(): Promise<void> {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
     if (e.key === 'l' || e.key === 'L') {
       toggleLampWithSound()
+    } else if (e.key === 'p' || e.key === 'P') {
+      plugAsm.sim.triggerAnimatedToggle()
     }
   }
 
@@ -443,7 +507,7 @@ async function bootstrap(): Promise<void> {
   document.addEventListener('visibilitychange', onVisibilityChange)
 
   // 7. Continuous Physical State & Render Loop (ZERO per-frame object allocations!)
-  let filamentGlow = store.get().isOn ? 1 : 0
+  let filamentGlow = store.get().isOn && store.get().isPluggedIn ? 1 : 0
   let roomBlend = store.get().roomMode === 'daylight' ? 1 : 0
   let explodeBlend = store.get().exploded ? 1 : 0
 
@@ -488,8 +552,8 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // 1. Incandescent tungsten thermal inertia: warms up over ~150 ms, cools over ~250 ms
-    const targetOn = s.isOn ? 1 : 0
+    // 1. Incandescent tungsten thermal inertia: light requires mains power (plugged in AND switched on!)
+    const targetOn = s.isOn && s.isPluggedIn ? 1 : 0
     const rampRate = targetOn > filamentGlow ? 1 / 0.15 : 1 / 0.25
     if (filamentGlow < targetOn) {
       filamentGlow = Math.min(targetOn, filamentGlow + rawDt * rampRate)
@@ -576,7 +640,7 @@ async function bootstrap(): Promise<void> {
       part.el.style.opacity = String(Math.min(1, (expEase - 0.08) * 1.4))
     }
 
-    // 5. Fixed-timestep 1/120 s Physics (132 fringe pendulums + Verlet pull-chain)
+    // 5. Fixed-timestep 1/120 s Physics (132 fringe pendulums + Verlet pull-chain + 64-seg power cable)
     const activeBreeze = prefersReducedMotion() ? 0 : s.breeze
     fringeSim.update(rawDt, activeBreeze)
     fringeAsm.updateFromSim(fringeSim)
@@ -584,7 +648,10 @@ async function bootstrap(): Promise<void> {
     pullChainAsm.sim.update(rawDt, activeBreeze)
     pullChainAsm.updateFromSim()
 
-    // 6. Smooth Camera Preset glide & safety clamp above walnut table
+    plugAsm.sim.update(rawDt)
+    plugAsm.updateFromSim()
+
+    // 6. Smooth Camera Preset glide & safety clamp above walnut table and in front of Persian wall
     if (camGlide.active) {
       const gAlpha = 1 - Math.exp(-5.5 * rawDt)
       studio.camera.position.lerp(camGlide.destPos, gAlpha)
@@ -600,10 +667,11 @@ async function bootstrap(): Promise<void> {
     }
 
     studio.controls.update()
-    // Strictly clamp camera & target above the walnut tabletop (y = 0)
+    // Strictly clamp camera & target above the walnut tabletop (y = 0) and in front of the Persian wall
     if (studio.controls.target.y < 0.04) studio.controls.target.y = 0.04
-    if (studio.controls.target.y > 0.95) studio.controls.target.y = 0.95
+    if (studio.controls.target.y > 0.98) studio.controls.target.y = 0.98
     if (studio.camera.position.y < 0.035) studio.camera.position.y = 0.035
+    if (studio.camera.position.z < WALL_Z + 0.08) studio.camera.position.z = WALL_Z + 0.08
 
     // 7. Render frame (HDR Bloom composer in High quality, direct WebGL in Low quality)
     studio.render(s.quality === 'high')
@@ -632,11 +700,13 @@ async function bootstrap(): Promise<void> {
     fringeAsm.dispose()
     pullChainAsm.dispose()
     finialAsm.dispose()
+    plugAsm.dispose()
     materials.dispose()
     shadeTex.dispose()
     laceTex.dispose()
     marbleTex.dispose()
     patinaTex.dispose()
+    persianTex.dispose()
     roomTex.dispose()
     studio.dispose()
   })

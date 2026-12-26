@@ -2,6 +2,7 @@ import type { CameraPreset, LampSettings, LampStore, QualityLevel, RoomMode } fr
 
 export interface ControlsCallbacks {
   onToggleSwitch: () => void
+  onTogglePlug: () => void
   onSelectPreset: (preset: CameraPreset) => void
   onSavePng: () => void
   onReset: () => void
@@ -45,12 +46,23 @@ export function createControlsUI(
   lightSec.className = 'control-section'
   lightSec.innerHTML = `<div class="section-heading">Lamp Light</div>`
 
+  const powerRow = document.createElement('div')
+  powerRow.className = 'btn-grid'
+
   const powerBtn = document.createElement('button')
   powerBtn.type = 'button'
   powerBtn.className = 'ctrl-btn'
   powerBtn.setAttribute('aria-keyshortcuts', 'L')
   powerBtn.addEventListener('click', () => callbacks.onToggleSwitch())
-  lightSec.appendChild(powerBtn)
+
+  const plugBtn = document.createElement('button')
+  plugBtn.type = 'button'
+  plugBtn.className = 'ctrl-btn'
+  plugBtn.setAttribute('aria-keyshortcuts', 'P')
+  plugBtn.addEventListener('click', () => callbacks.onTogglePlug())
+
+  powerRow.append(powerBtn, plugBtn)
+  lightSec.appendChild(powerRow)
 
   // Dimmer 0..100%
   const dimmerWrap = document.createElement('div')
@@ -150,12 +162,14 @@ export function createControlsUI(
     ['fringe', 'Fringe'],
     ['embroidery', 'Embroidery'],
     ['top', 'Top View'],
+    ['socket', 'Wall Socket'],
   ]
   const camBtns = {} as Record<CameraPreset, HTMLButtonElement>
   for (const [id, label] of presetDefs) {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'ctrl-btn'
+    if (id === 'socket') btn.style.gridColumn = 'span 2'
     btn.textContent = label
     btn.addEventListener('click', () => {
       store.set('cameraPreset', id)
@@ -235,8 +249,12 @@ export function createControlsUI(
   }
 
   const syncUI = (s: Readonly<LampSettings>) => {
-    powerBtn.className = `ctrl-btn ${s.isOn ? 'power-on' : 'power-off'}`
-    powerBtn.innerHTML = `<span class="power-dot"></span><span>${s.isOn ? 'Lamp On (L)' : 'Lamp Off (L)'}</span>`
+    const lit = s.isOn && s.isPluggedIn
+    powerBtn.className = `ctrl-btn ${lit ? 'power-on' : 'power-off'}`
+    powerBtn.innerHTML = `<span class="power-dot"></span><span>${s.isOn ? 'On (L)' : 'Off (L)'}</span>`
+
+    plugBtn.className = `ctrl-btn ${s.isPluggedIn ? 'active' : ''}`
+    plugBtn.textContent = s.isPluggedIn ? 'Unplug (P)' : 'Plug in (P)'
 
     dimmerInput.value = String(Math.round(s.dimmer))
     dimmerVal.textContent = `${Math.round(s.dimmer)}%`

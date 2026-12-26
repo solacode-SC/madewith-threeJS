@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 
 export type RoomMode = 'evening' | 'daylight'
-export type CameraPreset = 'whole' | 'fringe' | 'embroidery' | 'top'
+export type CameraPreset = 'whole' | 'fringe' | 'embroidery' | 'top' | 'socket'
 export type QualityLevel = 'high' | 'low'
 
 export interface LampSettings {
   isOn: boolean
+  isPluggedIn: boolean
   dimmer: number // 0..100
   kelvin: number // 2200..4000
   breeze: number // 0..1
@@ -28,6 +29,7 @@ export function getDefaultSettings(): LampSettings {
   const isSmallMobile = typeof window !== 'undefined' && window.innerWidth <= 560
   return {
     isOn: true,
+    isPluggedIn: true,
     dimmer: 88,
     kelvin: 2700,
     breeze: reduced ? 0 : 0.22,
@@ -47,6 +49,7 @@ export function loadSavedSettings(): LampSettings {
     const parsed = JSON.parse(raw) as Partial<LampSettings>
     return {
       isOn: typeof parsed.isOn === 'boolean' ? parsed.isOn : defaults.isOn,
+      isPluggedIn: typeof parsed.isPluggedIn === 'boolean' ? parsed.isPluggedIn : defaults.isPluggedIn,
       dimmer:
         typeof parsed.dimmer === 'number' && Number.isFinite(parsed.dimmer)
           ? THREE.MathUtils.clamp(parsed.dimmer, 0, 100)
@@ -63,7 +66,8 @@ export function loadSavedSettings(): LampSettings {
       cameraPreset:
         parsed.cameraPreset === 'fringe' ||
         parsed.cameraPreset === 'embroidery' ||
-        parsed.cameraPreset === 'top'
+        parsed.cameraPreset === 'top' ||
+        parsed.cameraPreset === 'socket'
           ? parsed.cameraPreset
           : 'whole',
       exploded: typeof parsed.exploded === 'boolean' ? parsed.exploded : defaults.exploded,

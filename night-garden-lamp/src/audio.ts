@@ -115,6 +115,47 @@ export class LampAudio {
     }
   }
 
+  /**
+   * Firm mechanical brass-pin & ceramic wall-socket plug-in / unplug click.
+   */
+  playPlugClick(pluggingIn: boolean): void {
+    const ctx = this.ensureContext()
+    if (!ctx || !this.noiseBuffer) return
+
+    const now = ctx.currentTime
+
+    // Low solid ceramic/brass thud + crisp contact snap
+    const osc = ctx.createOscillator()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(pluggingIn ? 420 : 340, now)
+    osc.frequency.exponentialRampToValueAtTime(pluggingIn ? 125 : 160, now + 0.055)
+    const gOsc = ctx.createGain()
+    gOsc.gain.setValueAtTime(0.0001, now)
+    gOsc.gain.exponentialRampToValueAtTime(pluggingIn ? 0.28 : 0.20, now + 0.004)
+    gOsc.gain.exponentialRampToValueAtTime(0.0001, now + 0.065)
+    osc.connect(gOsc)
+    gOsc.connect(ctx.destination)
+    osc.start(now)
+    osc.stop(now + 0.075)
+
+    // Metallic contact friction click
+    const src = ctx.createBufferSource()
+    src.buffer = this.noiseBuffer
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.setValueAtTime(pluggingIn ? 1950 : 2350, now)
+    bp.Q.setValueAtTime(2.0, now)
+    const gNoise = ctx.createGain()
+    gNoise.gain.setValueAtTime(0.0001, now)
+    gNoise.gain.exponentialRampToValueAtTime(0.22, now + 0.003)
+    gNoise.gain.exponentialRampToValueAtTime(0.0001, now + 0.042)
+    src.connect(bp)
+    bp.connect(gNoise)
+    gNoise.connect(ctx.destination)
+    src.start(now)
+    src.stop(now + 0.05)
+  }
+
   dispose(): void {
     if (this.ctx) {
       void this.ctx.close().catch(() => {})
