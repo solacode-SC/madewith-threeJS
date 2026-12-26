@@ -35,6 +35,7 @@ export interface ProjectWorld {
     | 'nostalgic-past-hallway'
     | 'golden-gothic-library'
     | 'night-garden-lamp'
+    | 'crane-and-plum-lamp'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -1005,6 +1006,68 @@ const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
       portalGround: '#1F3B34',
       portalHighlight: '#F4C488',
       inkAccent: '#6B3A63',
+    },
+  },
+  {
+    id: '16',
+    slug: 'crane-and-plum-lamp',
+    worldUrl: '/worlds/crane-and-plum-lamp/',
+    screenshotUrl: '/screenshots/crane-and-plum-lamp.png',
+    categoryJp: '// 鶴と梅の灯火と伝統書斎 • 16',
+    categoryEn: 'TRADITIONAL CHINESE LAMP ROOM',
+    sheetTitle: 'Crane & Plum Lamp',
+    fullTitle: 'Crane & Plum — Traditional Chinese Study Room',
+    shortSummary:
+      'An interactive, 100% procedural Chinese study room built around the Crane & Plum porcelain double-gourd table lamp: featuring a live antique bronze mirror, four ink-wash artworks, a moonlit ice-crack lattice window, coffered crane ceiling, red Chinese knot tassel, and a draggable European wall plug with a 64-segment Verlet cord.',
+    pillLeft: 'Live Mirror & Plug',
+    pillRight: '360° Chinese Study',
+    toolBadges: ['Three.js', 'Reflector', 'Verlet Cord'],
+    tags: ['Live Mirror Reflector', 'Procedural Ink Art', 'Verlet Power Cord', 'Ice-Crack Lattice', 'Embroidered Silk'],
+    highlights: [
+      { label: 'Hero Luminaire', value: 'Cobalt Double-Gourd Porcelain & Embroidered Cranes' },
+      { label: 'Interactive Power', value: 'Draggable Ceramic Plug · 64-Seg Verlet Cord (P)' },
+      { label: 'Enclosed Study', value: 'Live Bronze Mirror · Shan Shui · Moonlit Lattice' },
+    ],
+    conceptHeadlineJp: '白磁の瓢箪ランプと月光格子窓、生きた銅鏡が映す静謐な書斎！！',
+    conceptHeadlineEn: 'Embroidered Crane & Plum Silk Lamp × Live Bronze Mirror & Moonlit Chinese Study',
+    conceptLead:
+      'Drag the ivory ceramic plug straight out of the polished brass wall socket (or press P), pull or brush the red Chinese knot tassel (L), inspect live reflections in the bronze mirror, and switch between moonlit Evening and warm Daylight.',
+    featureBracketHeadline: 'PROCEDURAL CRAFT × LIVE MIRROR & VERLET POWER',
+    featureStory: [
+      'Crafted from pure procedural geometry and canvas textures with zero external assets or fonts: a four-footed carved rosewood stand, 168-segment cobalt pine-and-cloud porcelain double gourd with fine crackle, gently incurved embroidered silk shade with two red-crowned cranes and blossoming plum branch, celadon braid, gold key-fret band, and carved jade bi-disc finial.',
+      'Set inside a fully enclosed 3.6 × 3.6 × 2.8 m traditional study with dark timber planks, a cloud-scroll wool rug, carved rosewood altar table, two curled silk scrolls, a wide right-wall Shan Shui ink landscape, a real 3D ice-crack lattice window casting moonlight across the floor, and a 3D coffered ceiling with circling cranes.',
+      'Features a working 70 cm round aged-bronze Reflector mirror framed in carved cloud scrolls and a clearly visible 90 mm polished brass European wall socket with a 1.2 m braided red-and-gold Verlet cord that collides with the table, walls, floor, and lamp.',
+    ],
+    protagonist: {
+      name: 'Crane & Plum Lamp',
+      titleJp: '鶴梅瓢箪ランプ',
+      role: 'Porcelain & Silk Study Luminaire',
+      badgeColor: '#C89E52',
+      accentColor: '#7EA8B8',
+      trait: 'Reflects Live in Bronze Mirror & Unplugs from the Wall',
+    },
+    landmarks: [
+      'Cobalt Double-Gourd Porcelain Base & Embroidered Crane Silk Shade',
+      'Working 70 cm Round Aged-Bronze Mirror with Carved Cloud Scrolls',
+      'Polished Brass Wall Socket, Ceramic Plug & 64-Segment Verlet Cord',
+      'Moonlit 3D Ice-Crack Lattice Window & Right-Wall Shan Shui Landscape',
+      'Coffered Rosewood Ceiling with Painted Circling-Cranes Roundel',
+    ],
+    controls: [
+      { keys: 'Drag Plug / P', action: 'Pull past resistance to unplug ceramic plug or snap back in' },
+      { keys: 'Pull Tassel / L', action: 'Switch lamp on/off with thermal glow or brush the silk tassel' },
+      { keys: '6 Camera Presets', action: 'Glide smoothly between Whole Room, Lamp, Shade, Socket, Mirror & Ceiling' },
+      { keys: 'Controls Panel', action: 'Adjust dimmer, 2200–4000 K warmth, Evening/Daylight, Quality & PNG export' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#C89E52',
+      portalOuterRing: '#2A1A14',
+      portalSkyTop: '#24384E',
+      portalSkyBottom: '#D8B272',
+      portalGround: '#3E2318',
+      portalHighlight: '#F0D59C',
+      inkAccent: '#9E2A2F',
     },
   },
 ]

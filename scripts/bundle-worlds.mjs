@@ -23,6 +23,7 @@ const WORLD_SLUGS = [
   'nostalgic-past-hallway',
   'golden-gothic-library',
   'night-garden-lamp',
+  'crane-and-plum-lamp',
 ]
 
 const forceRebuild = process.argv.includes('--rebuild')

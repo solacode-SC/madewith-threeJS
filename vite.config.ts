@@ -19,6 +19,7 @@ const WORLD_SLUGS = [
   'nostalgic-past-hallway',
   'golden-gothic-library',
   'night-garden-lamp',
+  'crane-and-plum-lamp',
 ]
 
 const MIME_TYPES: Record<string, string> = {
