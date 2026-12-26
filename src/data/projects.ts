@@ -34,6 +34,7 @@ export interface ProjectWorld {
     | 'galactic-solar-helix'
     | 'nostalgic-past-hallway'
     | 'golden-gothic-library'
+    | 'night-garden-lamp'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -942,6 +943,68 @@ const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
       portalGround: '#3F375C',
       portalHighlight: '#FFEAB3',
       inkAccent: '#E87D2F',
+    },
+  },
+  {
+    id: '15',
+    slug: 'night-garden-lamp',
+    worldUrl: '/worlds/night-garden-lamp/',
+    screenshotUrl: '/screenshots/night-garden-lamp.png',
+    categoryJp: '// 夜の庭園ビーズ刺繍ランプ • 15',
+    categoryEn: 'ANTIQUE STUDIO CRAFT',
+    sheetTitle: 'Night Garden Lamp',
+    fullTitle: 'The Night Garden Beaded Silk Lamp',
+    shortSummary:
+      'An interactive, 100% procedural antique table lamp with a six-lobed embroidered silk dome, silver openwork lace, 132 physics-driven glass bead fringe strands, a verdigris bronze lotus stem, green marble foot, and a tactile Verlet pull-chain switch with WebAudio.',
+    pillLeft: '132 Bead Strands',
+    pillRight: 'Pull-Chain Physics',
+    toolBadges: ['Three.js', 'Procedural PBR', 'WebAudio'],
+    tags: ['Procedural Textures', 'Pendulum Physics', 'Verlet Chain', 'Silk & Glass PBR', 'AgX Bloom'],
+    highlights: [
+      { label: 'Beaded Fringe', value: '132 Damped Pendulums · 4 InstancedMeshes' },
+      { label: 'Procedural Maps', value: '2K Embroidered Silk, Lace, Marble & Patina' },
+      { label: 'Tactile Controls', value: 'Pull Tassel (L) · Brush Beads · Dimmer & Kelvin' },
+    ],
+    conceptHeadlineJp: '刺繍シルクと揺れるガラスビーズが灯る、夜の庭園テーブルランプ！！',
+    conceptHeadlineEn: 'Backlit Embroidered Silk Dome × Interactive Physics Glass Fringe',
+    conceptLead:
+      'Pull the indigo silk tassel or press L to switch the filament on with a brass detent click, brush across 132 glass bead strands to hear delicate crystal tinkles, tune dimmer and Kelvin warmth, or open Exploded View.',
+    featureBracketHeadline: 'STUDIO PHOTOREALISM × TACTILE PHYSICS',
+    featureStory: [
+      'Constructs a six-lobed scalloped silk dome from analytic parametric profiles with 2048 px procedural apricot-to-plum-to-indigo dye gradients, thousands of individual directional iris and swallow satin stitches, silver couching outlines, and backlit thickness-driven glow.',
+      'Frames the shade with raised woven silver braids, six double-helical rib cords, an alpha-tested metallic openwork lace band, and 132 instanced bead strands simulated at 120 Hz with lower-bead curvature lag and neighbour repulsion.',
+      'Rests on a lathe-turned verdigris bronze stem with a two-tier 16-petal lotus knop and veined green marble foot, paired with a Verlet-simulated ball pull chain, evening/daylight room cross-fade, AgX bloom, and WebAudio synthesis.',
+    ],
+    protagonist: {
+      name: 'Night Garden Lamp',
+      titleJp: '夜の庭園ランプ',
+      role: 'Heirloom Beaded Luminaire',
+      badgeColor: '#E8A36A',
+      accentColor: '#7FA6FF',
+      trait: 'Glows Warmly at 2700 K & Chimes When Brushed',
+    },
+    landmarks: [
+      'Six-Lobed Embroidered Silk Dome (Irises & Swallows)',
+      '132-Strand Scalloped Cobalt & Moonstone Glass Fringe',
+      'Openwork Antique Silver Filigree Lace & Twisted Rib Cords',
+      'Verdigris Bronze Lotus Knop Stem & Veined Green Marble Foot',
+      'Interactive Verlet Pull Chain, Indigo Tassel & Exploded View',
+    ],
+    controls: [
+      { keys: 'Pull / Click Tassel / L', action: 'Snap the antique switch on/off with thermal filament glow' },
+      { keys: 'Brush Fringe', action: 'Sweep mouse or finger across beads for physics swing & glass tinkles' },
+      { keys: 'Drag / Scroll', action: 'Orbit 360° & zoom closely into silk weave, stitches, and beads' },
+      { keys: 'Controls Panel', action: 'Adjust dimmer, 2200–4000 K warmth, breeze, room mode & exploded view' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#E8A36A',
+      portalOuterRing: '#1E2A5A',
+      portalSkyTop: '#1E2A5A',
+      portalSkyBottom: '#E8A36A',
+      portalGround: '#1F3B34',
+      portalHighlight: '#F4C488',
+      inkAccent: '#6B3A63',
     },
   },
 ]

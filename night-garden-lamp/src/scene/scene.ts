@@ -1,0 +1,281 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import type { CameraPreset, QualityLevel } from '../state'
+
+export interface CameraPresetPose {
+  position: THREE.Vector3
+  target: THREE.Vector3
+}
+
+/**
+ * Studio camera presets (35° FOV, whole lamp fills ~75% of viewport height).
+ */
+export const CAMERA_PRESET_POSES: Record<CameraPreset, CameraPresetPose> = {
+  whole: {
+    position: new THREE.Vector3(0.74, 0.43, 1.12),
+    target: new THREE.Vector3(0.0, 0.325, 0.0),
+  },
+  fringe: {
+    position: new THREE.Vector3(0.24, 0.33, 0.40),
+    target: new THREE.Vector3(0.04, 0.33, 0.08),
+  },
+  embroidery: {
+    position: new THREE.Vector3(0.28, 0.47, 0.38),
+    target: new THREE.Vector3(0.03, 0.455, 0.05),
+  },
+  top: {
+    position: new THREE.Vector3(0.18, 0.96, 0.35),
+    target: new THREE.Vector3(0.0, 0.47, 0.0),
+  },
+}
+
+export interface StudioSceneBundle {
+  renderer: THREE.WebGLRenderer
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  controls: OrbitControls
+  composer: EffectComposer
+  bloomPass: UnrealBloomPass
+  bulbLight: THREE.PointLight
+  silkDiffuseLight: THREE.PointLight
+  keyLight: THREE.DirectionalLight
+  rimLight: THREE.DirectionalLight
+  hemiLight: THREE.HemisphereLight
+  eveningBg: THREE.Color
+  daylightBg: THREE.Color
+  setQuality: (quality: QualityLevel) => void
+  resize: (width: number, height: number) => void
+  render: (useBloom: boolean) => void
+  dispose: () => void
+}
+
+export function createStudioScene(
+  container: HTMLElement,
+  tableMat: THREE.MeshStandardMaterial,
+  wallMat: THREE.MeshStandardMaterial,
+  initialQuality: QualityLevel
+): StudioSceneBundle {
+  const width = Math.max(1, container.clientWidth)
+  const height = Math.max(1, container.clientHeight)
+
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: true, // Enables crisp PNG Save Image at any moment
+  })
+  renderer.setSize(width, height)
+  renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio || 1, initialQuality === 'high' ? 2 : 1.25)
+  )
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.toneMapping = THREE.AgXToneMapping
+  renderer.toneMappingExposure = 1.04
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  container.appendChild(renderer.domElement)
+
+  const scene = new THREE.Scene()
+  const eveningBg = new THREE.Color('#0c1018')
+  const daylightBg = new THREE.Color('#8e9baa')
+  scene.background = eveningBg.clone()
+
+  // Subtle PMREM RoomEnvironment for sharp reflections on glass beads, cobalt drops & antique silver
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  const roomEnv = new RoomEnvironment()
+  const envRT = pmrem.fromScene(roomEnv, 0.04)
+  scene.environment = envRT.texture
+  scene.environmentIntensity = 0.24
+  roomEnv.dispose()
+  pmrem.dispose()
+
+  // 35° studio lens framing the 0.635 m lamp at ~75% of viewport height
+  const camera = new THREE.PerspectiveCamera(35, width / height, 0.02, 18)
+  camera.position.copy(CAMERA_PRESET_POSES.whole.position)
+
+  const controls = new OrbitControls(camera, renderer.domElement)
+  controls.target.copy(CAMERA_PRESET_POSES.whole.target)
+  controls.enableDamping = true
+  controls.dampingFactor = 0.065
+  controls.minDistance = 0.22
+  controls.maxDistance = 2.35
+  controls.maxPolarAngle = Math.PI * 0.495 // Never drops beneath the walnut table surface!
+  controls.minPolarAngle = 0.08
+  controls.panSpeed = 0.55
+  controls.rotateSpeed = 0.72
+  controls.zoomSpeed = 0.85
+  controls.update()
+
+  // --- LIGHTING ---
+  // 1. Main incandescent bulb PointLight at y = 0.460 m (decay = 2, soft shadows, pools above & below)
+  const bulbLight = new THREE.PointLight('#ffd29c', 3.4, 6.5, 2)
+  bulbLight.position.set(0, 0.460, 0)
+  bulbLight.castShadow = true
+  const shadowRes = initialQuality === 'high' ? 2048 : 1024
+  bulbLight.shadow.mapSize.set(shadowRes, shadowRes)
+  bulbLight.shadow.camera.near = 0.035
+  bulbLight.shadow.camera.far = 3.2
+  bulbLight.shadow.bias = -0.00055
+  bulbLight.shadow.normalBias = 0.004
+  bulbLight.shadow.radius = 2.4
+  scene.add(bulbLight)
+
+  // 2. Weak shadowless PointLight representing warm light diffusing softly through the silk dome
+  const silkDiffuseLight = new THREE.PointLight('#f5ad72', 0.62, 4.2, 2)
+  silkDiffuseLight.position.set(0, 0.475, 0)
+  silkDiffuseLight.castShadow = false
+  scene.add(silkDiffuseLight)
+
+  // 3. Cool soft studio key light from front-left (ensures silk sheen, bronze & beads read when OFF)
+  const keyLight = new THREE.DirectionalLight('#c7dcf7', 0.44)
+  keyLight.position.set(-1.15, 1.35, 1.25)
+  keyLight.castShadow = true
+  keyLight.shadow.mapSize.set(1024, 1024)
+  keyLight.shadow.camera.near = 0.2
+  keyLight.shadow.camera.far = 4.5
+  keyLight.shadow.camera.left = -0.6
+  keyLight.shadow.camera.right = 0.6
+  keyLight.shadow.camera.top = 0.8
+  keyLight.shadow.camera.bottom = -0.2
+  keyLight.shadow.bias = -0.0004
+  scene.add(keyLight)
+
+  // 4. Dim studio rim light from behind-right to outline the scalloped silhouette & silver braids
+  const rimLight = new THREE.DirectionalLight('#a8c4ed', 0.34)
+  rimLight.position.set(0.95, 0.92, -1.05)
+  scene.add(rimLight)
+
+  // 5. Gentle ambient bounce hemisphere
+  const hemiLight = new THREE.HemisphereLight('#5c7396', '#211711', 0.22)
+  scene.add(hemiLight)
+
+  // --- TABLE & STUDIO WALL ---
+  const roomGroup = new THREE.Group()
+  roomGroup.name = 'studio-room'
+
+  // Bevelled solid antique walnut tabletop: top surface sits at EXACT y = 0.000 m
+  const tableGeo = new THREE.BoxGeometry(1.48, 0.044, 1.05)
+  tableGeo.translate(0, -0.022, 0)
+  const tableMesh = new THREE.Mesh(tableGeo, tableMat)
+  tableMesh.name = 'walnut-table'
+  tableMesh.receiveShadow = true
+  roomGroup.add(tableMesh)
+
+  // Subtle recessed dark walnut apron below tabletop
+  const apronGeo = new THREE.BoxGeometry(1.36, 0.09, 0.94)
+  apronGeo.translate(0, -0.088, 0)
+  const apronMesh = new THREE.Mesh(apronGeo, tableMat)
+  apronMesh.receiveShadow = true
+  roomGroup.add(apronMesh)
+
+  // Plain, dim blue-grey matte plaster wall behind the table catching lamp light & bead shadows
+  const wallGeo = new THREE.PlaneGeometry(4.2, 2.8)
+  wallGeo.translate(0, 0.85, -0.58)
+  const wallMesh = new THREE.Mesh(wallGeo, wallMat)
+  wallMesh.name = 'studio-wall'
+  wallMesh.receiveShadow = true
+  roomGroup.add(wallMesh)
+
+  // Subtle floor plane far below so orbiting downward never reveals void
+  const floorGeo = new THREE.PlaneGeometry(5.0, 5.0)
+  floorGeo.rotateX(-Math.PI / 2)
+  floorGeo.translate(0, -0.74, 0)
+  const floorMesh = new THREE.Mesh(floorGeo, wallMat)
+  roomGroup.add(floorMesh)
+
+  scene.add(roomGroup)
+
+  // --- POST-PROCESSING (Restrained HDR bloom for bulb & crystal bead glints only) ---
+  const pr = renderer.getPixelRatio()
+  const composerRT = new THREE.WebGLRenderTarget(
+    Math.max(1, Math.floor(width * pr)),
+    Math.max(1, Math.floor(height * pr)),
+    {
+      type: THREE.HalfFloatType,
+      samples: initialQuality === 'high' ? 4 : 0,
+    }
+  )
+  const composer = new EffectComposer(renderer, composerRT)
+  composer.setPixelRatio(pr)
+  composer.setSize(width, height)
+
+  const renderPass = new RenderPass(scene, camera)
+  // High threshold (1.12) ensures bloom kisses ONLY the glowing filament and sharp specular glass/silver glints
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width * pr, height * pr), 0.26, 0.36, 1.12)
+  const outputPass = new OutputPass()
+
+  composer.addPass(renderPass)
+  composer.addPass(bloomPass)
+  composer.addPass(outputPass)
+
+  const resize = (w: number, h: number) => {
+    const safeW = Math.max(1, w)
+    const safeH = Math.max(1, h)
+    camera.aspect = safeW / safeH
+    camera.updateProjectionMatrix()
+    renderer.setSize(safeW, safeH)
+    const curPr = renderer.getPixelRatio()
+    composer.setPixelRatio(curPr)
+    composer.setSize(safeW, safeH)
+    bloomPass.resolution.set(Math.floor(safeW * curPr), Math.floor(safeH * curPr))
+  }
+
+  const setQuality = (quality: QualityLevel) => {
+    const nextPr = Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.25)
+    renderer.setPixelRatio(nextPr)
+    const sRes = quality === 'high' ? 2048 : 1024
+    if (bulbLight.shadow.mapSize.width !== sRes) {
+      bulbLight.shadow.mapSize.set(sRes, sRes)
+      bulbLight.shadow.map?.dispose()
+      bulbLight.shadow.map = null
+    }
+    resize(container.clientWidth, container.clientHeight)
+  }
+
+  const render = (useBloom: boolean) => {
+    if (useBloom) {
+      composer.render()
+    } else {
+      renderer.render(scene, camera)
+    }
+  }
+
+  const dispose = () => {
+    controls.dispose()
+    composer.dispose()
+    composerRT.dispose()
+    envRT.dispose()
+    tableGeo.dispose()
+    apronGeo.dispose()
+    wallGeo.dispose()
+    floorGeo.dispose()
+    renderer.dispose()
+    if (renderer.domElement.parentNode === container) {
+      container.removeChild(renderer.domElement)
+    }
+  }
+
+  return {
+    renderer,
+    scene,
+    camera,
+    controls,
+    composer,
+    bloomPass,
+    bulbLight,
+    silkDiffuseLight,
+    keyLight,
+    rimLight,
+    hemiLight,
+    eveningBg,
+    daylightBg,
+    setQuality,
+    resize,
+    render,
+    dispose,
+  }
+}

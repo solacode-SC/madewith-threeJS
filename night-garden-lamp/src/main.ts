@@ -1,0 +1,645 @@
+import './ui/styles.css'
+import * as THREE from 'three'
+import { LampAudio } from './audio'
+import { createBaseAssembly } from './lamp/base'
+import { createBulbAssembly } from './lamp/bulb'
+import { createPullChainAssembly } from './lamp/chain'
+import { createFinialAssembly } from './lamp/finial'
+import { createFringeAssembly } from './lamp/fringe'
+import { createShadeAssembly } from './lamp/shade'
+import { createStemAndSocketAssembly } from './lamp/stem'
+import { createTrimAssembly } from './lamp/trim'
+import { createLampMaterialSuite } from './materials/materials'
+import { FringePendulumSim } from './physics/pendulum'
+import { CAMERA_PRESET_POSES, createStudioScene } from './scene/scene'
+import {
+  kelvinToColor,
+  LampStore,
+  prefersReducedMotion,
+  type CameraPreset,
+} from './state'
+import { generateShadeTextures } from './textures/embroidery'
+import { generateLaceTextures } from './textures/lace'
+import { generateMarbleTextures } from './textures/marble'
+import { generatePatinaAndBraidTextures } from './textures/patina'
+import { generateWoodAndWallTextures } from './textures/wood'
+import { createControlsUI } from './ui/controls'
+
+function hasWebGL2(): boolean {
+  try {
+    const canvas = document.createElement('canvas')
+    return Boolean(window.WebGL2RenderingContext && canvas.getContext('webgl2'))
+  } catch {
+    return false
+  }
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => window.requestAnimationFrame(() => resolve()))
+}
+
+interface ExplodePart {
+  label: string
+  object: THREE.Object3D
+  baseY: number
+  offsetY: number
+  anchorLocal: THREE.Vector3
+  el: HTMLDivElement
+}
+
+async function bootstrap(): Promise<void> {
+  const app = document.getElementById('app')
+  if (!app) return
+
+  // WebGL2 availability guard
+  if (!hasWebGL2()) {
+    app.innerHTML = `
+      <div class="overlay-screen">
+        <h2>WebGL2 Required</h2>
+        <p>
+          Night Garden uses WebGL2 physical shaders, real-time shadows and post-processing.
+          Please enable hardware acceleration or open this page in a modern browser.
+        </p>
+      </div>
+    `
+    return
+  }
+
+  // Stage container & progress overlay while procedural textures generate
+  const stageRoot = document.createElement('div')
+  stageRoot.className = 'stage-root'
+  app.appendChild(stageRoot)
+
+  const canvasMount = document.createElement('div')
+  canvasMount.className = 'canvas-mount'
+  stageRoot.appendChild(canvasMount)
+
+  const progressScreen = document.createElement('div')
+  progressScreen.className = 'overlay-screen'
+  progressScreen.innerHTML = `
+    <h2>Night Garden</h2>
+    <p id="loading-step">Weaving silk gradient &amp; botanical embroidery…</p>
+    <div class="progress-track"><div class="progress-fill" id="loading-bar"></div></div>
+  `
+  stageRoot.appendChild(progressScreen)
+
+  const stepEl = progressScreen.querySelector('#loading-step') as HTMLElement
+  const barEl = progressScreen.querySelector('#loading-bar') as HTMLElement
+  const setProgress = async (pct: number, text: string) => {
+    barEl.style.width = `${pct}%`
+    stepEl.textContent = text
+    await nextFrame()
+  }
+
+  const store = new LampStore()
+  const audio = new LampAudio()
+  audio.setEnabled(store.get().soundEnabled)
+  const initialQuality = store.get().quality
+  const shadeTexSize = initialQuality === 'high' ? 2048 : 1024
+  const propTexSize = initialQuality === 'high' ? 1024 : 512
+
+  // 1. Procedural canvas textures (yielding between steps so loading bar animates smoothly)
+  await setProgress(14, 'Dyeing silk dome & stitching irises and swallows…')
+  const shadeTex = generateShadeTextures(shadeTexSize)
+
+  await setProgress(42, 'Spinning antique metallic openwork lace…')
+  const laceTex = generateLaceTextures(propTexSize)
+
+  await setProgress(60, 'Veining green marble & patinating verdigris bronze…')
+  const marbleTex = generateMarbleTextures(propTexSize)
+  const patinaTex = generatePatinaAndBraidTextures(propTexSize)
+
+  await setProgress(78, 'Finishing walnut table & assembling beaded fringe…')
+  const roomTex = generateWoodAndWallTextures(propTexSize)
+
+  // 2. Materials & Studio Scene
+  const materials = createLampMaterialSuite(
+    shadeTex,
+    laceTex,
+    marbleTex,
+    patinaTex,
+    roomTex,
+    initialQuality === 'high'
+  )
+  const studio = createStudioScene(
+    canvasMount,
+    materials.tableWood,
+    materials.wallPlaster,
+    initialQuality
+  )
+
+  // 3. Assemble Night Garden Lamp (each part grouped cleanly for Exploded View!)
+  const lampRoot = new THREE.Group()
+  lampRoot.name = 'night-garden-lamp'
+  studio.scene.add(lampRoot)
+
+  const baseAsm = createBaseAssembly(materials.marble, materials.bronze, materials.powerCord)
+  const stemSocketAsm = createStemAndSocketAssembly(materials.bronze)
+  const bulbAsm = createBulbAssembly(materials.bulbGlass, materials.filament, materials.wireFrame)
+  const shadeAsm = createShadeAssembly(materials.silk, materials.wireFrame)
+  const trimAsm = createTrimAssembly(materials.silverTrim, materials.silverCord, materials.lace)
+  const finialAsm = createFinialAssembly(materials.finialSilver, materials.finialGlass)
+
+  const fringeSim = new FringePendulumSim(132)
+  const fringeAsm = createFringeAssembly(
+    fringeSim,
+    materials.beadThread,
+    materials.seedBead,
+    materials.facetedBead,
+    materials.teardrop
+  )
+  const pullChainAsm = createPullChainAssembly(
+    materials.pullChain,
+    materials.tassel,
+    materials.finialSilver
+  )
+
+  // Place marble foot & bronze collar separately inside base group for crisp exploded separation
+  const marbleGroup = new THREE.Group()
+  marbleGroup.add(baseAsm.marbleMesh, baseAsm.cordMesh)
+  const collarGroup = new THREE.Group()
+  collarGroup.add(baseAsm.collarMesh)
+
+  lampRoot.add(
+    marbleGroup,
+    collarGroup,
+    stemSocketAsm.stemGroup,
+    stemSocketAsm.socketGroup,
+    bulbAsm.group,
+    pullChainAsm.group,
+    shadeAsm.group,
+    trimAsm.group,
+    fringeAsm.group,
+    finialAsm.group
+  )
+
+  // 4. Title badge, interaction hint & exploded view callout layer
+  const titleBadge = document.createElement('div')
+  titleBadge.className = 'title-badge'
+  titleBadge.innerHTML = `
+    <h1>Night Garden</h1>
+    <p>Embroidered Silk &amp; Beaded Table Lamp</p>
+  `
+  stageRoot.appendChild(titleBadge)
+
+  const hintEl = document.createElement('div')
+  hintEl.className = 'interaction-hint'
+  hintEl.textContent = 'Pull or click tassel (L) to switch · Brush across bead fringe · Drag to orbit'
+  stageRoot.appendChild(hintEl)
+
+  const labelsLayer = document.createElement('div')
+  labelsLayer.className = 'exploded-labels-layer'
+  stageRoot.appendChild(labelsLayer)
+
+  const makePartCallout = (
+    label: string,
+    object: THREE.Object3D,
+    offsetY: number,
+    anchorLocal: THREE.Vector3
+  ): ExplodePart => {
+    const el = document.createElement('div')
+    el.className = 'part-callout'
+    el.textContent = label
+    el.style.opacity = '0'
+    labelsLayer.appendChild(el)
+    return { label, object, baseY: object.position.y, offsetY, anchorLocal, el }
+  }
+
+  const explodeParts: ExplodePart[] = [
+    makePartCallout('Green Marble Foot', marbleGroup, 0.0, new THREE.Vector3(0.11, 0.015, 0)),
+    makePartCallout('Verdigris Collar', collarGroup, 0.035, new THREE.Vector3(0.06, 0.04, 0)),
+    makePartCallout('Bronze Stem & Lotus Knop', stemSocketAsm.stemGroup, 0.075, new THREE.Vector3(0.03, 0.18, 0)),
+    makePartCallout('Socket & Harp', stemSocketAsm.socketGroup, 0.125, new THREE.Vector3(0.06, 0.43, 0)),
+    makePartCallout('Filament Bulb', bulbAsm.group, 0.165, new THREE.Vector3(0.032, 0.46, 0)),
+    makePartCallout('Beaded Glass Fringe', fringeAsm.group, 0.195, new THREE.Vector3(0.19, 0.34, 0)),
+    makePartCallout('Embroidered Silk Dome', shadeAsm.group, 0.255, new THREE.Vector3(0.17, 0.47, 0)),
+    makePartCallout('Silver Braid & Openwork Lace', trimAsm.group, 0.315, new THREE.Vector3(0.18, 0.41, 0)),
+    makePartCallout('Cobalt Glass Finial', finialAsm.group, 0.385, new THREE.Vector3(0.02, 0.61, 0)),
+  ]
+
+  // 5. Camera smooth glide controller
+  const camGlide = {
+    active: false,
+    destPos: CAMERA_PRESET_POSES.whole.position.clone(),
+    destTarget: CAMERA_PRESET_POSES.whole.target.clone(),
+  }
+
+  const triggerCameraPreset = (preset: CameraPreset) => {
+    const pose = CAMERA_PRESET_POSES[preset]
+    if (!pose) return
+    if (prefersReducedMotion()) {
+      studio.camera.position.copy(pose.position)
+      studio.controls.target.copy(pose.target)
+      studio.controls.update()
+      camGlide.active = false
+    } else {
+      camGlide.destPos.copy(pose.position)
+      camGlide.destTarget.copy(pose.target)
+      camGlide.active = true
+    }
+  }
+
+  // Apply saved preset immediately on load
+  const initialPose = CAMERA_PRESET_POSES[store.get().cameraPreset]
+  studio.camera.position.copy(initialPose.position)
+  studio.controls.target.copy(initialPose.target)
+  studio.controls.update()
+
+  const toggleLampWithSound = () => {
+    const nowOn = store.toggleLamp()
+    audio.playSwitchClick(nowOn)
+    pullChainAsm.sim.impulseTassel(0.02, -0.18, 0.02)
+  }
+
+  const controlsUI = createControlsUI(stageRoot, store, {
+    onToggleSwitch: toggleLampWithSound,
+    onSelectPreset: (preset) => triggerCameraPreset(preset),
+    onSavePng: () => {
+      studio.render(store.get().quality === 'high')
+      const url = studio.renderer.domElement.toDataURL('image/png')
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `night-garden-lamp-${Date.now()}.png`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      controlsUI.showToast('Saved PNG snapshot')
+    },
+    onReset: () => {
+      store.reset()
+      audio.setEnabled(store.get().soundEnabled)
+      studio.setQuality(store.get().quality)
+      materials.setQuality(store.get().quality === 'high')
+      triggerCameraPreset('whole')
+      controlsUI.showToast('Lamp & camera reset')
+    },
+  })
+
+  // Subscribe to settings changes
+  const unsubStore = store.subscribe((s, key) => {
+    if (key === 'soundEnabled' || !key) {
+      audio.setEnabled(s.soundEnabled)
+    }
+    if (key === 'quality' || !key) {
+      studio.setQuality(s.quality)
+      materials.setQuality(s.quality === 'high')
+    }
+  })
+
+  // 6. Real-life physical pointer interactions:
+  //    - Pull chain down past threshold (16 mm) OR click tassel -> toggles lamp with metallic click!
+  //    - Brush mouse/finger across glass bead fringe -> physically sweeps strands & plays glass tinkles!
+  const raycaster = new THREE.Raycaster()
+  const pointerNDC = new THREE.Vector2()
+  const dragPlane = new THREE.Plane()
+  const dragIntersect = new THREE.Vector3()
+  const brushPlane = new THREE.Plane()
+  const brushHit = new THREE.Vector3()
+  const prevBrushHit = new THREE.Vector3()
+  const scratchCamDir = new THREE.Vector3()
+  const scratchPlaneOrigin = new THREE.Vector3()
+  let hasPrevBrush = false
+
+  let draggingChain = false
+  let chainSwitchedDuringDrag = false
+  let chainPointerDownPos = { x: 0, y: 0 }
+  let activePointerId = -1
+  let isOrbiting = false
+
+  const updateNDC = (clientX: number, clientY: number) => {
+    const rect = studio.renderer.domElement.getBoundingClientRect()
+    pointerNDC.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1
+    pointerNDC.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1
+  }
+
+  const canvasEl = studio.renderer.domElement
+
+  const onPointerDown = (e: PointerEvent) => {
+    camGlide.active = false
+    updateNDC(e.clientX, e.clientY)
+    raycaster.setFromCamera(pointerNDC, studio.camera)
+
+    const hits = raycaster.intersectObject(pullChainAsm.hitTarget, false)
+    if (hits.length > 0) {
+      draggingChain = true
+      chainSwitchedDuringDrag = false
+      activePointerId = e.pointerId
+      chainPointerDownPos = { x: e.clientX, y: e.clientY }
+      studio.controls.enabled = false
+      canvasEl.setPointerCapture(e.pointerId)
+      canvasEl.style.cursor = 'grabbing'
+
+      // Camera-facing vertical drag plane through the tassel
+      studio.camera.getWorldDirection(scratchCamDir)
+      scratchCamDir.y = 0
+      if (scratchCamDir.lengthSq() < 1e-4) scratchCamDir.set(0, 0, 1)
+      scratchCamDir.normalize()
+      dragPlane.setFromNormalAndCoplanarPoint(scratchCamDir, hits[0].point)
+      pullChainAsm.sim.beginDrag(hits[0].point)
+      return
+    }
+
+    isOrbiting = true
+  }
+
+  const onPointerMove = (e: PointerEvent) => {
+    updateNDC(e.clientX, e.clientY)
+    raycaster.setFromCamera(pointerNDC, studio.camera)
+
+    if (draggingChain && e.pointerId === activePointerId) {
+      if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+        const travel = pullChainAsm.sim.updateDrag(dragIntersect)
+        // Pulling tassel downward past 16 mm threshold snaps the antique switch!
+        if (!chainSwitchedDuringDrag && travel >= 0.016) {
+          chainSwitchedDuringDrag = true
+          const nowOn = store.toggleLamp()
+          audio.playSwitchClick(nowOn)
+        }
+      }
+      return
+    }
+
+    // Hover cursor cue over tassel
+    if (!isOrbiting && e.pointerType === 'mouse') {
+      const tasselHover = raycaster.intersectObject(pullChainAsm.hitTarget, false)
+      canvasEl.style.cursor = tasselHover.length > 0 ? 'grab' : ''
+    }
+
+    // Brush across beaded fringe (works on hover for mouse, or non-orbiting touch sweeps)
+    if (!isOrbiting || e.pointerType === 'touch') {
+      studio.camera.getWorldDirection(scratchCamDir)
+      scratchCamDir.y = 0
+      if (scratchCamDir.lengthSq() < 1e-4) scratchCamDir.set(0, 0, 1)
+      scratchCamDir.normalize()
+
+      const fringeCenterY = 0.34 + fringeAsm.group.position.y
+      scratchPlaneOrigin.set(0, fringeCenterY, 0)
+      brushPlane.setFromNormalAndCoplanarPoint(scratchCamDir, scratchPlaneOrigin)
+      if (raycaster.ray.intersectPlane(brushPlane, brushHit)) {
+        if (hasPrevBrush) {
+          const vx = (brushHit.x - prevBrushHit.x) * 30
+          const vz = (brushHit.z - prevBrushHit.z) * 30
+          const hitStrength = fringeSim.applyBrush(raycaster.ray, vx, vz, fringeAsm.group.position.y)
+          if (hitStrength > 0.12) {
+            audio.playGlassTinkle(hitStrength)
+          }
+        }
+        prevBrushHit.copy(brushHit)
+        hasPrevBrush = true
+      }
+    }
+  }
+
+  const onPointerUp = (e: PointerEvent) => {
+    if (draggingChain && e.pointerId === activePointerId) {
+      const moveDist = Math.hypot(
+        e.clientX - chainPointerDownPos.x,
+        e.clientY - chainPointerDownPos.y
+      )
+      // Clean click on tassel (without dragging far) also switches the lamp!
+      if (!chainSwitchedDuringDrag && moveDist < 12) {
+        chainSwitchedDuringDrag = true
+        const nowOn = store.toggleLamp()
+        audio.playSwitchClick(nowOn)
+        pullChainAsm.sim.impulseTassel(0.015, -0.22, 0.015)
+      }
+      pullChainAsm.sim.endDrag(chainSwitchedDuringDrag)
+      draggingChain = false
+      activePointerId = -1
+      studio.controls.enabled = true
+      canvasEl.style.cursor = ''
+      if (canvasEl.hasPointerCapture(e.pointerId)) {
+        canvasEl.releasePointerCapture(e.pointerId)
+      }
+    }
+    isOrbiting = false
+    hasPrevBrush = false
+  }
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+    if (e.key === 'l' || e.key === 'L') {
+      toggleLampWithSound()
+    }
+  }
+
+  const onResize = () => {
+    studio.resize(canvasMount.clientWidth, canvasMount.clientHeight)
+  }
+
+  canvasEl.addEventListener('pointerdown', onPointerDown)
+  window.addEventListener('pointermove', onPointerMove, { passive: true })
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
+  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('resize', onResize)
+
+  // Pause rendering cleanly when browser tab is hidden
+  let tabHidden = document.hidden
+  const onVisibilityChange = () => {
+    tabHidden = document.hidden
+    lastFrameMs = performance.now()
+  }
+  document.addEventListener('visibilitychange', onVisibilityChange)
+
+  // 7. Continuous Physical State & Render Loop (ZERO per-frame object allocations!)
+  let filamentGlow = store.get().isOn ? 1 : 0
+  let roomBlend = store.get().roomMode === 'daylight' ? 1 : 0
+  let explodeBlend = store.get().exploded ? 1 : 0
+
+  const tempKelvinColor = new THREE.Color()
+  const silkWarmTint = new THREE.Color('#f0aa6e')
+  const silkEmissiveColor = new THREE.Color()
+  const diffuseColor = new THREE.Color()
+  const projVec = new THREE.Vector3()
+  const bgTemp = new THREE.Color()
+
+  // Automatic quality fallback monitor if sustained FPS drops below 24 fps in High mode
+  let slowFrameStreak = 0
+  let autoFallbackTriggered = false
+
+  await setProgress(100, 'Ready')
+  progressScreen.classList.add('is-hidden')
+  window.setTimeout(() => progressScreen.remove(), 420)
+
+  let rafId = 0
+  let lastFrameMs = performance.now()
+
+  const tick = (nowMs: number) => {
+    rafId = window.requestAnimationFrame(tick)
+    if (tabHidden) return
+
+    const rawDt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000))
+    lastFrameMs = nowMs
+
+    const s = store.get()
+
+    // Automatic low-quality fallback on sustained slow frames (> 45 ms)
+    if (s.quality === 'high' && !autoFallbackTriggered) {
+      if (rawDt > 0.044) {
+        slowFrameStreak++
+        if (slowFrameStreak > 45) {
+          autoFallbackTriggered = true
+          store.set('quality', 'low')
+          controlsUI.showToast('Switched to Low quality for smoother frame rate')
+        }
+      } else {
+        slowFrameStreak = Math.max(0, slowFrameStreak - 1)
+      }
+    }
+
+    // 1. Incandescent tungsten thermal inertia: warms up over ~150 ms, cools over ~250 ms
+    const targetOn = s.isOn ? 1 : 0
+    const rampRate = targetOn > filamentGlow ? 1 / 0.15 : 1 / 0.25
+    if (filamentGlow < targetOn) {
+      filamentGlow = Math.min(targetOn, filamentGlow + rawDt * rampRate)
+    } else if (filamentGlow > targetOn) {
+      filamentGlow = Math.max(targetOn, filamentGlow - rawDt * rampRate)
+    }
+    // Slight realistic thermal S-curve
+    const thermal = filamentGlow * filamentGlow * (3 - 2 * filamentGlow)
+    const dimmerFactor = (s.dimmer / 100) * thermal
+    // Effective Kelvin shifts slightly warmer as filament dims/cools (incandescent blackbody shift!)
+    const effectiveKelvin = THREE.MathUtils.lerp(1850, s.kelvin, 0.35 + 0.65 * Math.pow(dimmerFactor, 0.6))
+    kelvinToColor(effectiveKelvin, tempKelvinColor)
+
+    // 2. Drive Bulb, Main Light, Diffused Silk Light, Silk Glow & Restrained Bloom together!
+    studio.bulbLight.color.copy(tempKelvinColor)
+    studio.bulbLight.intensity = 3.55 * dimmerFactor
+    studio.bulbLight.position.y = 0.460 + bulbAsm.group.position.y
+
+    diffuseColor.copy(tempKelvinColor).lerp(silkWarmTint, 0.35)
+    studio.silkDiffuseLight.color.copy(diffuseColor)
+    studio.silkDiffuseLight.intensity = 0.68 * dimmerFactor
+    studio.silkDiffuseLight.position.y = 0.475 + shadeAsm.group.position.y
+
+    silkEmissiveColor.copy(tempKelvinColor)
+    materials.silk.emissive.copy(silkEmissiveColor)
+    // Uneven backlit glow driven by emissiveMap = silkColor * weave * thickness * bulbFalloff
+    materials.silk.emissiveIntensity = 1.65 * dimmerFactor
+
+    materials.filament.emissive.copy(tempKelvinColor)
+    materials.filament.emissiveIntensity = 10.5 * dimmerFactor
+    materials.bulbGlass.emissive.copy(tempKelvinColor)
+    materials.bulbGlass.emissiveIntensity = 1.15 * dimmerFactor
+
+    // Bloom responds gently to dimmer so bulb & crystal glints softly sparkle without washing out silk
+    studio.bloomPass.strength = 0.10 + 0.22 * dimmerFactor
+
+    // 3. Smooth Room Mode cross-fade (Evening <-> Daylight)
+    const targetRoom = s.roomMode === 'daylight' ? 1 : 0
+    const roomStep = prefersReducedMotion() ? 1 : 1 - Math.exp(-4.5 * rawDt)
+    roomBlend += (targetRoom - roomBlend) * roomStep
+
+    bgTemp.copy(studio.eveningBg).lerp(studio.daylightBg, roomBlend)
+    if (studio.scene.background instanceof THREE.Color) {
+      studio.scene.background.copy(bgTemp)
+    }
+    studio.scene.environmentIntensity = THREE.MathUtils.lerp(0.24, 0.78, roomBlend)
+    studio.keyLight.intensity = THREE.MathUtils.lerp(0.44, 2.05, roomBlend)
+    studio.rimLight.intensity = THREE.MathUtils.lerp(0.34, 0.72, roomBlend)
+    studio.hemiLight.intensity = THREE.MathUtils.lerp(0.20, 0.85, roomBlend)
+
+    // 4. Smooth Exploded View vertical assembly separation + floating labels
+    const targetExplode = s.exploded ? 1 : 0
+    const expStep = prefersReducedMotion() ? 1 : 1 - Math.exp(-6.0 * rawDt)
+    explodeBlend += (targetExplode - explodeBlend) * expStep
+    const expEase = explodeBlend * explodeBlend * (3 - 2 * explodeBlend)
+
+    for (let i = 0; i < explodeParts.length; i++) {
+      const part = explodeParts[i]
+      part.object.position.y = part.baseY + part.offsetY * expEase
+    }
+    // Keep pull-chain anchor synced with socket during Exploded View
+    pullChainAsm.sim.setAnchor(0.026, 0.416 + stemSocketAsm.socketGroup.position.y, 0.026)
+
+    // Project 3D part labels when Exploded View is open
+    const viewW = canvasMount.clientWidth
+    const viewH = canvasMount.clientHeight
+    for (let i = 0; i < explodeParts.length; i++) {
+      const part = explodeParts[i]
+      if (expEase < 0.08) {
+        part.el.style.opacity = '0'
+        continue
+      }
+      projVec.copy(part.anchorLocal)
+      projVec.y += part.object.position.y
+      projVec.project(studio.camera)
+      if (projVec.z > 1) {
+        part.el.style.opacity = '0'
+        continue
+      }
+      const sx = (projVec.x * 0.5 + 0.5) * viewW
+      const sy = (-projVec.y * 0.5 + 0.5) * viewH
+      part.el.style.left = `${sx}px`
+      part.el.style.top = `${sy}px`
+      part.el.style.opacity = String(Math.min(1, (expEase - 0.08) * 1.4))
+    }
+
+    // 5. Fixed-timestep 1/120 s Physics (132 fringe pendulums + Verlet pull-chain)
+    const activeBreeze = prefersReducedMotion() ? 0 : s.breeze
+    fringeSim.update(rawDt, activeBreeze)
+    fringeAsm.updateFromSim(fringeSim)
+
+    pullChainAsm.sim.update(rawDt, activeBreeze)
+    pullChainAsm.updateFromSim()
+
+    // 6. Smooth Camera Preset glide & safety clamp above walnut table
+    if (camGlide.active) {
+      const gAlpha = 1 - Math.exp(-5.5 * rawDt)
+      studio.camera.position.lerp(camGlide.destPos, gAlpha)
+      studio.controls.target.lerp(camGlide.destTarget, gAlpha)
+      if (
+        studio.camera.position.distanceTo(camGlide.destPos) < 0.002 &&
+        studio.controls.target.distanceTo(camGlide.destTarget) < 0.002
+      ) {
+        studio.camera.position.copy(camGlide.destPos)
+        studio.controls.target.copy(camGlide.destTarget)
+        camGlide.active = false
+      }
+    }
+
+    studio.controls.update()
+    // Strictly clamp camera & target above the walnut tabletop (y = 0)
+    if (studio.controls.target.y < 0.04) studio.controls.target.y = 0.04
+    if (studio.controls.target.y > 0.95) studio.controls.target.y = 0.95
+    if (studio.camera.position.y < 0.035) studio.camera.position.y = 0.035
+
+    // 7. Render frame (HDR Bloom composer in High quality, direct WebGL in Low quality)
+    studio.render(s.quality === 'high')
+  }
+
+  rafId = window.requestAnimationFrame(tick)
+
+  // Clean resource disposal on page teardown
+  window.addEventListener('beforeunload', () => {
+    window.cancelAnimationFrame(rafId)
+    unsubStore()
+    canvasEl.removeEventListener('pointerdown', onPointerDown)
+    window.removeEventListener('pointermove', onPointerMove)
+    window.removeEventListener('pointerup', onPointerUp)
+    window.removeEventListener('pointercancel', onPointerUp)
+    window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('resize', onResize)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+    controlsUI.dispose()
+    audio.dispose()
+    baseAsm.dispose()
+    stemSocketAsm.dispose()
+    bulbAsm.dispose()
+    shadeAsm.dispose()
+    trimAsm.dispose()
+    fringeAsm.dispose()
+    pullChainAsm.dispose()
+    finialAsm.dispose()
+    materials.dispose()
+    shadeTex.dispose()
+    laceTex.dispose()
+    marbleTex.dispose()
+    patinaTex.dispose()
+    roomTex.dispose()
+    studio.dispose()
+  })
+}
+
+void bootstrap()
