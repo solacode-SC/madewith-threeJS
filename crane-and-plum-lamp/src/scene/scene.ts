@@ -47,8 +47,8 @@ export interface RoomSceneHandle {
   renderer: THREE.WebGLRenderer
   controls: OrbitControls
   setQuality: (quality: QualityTier) => void
-  setLampEmission: (level: number, kelvin: number) => void
-  setRoomDaylightMix: (mix: number) => void
+  setLampEmission: (luminousFlux: number, silkGlow: number, kelvin: number, nightW: number) => void
+  setRoomLighting: (nightW: number, eveningW: number, daylightW: number, lampFlux: number) => void
   goToView: (view: CameraViewId, instant?: boolean) => void
   cancelCameraGlide: () => void
   walkBy: (forwardInput: number, strafeInput: number, yawInput: number, fast: boolean, dt: number) => void
@@ -130,10 +130,14 @@ export function createRoomScene(
   scene.add(mainLampLight)
 
   // 2. Weak unshadowed PointLight simulating warm glow diffusing through the silk shade
-  const silkDiffLight = new THREE.PointLight(warmColor, 6.2, 6.0, 2)
+  const silkDiffLight = new THREE.PointLight(warmColor, 8.0, 6.8, 2)
   silkDiffLight.position.set(0, bulbWorldY + 0.04, TABLE_CENTER_Z + 0.05)
   silkDiffLight.castShadow = false
   scene.add(silkDiffLight)
+
+  // 2b. Lamp-driven indirect warm room radiosity bounce (strictly 0 when lamp is OFF!)
+  const lampBounceLight = new THREE.HemisphereLight('#ffd08e', '#382214', 0.20)
+  scene.add(lampBounceLight)
 
   // 3. Cool Moonlight (shifts to sunlit daylight) shining through the left ice-crack lattice window
   const moonLight = new THREE.SpotLight('#9cc0f2', 14, 9.5, 0.74, 0.28, 1.35)
@@ -187,11 +191,16 @@ export function createRoomScene(
 
   // Reusable colors for smooth transitions
   const scratchLampCol = new THREE.Color()
-  const nightMoonCol = new THREE.Color('#9cc0f2')
+  const silkTintCol = new THREE.Color('#f4c48a')
+  const scratchSilkCol = new THREE.Color()
+  const nightBlackBg = new THREE.Color('#000000')
+  const eveningBg = new THREE.Color('#0c1118')
+  const daylightBg = new THREE.Color('#1d2430')
+  const eveningMoonCol = new THREE.Color('#9cc0f2')
   const daySunCol = new THREE.Color('#fff1d9')
-  const nightHemiSky = new THREE.Color('#8ea5c4')
+  const eveningHemiSky = new THREE.Color('#8ea5c4')
   const dayHemiSky = new THREE.Color('#e8eff7')
-  const nightHemiGnd = new THREE.Color('#34261c')
+  const eveningHemiGnd = new THREE.Color('#34261c')
   const dayHemiGnd = new THREE.Color('#7a6552')
 
   // Reusable scratch vectors for smooth Arrow-key / WASD walking (zero per-frame allocations)
@@ -235,28 +244,61 @@ export function createRoomScene(
       moonLight.shadow.map = null
     },
 
-    setLampEmission: (level, kelvin) => {
+    setLampEmission: (luminousFlux, silkGlow, kelvin, nightW) => {
       kelvinToColor(kelvin, scratchLampCol)
-      mainLampLight.color.copy(scratchLampCol)
-      silkDiffLight.color.copy(scratchLampCol)
+      scratchSilkCol.copy(scratchLampCol).lerp(silkTintCol, 0.25)
 
-      // 470 lumens ≈ 37.4 cd at 100% dimmer with physical decay = 2
-      mainLampLight.intensity = 38.0 * level
-      silkDiffLight.intensity = 6.8 * level
-      bloomPass.strength = 0.04 + 0.17 * level
+      // Gentle human eye-adaptation boost in pitch-black Night mode while keeping exact 0 when off!
+      const nightBoost = 1 + 0.14 * nightW
+      mainLampLight.color.copy(scratchLampCol)
+      mainLampLight.intensity = 44.0 * luminousFlux * nightBoost
+
+      silkDiffLight.color.copy(scratchSilkCol)
+      silkDiffLight.intensity = 8.4 * luminousFlux * nightBoost
+
+      lampBounceLight.color.copy(scratchSilkCol)
+      lampBounceLight.intensity = 0.22 * luminousFlux * (0.65 + 0.35 * nightW)
+
+      // Zero bloom when dark in Night mode; restrained sparkle strictly on bulb/porcelain glints when lit
+      bloomPass.strength = 0.03 * (1 - nightW) + 0.22 * silkGlow
     },
 
-    setRoomDaylightMix: (mix) => {
-      moonLight.color.lerpColors(nightMoonCol, daySunCol, mix)
-      moonLight.intensity = THREE.MathUtils.lerp(16.5, 34.0, mix)
+    setRoomLighting: (nightW, eveningW, daylightW, lampFlux) => {
+      if (scene.background instanceof THREE.Color) {
+        scene.background.setRGB(
+          nightBlackBg.r * nightW + eveningBg.r * eveningW + daylightBg.r * daylightW,
+          nightBlackBg.g * nightW + eveningBg.g * eveningW + daylightBg.g * daylightW,
+          nightBlackBg.b * nightW + eveningBg.b * eveningW + daylightBg.b * daylightW
+        )
+      }
 
-      hemiFill.color.lerpColors(nightHemiSky, dayHemiSky, mix)
-      hemiFill.groundColor.lerpColors(nightHemiGnd, dayHemiGnd, mix)
-      hemiFill.intensity = THREE.MathUtils.lerp(0.28, 0.85, mix)
+      // Moonlight / Sunlight through left lattice window: EXACT 0.0 in true Night mode!
+      moonLight.color.setRGB(
+        eveningMoonCol.r * eveningW + daySunCol.r * daylightW,
+        eveningMoonCol.g * eveningW + daySunCol.g * daylightW,
+        eveningMoonCol.b * eveningW + daySunCol.b * daylightW
+      )
+      moonLight.intensity = 0.0 * nightW + 16.5 * eveningW + 34.0 * daylightW
 
-      ceilingFill.intensity = THREE.MathUtils.lerp(2.4, 8.5, mix)
-      scene.environmentIntensity = THREE.MathUtils.lerp(0.24, 0.62, mix)
-      renderer.toneMappingExposure = THREE.MathUtils.lerp(1.08, 1.12, mix)
+      // Ambient hemisphere & ceiling fill: EXACT 0.0 in true Night mode!
+      hemiFill.color.setRGB(
+        eveningHemiSky.r * eveningW + dayHemiSky.r * daylightW,
+        eveningHemiSky.g * eveningW + dayHemiSky.g * daylightW,
+        eveningHemiSky.b * eveningW + dayHemiSky.b * daylightW
+      )
+      hemiFill.groundColor.setRGB(
+        eveningHemiGnd.r * eveningW + dayHemiGnd.r * daylightW,
+        eveningHemiGnd.g * eveningW + dayHemiGnd.g * daylightW,
+        eveningHemiGnd.b * eveningW + dayHemiGnd.b * daylightW
+      )
+      hemiFill.intensity = 0.0 * nightW + 0.22 * eveningW + 0.85 * daylightW
+
+      ceilingFill.intensity = 0.0 * nightW + 1.9 * eveningW + 8.5 * daylightW
+
+      // Dynamic IBL: 0.0 in Night when OFF (total blackness!), subtle 0.14 * lampFlux reflections ONLY when lit!
+      const envBase = 0.0 * nightW + 0.20 * eveningW + 0.62 * daylightW
+      scene.environmentIntensity = envBase + 0.14 * lampFlux * nightW
+      renderer.toneMappingExposure = 1.12 * nightW + 1.08 * eveningW + 1.10 * daylightW
     },
 
     goToView: (view, instant = false) => {

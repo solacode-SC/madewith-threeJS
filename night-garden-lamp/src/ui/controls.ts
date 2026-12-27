@@ -113,11 +113,14 @@ export function createControlsUI(
 
   const roomGrid = document.createElement('div')
   roomGrid.className = 'btn-grid'
+  roomGrid.style.gridTemplateColumns = 'repeat(3, 1fr)'
   const roomBtns: Record<RoomMode, HTMLButtonElement> = {
+    night: document.createElement('button'),
     evening: document.createElement('button'),
     daylight: document.createElement('button'),
   }
   for (const [mode, label] of [
+    ['night', 'Night'],
     ['evening', 'Evening'],
     ['daylight', 'Daylight'],
   ] as const) {
@@ -267,6 +270,7 @@ export function createControlsUI(
     breezeInput.value = String(Math.round(s.breeze * 100))
     breezeVal.textContent = `${Math.round(s.breeze * 100)}%`
 
+    roomBtns.night.classList.toggle('active', s.roomMode === 'night')
     roomBtns.evening.classList.toggle('active', s.roomMode === 'evening')
     roomBtns.daylight.classList.toggle('active', s.roomMode === 'daylight')
 

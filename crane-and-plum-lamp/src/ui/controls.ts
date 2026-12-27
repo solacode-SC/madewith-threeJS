@@ -94,9 +94,10 @@ export function createControlsPanel(
 
       <div>
         <div class="section-label"><span>Room Light</span></div>
-        <div class="control-row">
-          <button type="button" class="btn" data-role="mode-evening">Evening</button>
-          <button type="button" class="btn" data-role="mode-daylight">Daylight</button>
+        <div class="control-grid-3">
+          <button type="button" class="btn btn-compact" data-role="mode-night">Night</button>
+          <button type="button" class="btn btn-compact" data-role="mode-evening">Evening</button>
+          <button type="button" class="btn btn-compact" data-role="mode-daylight">Daylight</button>
         </div>
       </div>
 
@@ -132,6 +133,7 @@ export function createControlsPanel(
   const dimmerVal = q<HTMLElement>('[data-role="dimmer-val"]')
   const warmthInput = q<HTMLInputElement>('[data-role="warmth"]')
   const warmthVal = q<HTMLElement>('[data-role="warmth-val"]')
+  const nightBtn = q<HTMLButtonElement>('[data-role="mode-night"]')
   const eveningBtn = q<HTMLButtonElement>('[data-role="mode-evening"]')
   const daylightBtn = q<HTMLButtonElement>('[data-role="mode-daylight"]')
   const viewsWrap = q<HTMLElement>('[data-role="views"]')
@@ -168,6 +170,7 @@ export function createControlsPanel(
   warmthInput.addEventListener('input', () => {
     store.set('kelvin', Number(warmthInput.value))
   })
+  nightBtn.addEventListener('click', () => store.set('roomMode', 'night'))
   eveningBtn.addEventListener('click', () => store.set('roomMode', 'evening'))
   daylightBtn.addEventListener('click', () => store.set('roomMode', 'daylight'))
   qualityBtn.addEventListener('click', () => {
@@ -196,6 +199,7 @@ export function createControlsPanel(
     warmthInput.value = String(Math.round(s.kelvin))
     warmthVal.textContent = `${Math.round(s.kelvin)} K`
 
+    nightBtn.classList.toggle('is-active', s.roomMode === 'night')
     eveningBtn.classList.toggle('is-active', s.roomMode === 'evening')
     daylightBtn.classList.toggle('is-active', s.roomMode === 'daylight')
 

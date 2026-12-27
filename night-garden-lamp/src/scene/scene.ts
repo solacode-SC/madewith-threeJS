@@ -60,9 +60,11 @@ export interface StudioSceneBundle {
   bloomPass: UnrealBloomPass
   bulbLight: THREE.PointLight
   silkDiffuseLight: THREE.PointLight
+  lampBounceLight: THREE.HemisphereLight
   keyLight: THREE.DirectionalLight
   rimLight: THREE.DirectionalLight
   hemiLight: THREE.HemisphereLight
+  nightBg: THREE.Color
   eveningBg: THREE.Color
   daylightBg: THREE.Color
   setQuality: (quality: QualityLevel) => void
@@ -98,6 +100,7 @@ export function createStudioScene(
   container.appendChild(renderer.domElement)
 
   const scene = new THREE.Scene()
+  const nightBg = new THREE.Color('#000000')
   const eveningBg = new THREE.Color('#0c1018')
   const daylightBg = new THREE.Color('#8e9baa')
   scene.background = eveningBg.clone()
@@ -130,23 +133,27 @@ export function createStudioScene(
 
   // --- LIGHTING ---
   // 1. Main incandescent bulb PointLight at y = 0.460 m (decay = 2, soft shadows, pools above & below)
-  const bulbLight = new THREE.PointLight('#ffd29c', 3.4, 6.5, 2)
+  const bulbLight = new THREE.PointLight('#ffd29c', 5.8, 7.5, 2)
   bulbLight.position.set(0, 0.460, 0)
   bulbLight.castShadow = true
   const shadowRes = initialQuality === 'high' ? 2048 : 1024
   bulbLight.shadow.mapSize.set(shadowRes, shadowRes)
   bulbLight.shadow.camera.near = 0.035
-  bulbLight.shadow.camera.far = 3.2
-  bulbLight.shadow.bias = -0.00055
-  bulbLight.shadow.normalBias = 0.004
-  bulbLight.shadow.radius = 2.4
+  bulbLight.shadow.camera.far = 5.5
+  bulbLight.shadow.bias = -0.00045
+  bulbLight.shadow.normalBias = 0.005
+  bulbLight.shadow.radius = 2.6
   scene.add(bulbLight)
 
   // 2. Weak shadowless PointLight representing warm light diffusing softly through the silk dome
-  const silkDiffuseLight = new THREE.PointLight('#f5ad72', 0.62, 4.2, 2)
-  silkDiffuseLight.position.set(0, 0.475, 0)
+  const silkDiffuseLight = new THREE.PointLight('#f5ad72', 1.45, 6.0, 2)
+  silkDiffuseLight.position.set(0, 0.475, 0.025)
   silkDiffuseLight.castShadow = false
   scene.add(silkDiffuseLight)
+
+  // 2b. Lamp-driven indirect warm room radiosity bounce (strictly 0 when lamp is OFF!)
+  const lampBounceLight = new THREE.HemisphereLight('#ffc888', '#3c2414', 0.16)
+  scene.add(lampBounceLight)
 
   // 3. Cool soft studio key light from front-left (ensures silk sheen, bronze & beads read when OFF)
   const keyLight = new THREE.DirectionalLight('#c7dcf7', 0.44)
@@ -311,9 +318,11 @@ export function createStudioScene(
     bloomPass,
     bulbLight,
     silkDiffuseLight,
+    lampBounceLight,
     keyLight,
     rimLight,
     hemiLight,
+    nightBg,
     eveningBg,
     daylightBg,
     setQuality,

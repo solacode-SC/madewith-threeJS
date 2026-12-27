@@ -566,7 +566,9 @@ async function bootstrap(): Promise<void> {
 
   // 7. Continuous Physical State & Render Loop (ZERO per-frame object allocations!)
   let filamentGlow = store.get().isOn && store.get().isPluggedIn ? 1 : 0
-  let roomBlend = store.get().roomMode === 'daylight' ? 1 : 0
+  let nightWeight = store.get().roomMode === 'night' ? 1 : 0
+  let eveningWeight = store.get().roomMode === 'evening' ? 1 : 0
+  let daylightWeight = store.get().roomMode === 'daylight' ? 1 : 0
   let explodeBlend = store.get().exploded ? 1 : 0
 
   const tempKelvinColor = new THREE.Color()
@@ -611,56 +613,95 @@ async function bootstrap(): Promise<void> {
     }
 
     // 1. Incandescent tungsten thermal inertia: light requires mains power (plugged in AND switched on!)
-    const targetOn = s.isOn && s.isPluggedIn ? 1 : 0
+    const targetOn = s.isOn && s.isPluggedIn && s.dimmer > 0 ? 1 : 0
     const rampRate = targetOn > filamentGlow ? 1 / 0.15 : 1 / 0.25
     if (filamentGlow < targetOn) {
       filamentGlow = Math.min(targetOn, filamentGlow + rawDt * rampRate)
     } else if (filamentGlow > targetOn) {
       filamentGlow = Math.max(targetOn, filamentGlow - rawDt * rampRate)
     }
-    // Slight realistic thermal S-curve
+    // Realistic thermal S-curve + perceptual incandescent dimmer law
     const thermal = filamentGlow * filamentGlow * (3 - 2 * filamentGlow)
-    const dimmerFactor = (s.dimmer / 100) * thermal
-    // Effective Kelvin shifts slightly warmer as filament dims/cools (incandescent blackbody shift!)
-    const effectiveKelvin = THREE.MathUtils.lerp(1850, s.kelvin, 0.35 + 0.65 * Math.pow(dimmerFactor, 0.6))
+    const dimNorm = s.dimmer / 100
+    const luminousFlux = Math.pow(dimNorm, 1.42) * thermal
+    const silkGlowFactor = Math.pow(dimNorm, 0.88) * thermal
+
+    // Effective Kelvin shifts warmly toward glowing amber-ember (1780 K) as filament dims or cools
+    const effectiveKelvin = THREE.MathUtils.lerp(1780, s.kelvin, 0.28 + 0.72 * Math.pow(Math.max(0, luminousFlux), 0.55))
     kelvinToColor(effectiveKelvin, tempKelvinColor)
 
-    // 2. Drive Bulb, Main Light, Diffused Silk Light, Silk Glow & Restrained Bloom together!
+    // 2. Smooth 3-mode Room Lighting cross-fade (Night = true pitch-black dark room | Evening | Daylight)
+    const roomStep = prefersReducedMotion() ? 1 : 1 - Math.exp(-5.0 * rawDt)
+    const tNight = s.roomMode === 'night' ? 1 : 0
+    const tEvening = s.roomMode === 'evening' ? 1 : 0
+    const tDaylight = s.roomMode === 'daylight' ? 1 : 0
+    nightWeight += (tNight - nightWeight) * roomStep
+    eveningWeight += (tEvening - eveningWeight) * roomStep
+    daylightWeight += (tDaylight - daylightWeight) * roomStep
+
+    // Snap tiny residuals to exact 0 so Night blackout is 100% pure zero light
+    if (tNight === 1 && nightWeight > 0.996) {
+      nightWeight = 1
+      eveningWeight = 0
+      daylightWeight = 0
+    } else if (tEvening === 1 && eveningWeight > 0.996) {
+      nightWeight = 0
+      eveningWeight = 1
+      daylightWeight = 0
+    } else if (tDaylight === 1 && daylightWeight > 0.996) {
+      nightWeight = 0
+      eveningWeight = 0
+      daylightWeight = 1
+    }
+
+    // 3. Drive Bulb, Direct Shadow Pool, Diffused Silk Glow, Indirect Lamp Radiosity & Bloom together!
+    //    In Night mode the lamp is the SOLE light source — gentle eye-adaptation boost when lit, exact 0 when off!
+    const nightBoost = 1 + 0.16 * nightWeight
     studio.bulbLight.color.copy(tempKelvinColor)
-    studio.bulbLight.intensity = 3.55 * dimmerFactor
+    studio.bulbLight.intensity = 6.2 * luminousFlux * nightBoost
     studio.bulbLight.position.y = 0.460 + bulbAsm.group.position.y
 
-    diffuseColor.copy(tempKelvinColor).lerp(silkWarmTint, 0.35)
+    diffuseColor.copy(tempKelvinColor).lerp(silkWarmTint, 0.36)
     studio.silkDiffuseLight.color.copy(diffuseColor)
-    studio.silkDiffuseLight.intensity = 0.68 * dimmerFactor
+    studio.silkDiffuseLight.intensity = 1.55 * luminousFlux * nightBoost
     studio.silkDiffuseLight.position.y = 0.475 + shadeAsm.group.position.y
+
+    // Indirect warm room bounce strictly proportional to lamp luminous flux (0.0 when lamp OFF!)
+    studio.lampBounceLight.color.copy(diffuseColor)
+    studio.lampBounceLight.intensity = 0.18 * luminousFlux * (0.65 + 0.35 * nightWeight)
 
     silkEmissiveColor.copy(tempKelvinColor)
     materials.silk.emissive.copy(silkEmissiveColor)
-    // Uneven backlit glow driven by emissiveMap = silkColor * weave * thickness * bulbFalloff
-    materials.silk.emissiveIntensity = 1.65 * dimmerFactor
+    materials.silk.emissiveIntensity = 1.72 * silkGlowFactor
 
     materials.filament.emissive.copy(tempKelvinColor)
-    materials.filament.emissiveIntensity = 10.5 * dimmerFactor
+    materials.filament.emissiveIntensity = 11.5 * thermal * (0.25 + 0.75 * dimNorm)
     materials.bulbGlass.emissive.copy(tempKelvinColor)
-    materials.bulbGlass.emissiveIntensity = 1.15 * dimmerFactor
+    materials.bulbGlass.emissiveIntensity = 1.25 * silkGlowFactor
 
-    // Bloom responds gently to dimmer so bulb & crystal glints softly sparkle without washing out silk
-    studio.bloomPass.strength = 0.10 + 0.22 * dimmerFactor
+    // Zero bloom when completely dark in Night mode; restrained sparkle when lit
+    studio.bloomPass.strength = (0.04 * (eveningWeight + daylightWeight) + 0.24 * silkGlowFactor)
 
-    // 3. Smooth Room Mode cross-fade (Evening <-> Daylight)
-    const targetRoom = s.roomMode === 'daylight' ? 1 : 0
-    const roomStep = prefersReducedMotion() ? 1 : 1 - Math.exp(-4.5 * rawDt)
-    roomBlend += (targetRoom - roomBlend) * roomStep
+    // Hide socket pilot jewel in pitch-black Night mode when lamp is off so literally nothing is seen!
+    plugAsm.setPluggedVisual(s.isPluggedIn && (nightWeight < 0.95 || luminousFlux > 0.005))
 
-    bgTemp.copy(studio.eveningBg).lerp(studio.daylightBg, roomBlend)
+    // Ambient room lights: EXACT 0.0 in Night mode so nothing is visible when lamp is OFF!
+    bgTemp.setRGB(
+      studio.nightBg.r * nightWeight + studio.eveningBg.r * eveningWeight + studio.daylightBg.r * daylightWeight,
+      studio.nightBg.g * nightWeight + studio.eveningBg.g * eveningWeight + studio.daylightBg.g * daylightWeight,
+      studio.nightBg.b * nightWeight + studio.eveningBg.b * eveningWeight + studio.daylightBg.b * daylightWeight
+    )
     if (studio.scene.background instanceof THREE.Color) {
       studio.scene.background.copy(bgTemp)
     }
-    studio.scene.environmentIntensity = THREE.MathUtils.lerp(0.24, 0.78, roomBlend)
-    studio.keyLight.intensity = THREE.MathUtils.lerp(0.44, 2.05, roomBlend)
-    studio.rimLight.intensity = THREE.MathUtils.lerp(0.34, 0.72, roomBlend)
-    studio.hemiLight.intensity = THREE.MathUtils.lerp(0.20, 0.85, roomBlend)
+    // Dynamic IBL: 0.0 when Night + OFF; subtle warm metallic/bead reflection (0.14 * flux) when Night + ON!
+    const roomEnvBase = 0.0 * nightWeight + 0.22 * eveningWeight + 0.78 * daylightWeight
+    studio.scene.environmentIntensity = roomEnvBase + 0.14 * luminousFlux * nightWeight
+
+    studio.keyLight.intensity = 0.0 * nightWeight + 0.38 * eveningWeight + 2.05 * daylightWeight
+    studio.rimLight.intensity = 0.0 * nightWeight + 0.28 * eveningWeight + 0.72 * daylightWeight
+    studio.hemiLight.intensity = 0.0 * nightWeight + 0.16 * eveningWeight + 0.85 * daylightWeight
+    studio.renderer.toneMappingExposure = 1.08 * nightWeight + 1.04 * eveningWeight + 1.02 * daylightWeight
 
     // 4. Smooth Exploded View vertical assembly separation + floating labels
     const targetExplode = s.exploded ? 1 : 0

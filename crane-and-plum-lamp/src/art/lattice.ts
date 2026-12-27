@@ -13,7 +13,7 @@ export const WINDOW_H = WINDOW_Y_MAX - WINDOW_Y_MIN // 1.24 m
 
 export interface LatticeWindowHandle {
   group: THREE.Group
-  setDaylightMix: (mix: number) => void
+  setRoomLighting: (nightW: number, eveningW: number, daylightW: number) => void
   dispose: () => void
 }
 
@@ -534,6 +534,7 @@ export function createIceCrackLatticeWindow(
   group.position.set(-1.798, WINDOW_CENTER_Y, WINDOW_CENTER_Z)
   group.rotation.y = Math.PI / 2
 
+  const blackoutColor = new THREE.Color('#000000')
   const nightColor = new THREE.Color('#98b4d8')
   const nightEmissive = new THREE.Color('#a4c4ee')
   const dayColor = new THREE.Color('#f6efe2')
@@ -543,12 +544,28 @@ export function createIceCrackLatticeWindow(
 
   return {
     group,
-    setDaylightMix: (mix) => {
-      paneMat.color.lerpColors(nightColor, dayColor, mix)
-      paneMat.emissive.lerpColors(nightEmissive, dayEmissive, mix)
-      paneMat.emissiveIntensity = THREE.MathUtils.lerp(1.08, 1.95, mix)
-      rayMat.color.lerpColors(nightRay, dayRay, mix)
-      rayMat.opacity = THREE.MathUtils.lerp(0.24, 0.34, mix)
+    setRoomLighting: (nightW, eveningW, daylightW) => {
+      // In true Night blackout mode (nightW = 1), exterior light & window glow drop cleanly to 0!
+      paneMat.color.setRGB(
+        blackoutColor.r * nightW + nightColor.r * eveningW + dayColor.r * daylightW,
+        blackoutColor.g * nightW + nightColor.g * eveningW + dayColor.g * daylightW,
+        blackoutColor.b * nightW + nightColor.b * eveningW + dayColor.b * daylightW
+      )
+      paneMat.emissive.setRGB(
+        nightEmissive.r * eveningW + dayEmissive.r * daylightW,
+        nightEmissive.g * eveningW + dayEmissive.g * daylightW,
+        nightEmissive.b * eveningW + dayEmissive.b * daylightW
+      )
+      paneMat.emissiveIntensity = 0.0 * nightW + 1.08 * eveningW + 1.95 * daylightW
+
+      rayMat.color.setRGB(
+        nightRay.r * eveningW + dayRay.r * daylightW,
+        nightRay.g * eveningW + dayRay.g * daylightW,
+        nightRay.b * eveningW + dayRay.b * daylightW
+      )
+      const rayOpacity = 0.0 * nightW + 0.24 * eveningW + 0.34 * daylightW
+      rayMat.opacity = rayOpacity
+      rayMesh.visible = rayOpacity > 0.004
     },
     dispose: () => {
       latticeGeo.dispose()

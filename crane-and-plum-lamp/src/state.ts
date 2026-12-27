@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-export type RoomMode = 'evening' | 'daylight'
+export type RoomMode = 'night' | 'evening' | 'daylight'
 export type CameraViewId = 'room' | 'lamp' | 'shade' | 'socket' | 'mirror' | 'ceiling'
 export type QualityTier = 'high' | 'low'
 
@@ -54,7 +54,10 @@ export function loadSavedSettings(): SceneSettings {
         typeof p.kelvin === 'number' && Number.isFinite(p.kelvin)
           ? THREE.MathUtils.clamp(p.kelvin, 2200, 4000)
           : d.kelvin,
-      roomMode: p.roomMode === 'daylight' ? 'daylight' : 'evening',
+      roomMode:
+        p.roomMode === 'daylight' || p.roomMode === 'night' || p.roomMode === 'evening'
+          ? p.roomMode
+          : 'evening',
       cameraView:
         typeof p.cameraView === 'string' && validView.includes(p.cameraView as CameraViewId)
           ? (p.cameraView as CameraViewId)

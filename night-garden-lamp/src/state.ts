@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-export type RoomMode = 'evening' | 'daylight'
+export type RoomMode = 'night' | 'evening' | 'daylight'
 export type CameraPreset = 'whole' | 'room' | 'fringe' | 'embroidery' | 'top' | 'socket' | 'mirror'
 export type QualityLevel = 'high' | 'low'
 
@@ -62,7 +62,10 @@ export function loadSavedSettings(): LampSettings {
         typeof parsed.breeze === 'number' && Number.isFinite(parsed.breeze)
           ? THREE.MathUtils.clamp(parsed.breeze, 0, 1)
           : defaults.breeze,
-      roomMode: parsed.roomMode === 'daylight' ? 'daylight' : 'evening',
+      roomMode:
+        parsed.roomMode === 'daylight' || parsed.roomMode === 'night' || parsed.roomMode === 'evening'
+          ? parsed.roomMode
+          : 'evening',
       cameraPreset:
         parsed.cameraPreset === 'room' ||
         parsed.cameraPreset === 'fringe' ||

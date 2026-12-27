@@ -311,28 +311,38 @@ async function bootstrap(): Promise<void> {
     powerCord.setPluggedTarget(false, true)
   }
 
-  // --- THERMAL FILAMENT & ROOM DAYLIGHT TRANSITION STATE ---
-  let thermalLevel = store.get().isOn && store.get().isPluggedIn ? store.get().dimmer / 100 : 0
-  let daylightMix = store.get().roomMode === 'daylight' ? 1 : 0
+  // --- THERMAL FILAMENT & 3-MODE ROOM LIGHTING STATE ---
+  let filamentHeat = store.get().isOn && store.get().isPluggedIn && store.get().dimmer > 0 ? 1 : 0
+  let nightWeight = store.get().roomMode === 'night' ? 1 : 0
+  let eveningWeight = store.get().roomMode === 'evening' ? 1 : 0
+  let daylightWeight = store.get().roomMode === 'daylight' ? 1 : 0
   const emissiveColor = kelvinToColor(store.get().kelvin)
 
-  const applyEmissionVisuals = (level: number, kelvin: number) => {
-    kelvinToColor(kelvin, emissiveColor)
+  const applyLightingFrame = (heat: number, dimmerPct: number, kelvin: number) => {
+    const thermal = heat * heat * (3 - 2 * heat)
+    const dimNorm = dimmerPct / 100
+    const luminousFlux = Math.pow(dimNorm, 1.42) * thermal
+    const silkGlow = Math.pow(dimNorm, 0.88) * thermal
+
+    // Physical incandescent blackbody shift toward warm ember (1780 K) as filament dims or cools
+    const effectiveKelvin = THREE.MathUtils.lerp(1780, kelvin, 0.28 + 0.72 * Math.pow(Math.max(0, luminousFlux), 0.55))
+    kelvinToColor(effectiveKelvin, emissiveColor)
+
     silkShadeMat.emissive.copy(emissiveColor)
-    silkShadeMat.emissiveIntensity = 1.48 * level
+    silkShadeMat.emissiveIntensity = 1.62 * silkGlow
 
     bulbGlassMat.emissive.copy(emissiveColor)
-    bulbGlassMat.emissiveIntensity = 2.1 * level
+    bulbGlassMat.emissiveIntensity = 2.2 * silkGlow
 
     filamentMat.emissive.copy(emissiveColor)
-    filamentMat.emissiveIntensity = 6.2 * level
+    filamentMat.emissiveIntensity = 7.2 * thermal * (0.25 + 0.75 * dimNorm)
 
-    roomScene.setLampEmission(level, kelvin)
+    roomScene.setLampEmission(luminousFlux, silkGlow, effectiveKelvin, nightWeight)
+    roomScene.setRoomLighting(nightWeight, eveningWeight, daylightWeight, luminousFlux)
+    lattice.setRoomLighting(nightWeight, eveningWeight, daylightWeight)
   }
 
-  applyEmissionVisuals(thermalLevel, store.get().kelvin)
-  roomScene.setRoomDaylightMix(daylightMix)
-  lattice.setDaylightMix(daylightMix)
+  applyLightingFrame(filamentHeat, store.get().dimmer, store.get().kelvin)
 
   // --- UI CONTROLS PANEL ---
   const controlsUi = createControlsPanel(app, store, {
@@ -605,32 +615,40 @@ async function bootstrap(): Promise<void> {
     }
 
     const s = store.get()
-    const targetLamp = s.isOn && s.isPluggedIn ? s.dimmer / 100 : 0
+    const targetHeat = s.isOn && s.isPluggedIn && s.dimmer > 0 ? 1 : 0
     // Authentic tungsten filament warm-up (~150 ms) and cool-down (~250 ms)
-    const rate = targetLamp > thermalLevel ? 1 / 0.15 : 1 / 0.25
-    if (Math.abs(targetLamp - thermalLevel) > 1e-4) {
-      if (targetLamp > thermalLevel) {
-        thermalLevel = Math.min(targetLamp, thermalLevel + dt * rate)
-      } else {
-        thermalLevel = Math.max(targetLamp, thermalLevel - dt * rate)
-      }
-      applyEmissionVisuals(thermalLevel, s.kelvin)
-    } else if (thermalLevel !== targetLamp) {
-      thermalLevel = targetLamp
-      applyEmissionVisuals(thermalLevel, s.kelvin)
-    } else {
-      // Keep colour temperature updates live immediately even at steady level
-      applyEmissionVisuals(thermalLevel, s.kelvin)
+    const rate = targetHeat > filamentHeat ? 1 / 0.15 : 1 / 0.25
+    if (filamentHeat < targetHeat) {
+      filamentHeat = Math.min(targetHeat, filamentHeat + dt * rate)
+    } else if (filamentHeat > targetHeat) {
+      filamentHeat = Math.max(targetHeat, filamentHeat - dt * rate)
     }
 
-    // Smooth evening <-> daylight cross-fade (~0.55 s)
-    const targetDay = s.roomMode === 'daylight' ? 1 : 0
-    if (Math.abs(targetDay - daylightMix) > 1e-4) {
-      const step = dt / 0.55
-      daylightMix = targetDay > daylightMix ? Math.min(1, daylightMix + step) : Math.max(0, daylightMix - step)
-      roomScene.setRoomDaylightMix(daylightMix)
-      lattice.setDaylightMix(daylightMix)
+    // Smooth 3-way room mode cross-fade (Night = pitch black | Evening = moonlit | Daylight)
+    const roomStep = 1 - Math.exp(-5.0 * dt)
+    const tNight = s.roomMode === 'night' ? 1 : 0
+    const tEvening = s.roomMode === 'evening' ? 1 : 0
+    const tDay = s.roomMode === 'daylight' ? 1 : 0
+    nightWeight += (tNight - nightWeight) * roomStep
+    eveningWeight += (tEvening - eveningWeight) * roomStep
+    daylightWeight += (tDay - daylightWeight) * roomStep
+
+    // Snap tiny residuals to exact 0 so true Night blackout emits zero light
+    if (tNight === 1 && nightWeight > 0.996) {
+      nightWeight = 1
+      eveningWeight = 0
+      daylightWeight = 0
+    } else if (tEvening === 1 && eveningWeight > 0.996) {
+      nightWeight = 0
+      eveningWeight = 1
+      daylightWeight = 0
+    } else if (tDay === 1 && daylightWeight > 0.996) {
+      nightWeight = 0
+      eveningWeight = 0
+      daylightWeight = 1
     }
+
+    applyLightingFrame(filamentHeat, s.dimmer, s.kelvin)
 
     // Arrow keys & WASD smooth room walking
     const fwd =

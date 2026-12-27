@@ -90,10 +90,12 @@ export function createRoundMirror(
   reflector.position.z = 0.015
   group.add(reflector)
 
-  // --- 2. SUBTLE EDGE AGEING & BEVEL HIGHLIGHT OVERLAY (0.7 mm proud of reflector) ---
+  // --- 2. SUBTLE EDGE AGEING & BEVEL HIGHLIGHT OVERLAY (lit MeshStandardMaterial so pitch black when room is dark!) ---
   const ageTex = createMirrorAgeingOverlayTexture()
-  const ageMat = new THREE.MeshBasicMaterial({
+  const ageMat = new THREE.MeshStandardMaterial({
     map: ageTex,
+    roughness: 0.35,
+    metalness: 0.25,
     transparent: true,
     depthWrite: false,
     polygonOffset: true,
