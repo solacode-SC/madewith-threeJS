@@ -42,8 +42,8 @@ export const CAMERA_PRESET_POSES: Record<CameraPreset, CameraPresetPose> = {
     target: new THREE.Vector3(0.0, 0.47, 0.0),
   },
   socket: {
-    position: new THREE.Vector3(0.50, 0.19, 0.02),
-    target: new THREE.Vector3(0.42, 0.14, WALL_Z + 0.01),
+    position: new THREE.Vector3(0.50, 0.18, 0.02),
+    target: new THREE.Vector3(0.4275, 0.1295, WALL_Z + 0.01),
   },
   mirror: {
     position: new THREE.Vector3(0.34, 0.80, 0.62),
@@ -120,10 +120,10 @@ export function createStudioScene(
   controls.enableDamping = true
   controls.dampingFactor = 0.065
   controls.minDistance = 0.14
-  controls.maxDistance = 3.70
-  controls.maxPolarAngle = Math.PI * 0.52 // Allows wide room framing while clamping camera above table/floor
+  controls.maxDistance = 4.20
+  controls.maxPolarAngle = Math.PI * 0.90 // Full look up at coffered ceiling & down across Persian carpet
   controls.minPolarAngle = 0.08
-  controls.panSpeed = 0.62
+  controls.panSpeed = 0.72
   controls.rotateSpeed = 0.72
   controls.zoomSpeed = 1.05
   controls.update()

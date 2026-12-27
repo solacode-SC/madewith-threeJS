@@ -505,13 +505,42 @@ async function bootstrap(): Promise<void> {
     hasPrevBrush = false
   }
 
+  // Smooth keyboard room walking state (Arrow keys + WASD + Q/E look turn)
+  const pressedKeys = new Set<string>()
+  const walkForward = new THREE.Vector3()
+  const walkRight = new THREE.Vector3()
+  const walkDelta = new THREE.Vector3()
+  const worldUp = new THREE.Vector3(0, 1, 0)
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-    if (e.key === 'l' || e.key === 'L') {
+    const k = e.key
+    if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') {
+      e.preventDefault()
+      pressedKeys.add(k)
+      camGlide.active = false
+      return
+    }
+    const low = k.toLowerCase()
+    if (low === 'w' || low === 'a' || low === 's' || low === 'd' || low === 'q' || low === 'e' || k === 'Shift') {
+      pressedKeys.add(low)
+      camGlide.active = false
+      return
+    }
+    if (low === 'l') {
       toggleLampWithSound()
-    } else if (e.key === 'p' || e.key === 'P') {
+    } else if (low === 'p') {
       plugAsm.sim.triggerAnimatedToggle()
     }
+  }
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    pressedKeys.delete(e.key)
+    pressedKeys.delete(e.key.toLowerCase())
+  }
+
+  const onWindowBlur = () => {
+    pressedKeys.clear()
   }
 
   const onResize = () => {
@@ -523,6 +552,8 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('pointerup', onPointerUp)
   window.addEventListener('pointercancel', onPointerUp)
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', onWindowBlur)
   window.addEventListener('resize', onResize)
 
   // Pause rendering cleanly when browser tab is hidden
@@ -678,7 +709,42 @@ async function bootstrap(): Promise<void> {
     plugAsm.sim.update(rawDt)
     plugAsm.updateFromSim()
 
-    // 6. Smooth Camera Preset glide & safety clamp above walnut table and in front of Persian wall
+    // 6. Smooth Arrow-key / WASD Room Walking + Camera Preset Glide
+    const moveFwd =
+      (pressedKeys.has('ArrowUp') || pressedKeys.has('w') ? 1 : 0) -
+      (pressedKeys.has('ArrowDown') || pressedKeys.has('s') ? 1 : 0)
+    const moveStrafe =
+      (pressedKeys.has('ArrowRight') || pressedKeys.has('d') ? 1 : 0) -
+      (pressedKeys.has('ArrowLeft') || pressedKeys.has('a') ? 1 : 0)
+    const yawTurn = (pressedKeys.has('q') ? 1 : 0) - (pressedKeys.has('e') ? 1 : 0)
+
+    if (moveFwd !== 0 || moveStrafe !== 0) {
+      camGlide.active = false
+      studio.camera.getWorldDirection(walkForward)
+      walkForward.y = 0
+      if (walkForward.lengthSq() > 1e-6) walkForward.normalize()
+      else walkForward.set(0, 0, -1)
+      walkRight.crossVectors(walkForward, worldUp).normalize()
+
+      const walkSpeed = pressedKeys.has('shift') ? 2.2 : 1.35
+      walkDelta
+        .set(0, 0, 0)
+        .addScaledVector(walkForward, moveFwd)
+        .addScaledVector(walkRight, moveStrafe)
+      if (walkDelta.lengthSq() > 1e-6) {
+        walkDelta.normalize().multiplyScalar(walkSpeed * rawDt)
+        studio.camera.position.add(walkDelta)
+        studio.controls.target.add(walkDelta)
+      }
+    }
+
+    if (yawTurn !== 0) {
+      camGlide.active = false
+      walkDelta.subVectors(studio.controls.target, studio.camera.position)
+      walkDelta.applyAxisAngle(worldUp, yawTurn * 1.45 * rawDt)
+      studio.controls.target.copy(studio.camera.position).add(walkDelta)
+    }
+
     if (camGlide.active) {
       const gAlpha = 1 - Math.exp(-5.5 * rawDt)
       studio.camera.position.lerp(camGlide.destPos, gAlpha)
@@ -694,9 +760,12 @@ async function bootstrap(): Promise<void> {
     }
 
     studio.controls.update()
-    // Strictly clamp camera & target inside all 4 Safavid room walls, above walnut table & below coffered roof
-    if (studio.controls.target.y < 0.04) studio.controls.target.y = 0.04
-    if (studio.controls.target.y > 1.35) studio.controls.target.y = 1.35
+    // Keep walker smoothly inside all 4 Safavid room walls, above tabletop when over table, and below ceiling
+    const camOverTable =
+      Math.abs(studio.camera.position.x) < 0.80 &&
+      studio.camera.position.z > WALL_Z &&
+      studio.camera.position.z < 0.62
+    const minCamY = camOverTable ? 0.06 : -0.42
     studio.camera.position.x = THREE.MathUtils.clamp(
       studio.camera.position.x,
       -SIDE_WALL_X + 0.16,
@@ -704,13 +773,28 @@ async function bootstrap(): Promise<void> {
     )
     studio.camera.position.y = THREE.MathUtils.clamp(
       studio.camera.position.y,
-      0.035,
-      CEILING_Y - 0.12
+      minCamY,
+      CEILING_Y - 0.14
     )
     studio.camera.position.z = THREE.MathUtils.clamp(
       studio.camera.position.z,
-      WALL_Z + 0.10,
+      WALL_Z + 0.14,
       FRONT_WALL_Z - 0.18
+    )
+    studio.controls.target.x = THREE.MathUtils.clamp(
+      studio.controls.target.x,
+      -SIDE_WALL_X + 0.12,
+      SIDE_WALL_X - 0.12
+    )
+    studio.controls.target.y = THREE.MathUtils.clamp(
+      studio.controls.target.y,
+      -0.45,
+      CEILING_Y - 0.10
+    )
+    studio.controls.target.z = THREE.MathUtils.clamp(
+      studio.controls.target.z,
+      WALL_Z + 0.02,
+      FRONT_WALL_Z - 0.12
     )
 
     // 7. Render frame (HDR Bloom composer in High quality, direct WebGL in Low quality)
@@ -728,6 +812,8 @@ async function bootstrap(): Promise<void> {
     window.removeEventListener('pointerup', onPointerUp)
     window.removeEventListener('pointercancel', onPointerUp)
     window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('keyup', onKeyUp)
+    window.removeEventListener('blur', onWindowBlur)
     window.removeEventListener('resize', onResize)
     document.removeEventListener('visibilitychange', onVisibilityChange)
     controlsUI.dispose()

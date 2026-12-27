@@ -51,17 +51,24 @@ export function createPowerCord(
   const anchorPos = lampStandGrommetWorld.clone()
   const seatedStrainWorld = PLUG_SEATED_POS.clone().add(plug.strainTipLocal)
 
-  // Initial graceful catenary drape behind the altar table from lamp grommet to wall socket
+  // Initial graceful S-drape resting 100% ON TOP of the rosewood altar table (y >= TABLE_TOP_Y + 0.008)
+  // and rising smoothly up to the wall socket plug — ZERO nodes ever start below the tabletop!
   const buildInitialPoints = (): THREE.Vector3[] => {
+    const tableRestY = TABLE_TOP_Y + CORD_RADIUS + 0.004
+    const initCurve = new THREE.CatmullRomCurve3([
+      anchorPos.clone(),
+      new THREE.Vector3(0.06, tableRestY + 0.003, -1.66),
+      new THREE.Vector3(0.24, tableRestY, -1.70),
+      new THREE.Vector3(0.46, tableRestY, -1.63),
+      new THREE.Vector3(0.52, tableRestY, -1.44),
+      new THREE.Vector3(0.42, tableRestY, -1.56),
+      new THREE.Vector3(0.51, tableRestY + 0.02, -1.68),
+      new THREE.Vector3(0.545, TABLE_TOP_Y + 0.095, -1.715),
+      seatedStrainWorld.clone(),
+    ])
     const pts: THREE.Vector3[] = []
     for (let i = 0; i < nodeCount; i++) {
-      const t = i / (nodeCount - 1)
-      const x = THREE.MathUtils.lerp(anchorPos.x, seatedStrainWorld.x, t)
-      const z = THREE.MathUtils.lerp(anchorPos.z, seatedStrainWorld.z, t) - Math.sin(t * Math.PI) * 0.075
-      // Natural slack drooping over the back gap / resting along tabletop
-      const sag = Math.sin(t * Math.PI) * 0.36
-      const y = Math.max(0.012, THREE.MathUtils.lerp(anchorPos.y, seatedStrainWorld.y, t) - sag)
-      pts.push(new THREE.Vector3(x, y, Math.max(-ROOM_HALF + 0.012, z)))
+      pts.push(initCurve.getPoint(i / (nodeCount - 1)))
     }
     return pts
   }
@@ -177,27 +184,26 @@ export function createPowerCord(
     if (p.x < -maxX) p.x = -maxX
     if (p.x > maxX) p.x = maxX
 
-    // 3. Rosewood altar table slab collision (top at y = 0.750, bottom of slab at y = 0.700)
-    const halfW = TABLE_WIDTH * 0.5 + radius
+    // 3. Rosewood altar table FULL-HEIGHT SOLID EXCLUSION VOLUME (from floor y = 0 up to tabletop y = 0.750 + radius)
+    //    Includes upturned qiaotou end flanges (+0.028 m X) so cord NEVER passes through or under the altar table!
+    const halfW = TABLE_WIDTH * 0.5 + 0.028 + radius
     const rearZ = TABLE_REAR_Z - radius
     const frontZ = TABLE_FRONT_Z + radius
     const topY = TABLE_TOP_Y + radius
-    const botY = TABLE_TOP_Y - 0.052 - radius
 
-    if (p.x > -halfW && p.x < halfW && p.z > rearZ && p.z < frontZ && p.y < topY && p.y > botY) {
+    if (p.x > -halfW && p.x < halfW && p.z > rearZ && p.z < frontZ && p.y < topY) {
       const penTop = topY - p.y
-      const penBot = p.y - botY
       const penRear = p.z - rearZ
       const penFront = frontZ - p.z
       const penLeft = p.x + halfW
       const penRight = halfW - p.x
-      const minPen = Math.min(penTop, penBot, penRear, penFront, penLeft, penRight)
+      const minPen = Math.min(penTop, penRear, penFront, penLeft, penRight)
 
       if (minPen === penTop) {
         p.y = topY
         if (p.px !== undefined && p.pz !== undefined) {
-          p.px += (p.x - p.px) * 0.35
-          p.pz += (p.z - p.pz) * 0.35
+          p.px += (p.x - p.px) * 0.42
+          p.pz += (p.z - p.pz) * 0.42
         }
       } else if (minPen === penRear) {
         p.z = rearZ
@@ -205,10 +211,8 @@ export function createPowerCord(
         p.z = frontZ
       } else if (minPen === penRight) {
         p.x = halfW
-      } else if (minPen === penLeft) {
-        p.x = -halfW
       } else {
-        p.y = botY
+        p.x = -halfW
       }
     }
 
@@ -330,6 +334,15 @@ export function createPowerCord(
     target.x = THREE.MathUtils.clamp(target.x, -ROOM_HALF + 0.06, ROOM_HALF - 0.06)
     target.y = THREE.MathUtils.clamp(target.y, 0.04, 1.55)
     target.z = THREE.MathUtils.clamp(target.z, -ROOM_HALF + 0.024, ROOM_HALF - 0.08)
+    // Keep dragged plug cleanly above the altar tabletop when positioned over the table footprint
+    if (
+      Math.abs(target.x) < TABLE_WIDTH * 0.5 + 0.05 &&
+      target.z > TABLE_REAR_Z - 0.025 &&
+      target.z < TABLE_FRONT_Z + 0.025 &&
+      target.y < TABLE_TOP_Y + 0.026
+    ) {
+      target.y = TABLE_TOP_Y + 0.026
+    }
   }
 
   const setPluggedState = (nextPlugged: boolean) => {
@@ -583,7 +596,24 @@ export function createPowerCord(
           nEnd.z = tmpStrainWorld.z
 
           for (let i = 1; i < nodeCount - 1; i++) {
-            collidePoint(rope.nodes[i], CORD_RADIUS + 0.002)
+            collidePoint(rope.nodes[i], CORD_RADIUS + 0.0022)
+          }
+          // Segment-midpoint anti-tunneling check across altar tabletop & edges
+          const segTop = TABLE_TOP_Y + CORD_RADIUS + 0.003
+          const segHalfW = TABLE_WIDTH * 0.5 + 0.032
+          const segRearZ = TABLE_REAR_Z - 0.006
+          const segFrontZ = TABLE_FRONT_Z + 0.006
+          for (let i = 0; i < nodeCount - 1; i++) {
+            const a = rope.nodes[i]
+            const b = rope.nodes[i + 1]
+            const mx = (a.x + b.x) * 0.5
+            const my = (a.y + b.y) * 0.5
+            const mz = (a.z + b.z) * 0.5
+            if (mx > -segHalfW && mx < segHalfW && mz > segRearZ && mz < segFrontZ && my < segTop) {
+              const lift = segTop - my
+              if (i > 0) a.y += lift
+              if (i + 1 < nodeCount - 1) b.y += lift
+            }
           }
         },
       })

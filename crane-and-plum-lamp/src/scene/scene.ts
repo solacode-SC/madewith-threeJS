@@ -16,27 +16,27 @@ interface CameraPreset {
 
 export const CAMERA_PRESETS: Record<CameraViewId, CameraPreset> = {
   room: {
-    pos: new THREE.Vector3(-0.96, 1.54, 1.42),
-    target: new THREE.Vector3(0.06, 1.20, -1.02),
+    pos: new THREE.Vector3(-1.38, 1.52, 1.52),
+    target: new THREE.Vector3(0.18, 1.24, -1.05),
   },
   lamp: {
-    pos: new THREE.Vector3(0.28, 1.20, -0.34),
-    target: new THREE.Vector3(0.08, 1.12, -1.48),
+    pos: new THREE.Vector3(0.32, 1.24, -0.18),
+    target: new THREE.Vector3(0.08, 1.14, -1.48),
   },
   shade: {
     pos: new THREE.Vector3(0.28, 1.32, -0.94),
     target: new THREE.Vector3(0.0, 1.29, TABLE_CENTER_Z),
   },
   socket: {
-    pos: new THREE.Vector3(0.66, 1.02, -1.16),
+    pos: new THREE.Vector3(0.66, 1.02, -1.14),
     target: new THREE.Vector3(0.55, 0.94, -1.78),
   },
   mirror: {
-    pos: new THREE.Vector3(-0.34, 1.46, -0.44),
+    pos: new THREE.Vector3(-0.36, 1.46, -0.40),
     target: new THREE.Vector3(0.0, 1.44, -1.78),
   },
   ceiling: {
-    pos: new THREE.Vector3(0.02, 1.18, 0.36),
+    pos: new THREE.Vector3(0.02, 1.15, 0.42),
     target: new THREE.Vector3(0.0, 2.76, -0.04),
   },
 }
@@ -51,6 +51,7 @@ export interface RoomSceneHandle {
   setRoomDaylightMix: (mix: number) => void
   goToView: (view: CameraViewId, instant?: boolean) => void
   cancelCameraGlide: () => void
+  walkBy: (forwardInput: number, strafeInput: number, yawInput: number, fast: boolean, dt: number) => void
   update: (dt: number) => void
   render: () => void
   resize: () => void
@@ -83,7 +84,7 @@ export function createRoomScene(
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   container.appendChild(renderer.domElement)
 
-  const camera = new THREE.PerspectiveCamera(38, width / height, 0.03, 25)
+  const camera = new THREE.PerspectiveCamera(44, width / height, 0.03, 25)
   const initPreset = CAMERA_PRESETS[initialView] ?? CAMERA_PRESETS.lamp
   camera.position.copy(initPreset.pos)
 
@@ -92,12 +93,12 @@ export function createRoomScene(
   controls.enableDamping = true
   controls.dampingFactor = 0.065
   controls.enablePan = true
-  controls.panSpeed = 0.65
+  controls.panSpeed = 0.72
   controls.rotateSpeed = 0.72
-  controls.minDistance = 0.24
-  controls.maxDistance = 3.15
-  controls.maxPolarAngle = Math.PI * 0.94
-  controls.minPolarAngle = 0.08
+  controls.minDistance = 0.22
+  controls.maxDistance = 4.45
+  controls.maxPolarAngle = Math.PI * 0.95
+  controls.minPolarAngle = 0.06
   controls.update()
 
   // Subtle PMREM environment for realistic porcelain, brass, jade & mirror glints
@@ -193,15 +194,25 @@ export function createRoomScene(
   const nightHemiGnd = new THREE.Color('#34261c')
   const dayHemiGnd = new THREE.Color('#7a6552')
 
+  // Reusable scratch vectors for smooth Arrow-key / WASD walking (zero per-frame allocations)
+  const walkForward = new THREE.Vector3()
+  const walkRight = new THREE.Vector3()
+  const walkDelta = new THREE.Vector3()
+  const worldUp = new THREE.Vector3(0, 1, 0)
+
   const clampCameraInsideRoom = () => {
     const pad = 0.16
     camera.position.x = THREE.MathUtils.clamp(camera.position.x, -ROOM_HALF + pad, ROOM_HALF - pad)
     camera.position.z = THREE.MathUtils.clamp(camera.position.z, -ROOM_HALF + pad, ROOM_HALF - pad)
-    camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.20, ROOM_HEIGHT - 0.18)
+    // Stay above altar table when positioned over it, otherwise allow walking at any natural eye height
+    const overTable =
+      Math.abs(camera.position.x) < 0.68 && camera.position.z < -1.14
+    const minY = overTable ? TABLE_TOP_Y + 0.10 : 0.24
+    camera.position.y = THREE.MathUtils.clamp(camera.position.y, minY, ROOM_HEIGHT - 0.16)
 
-    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -ROOM_HALF + 0.35, ROOM_HALF - 0.35)
-    controls.target.z = THREE.MathUtils.clamp(controls.target.z, -ROOM_HALF + 0.02, ROOM_HALF - 0.35)
-    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.15, ROOM_HEIGHT - 0.04)
+    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -ROOM_HALF + 0.06, ROOM_HALF - 0.06)
+    controls.target.z = THREE.MathUtils.clamp(controls.target.z, -ROOM_HALF + 0.02, ROOM_HALF - 0.06)
+    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.12, ROOM_HEIGHT - 0.04)
   }
 
   return {
@@ -269,6 +280,34 @@ export function createRoomScene(
 
     cancelCameraGlide: () => {
       gliding = false
+    },
+
+    walkBy: (forwardInput, strafeInput, yawInput, fast, dt) => {
+      if (forwardInput !== 0 || strafeInput !== 0) {
+        gliding = false
+        camera.getWorldDirection(walkForward)
+        walkForward.y = 0
+        if (walkForward.lengthSq() > 1e-6) walkForward.normalize()
+        else walkForward.set(0, 0, -1)
+        walkRight.crossVectors(walkForward, worldUp).normalize()
+
+        const speed = fast ? 2.2 : 1.35
+        walkDelta
+          .set(0, 0, 0)
+          .addScaledVector(walkForward, forwardInput)
+          .addScaledVector(walkRight, strafeInput)
+        if (walkDelta.lengthSq() > 1e-6) {
+          walkDelta.normalize().multiplyScalar(speed * dt)
+          camera.position.add(walkDelta)
+          controls.target.add(walkDelta)
+        }
+      }
+      if (yawInput !== 0) {
+        gliding = false
+        walkDelta.subVectors(controls.target, camera.position)
+        walkDelta.applyAxisAngle(worldUp, yawInput * 1.45 * dt)
+        controls.target.copy(camera.position).add(walkDelta)
+      }
     },
 
     update: (dt) => {

@@ -32,7 +32,7 @@ export function createControlsPanel(
   const hint = document.createElement('button')
   hint.type = 'button'
   hint.className = 'plug-hint'
-  hint.innerHTML = `<span class="plug-hint-dot" aria-hidden="true"></span><span>Drag the plug to unplug · Pull tassel or press L to switch</span>`
+  hint.innerHTML = `<span class="plug-hint-dot" aria-hidden="true"></span><span>Drag plug to unplug · Arrow keys / WASD to walk room · L to switch</span>`
   mountRoot.appendChild(hint)
 
   const dismissPlugHint = () => {

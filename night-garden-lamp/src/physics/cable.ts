@@ -21,12 +21,12 @@ export const CORD_RADIUS = 0.0038
 // Table bounds (top surface y = 0, ends at z = TABLE_BACK_Z just in front of wall at WALL_Z = -0.35)
 const TABLE_HALF_W = 0.74
 const TABLE_FRONT_Z = 0.56
-const TABLE_THICK = 0.044
+const TABLE_FLOOR_Y = -0.74
 
 // Fixed cord exit at back of marble foot
 export const FOOT_CORD_EXIT = new THREE.Vector3(0.0, 0.009, -0.107)
-// Plug origin when fully seated into the compact brass socket flush on the glazed tile (WALL_Z + 0.0062)
-export const PLUG_SEATED_POS = new THREE.Vector3(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.013)
+// Plug origin when fully seated into the flush single-zellige-tile square brass socket
+export const PLUG_SEATED_POS = new THREE.Vector3(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.0085)
 // Distance from plug origin to its rubber strain-relief cord entry (+Z local)
 export const PLUG_STRAIN_OFFSET = 0.056
 
@@ -100,15 +100,18 @@ export class PowerCableSim {
       endPos = this.plugOffsetLocal.clone().applyQuaternion(this.plugQuat).add(this.plugPos)
     }
 
-    // Create a clean, graceful single sweep along the rear-right of the walnut tabletop up into the plug
-    const p1 = new THREE.Vector3(0.03, 0.007, -0.205)
-    const p2 = new THREE.Vector3(0.18, 0.005, -0.255)
-    const p3 = new THREE.Vector3(0.40, 0.005, -0.245)
-    const p4 = plugged
-      ? new THREE.Vector3(0.45, 0.055, -0.235)
-      : new THREE.Vector3(0.35, 0.008, -0.19)
+    // Create a clean, graceful S-curve resting COMPLETELY ON TOP of the walnut tabletop (y >= CORD_RADIUS + 0.002)
+    // and rising smoothly up into the flush single-zellige-tile wall socket (ZERO tabletop penetration!)
+    const p1 = new THREE.Vector3(0.06, 0.009, -0.215)
+    const p2 = new THREE.Vector3(0.24, 0.007, -0.265)
+    const p3 = new THREE.Vector3(0.49, 0.007, -0.210)
+    const p4 = new THREE.Vector3(0.56, 0.007, -0.105)
+    const p5 = new THREE.Vector3(0.45, 0.009, -0.225)
+    const p6 = plugged
+      ? new THREE.Vector3(0.435, 0.065, -0.265)
+      : new THREE.Vector3(0.36, 0.012, -0.17)
 
-    const initCurve = new THREE.CatmullRomCurve3([start, p1, p2, p3, p4, endPos])
+    const initCurve = new THREE.CatmullRomCurve3([start, p1, p2, p3, p4, p5, p6, endPos])
     const pt = new THREE.Vector3()
     for (let i = 0; i <= CABLE_SEGMENTS; i++) {
       initCurve.getPoint(i / CABLE_SEGMENTS, pt)
@@ -479,39 +482,44 @@ export class PowerCableSim {
         }
       }
 
-      // Collisions against wall, walnut tabletop/edges, and lamp marble foot/stem
+      // Collisions against wall, FULL-HEIGHT SOLID walnut table volume, and lamp marble foot/stem
       for (let i = 1; i < count; i++) {
         if (endPinned && i === count - 1) continue
         const n = nodes[i]
-        const radMargin = i === count - 1 && !endPinned ? 0.017 : CORD_RADIUS
+        const radMargin = i === count - 1 && !endPinned ? 0.017 : CORD_RADIUS + 0.0018
 
-        // A. Wall plane collision (stay strictly in front of glazed tiles)
+        // A. Wall plane collision (stay strictly in front of glazed zellige tiles)
         const minWallZ = WALL_Z + 0.007 + radMargin
         if (n.z < minWallZ) n.z = minWallZ
 
-        // B. Walnut tabletop + edges solid box collision
+        // B. Walnut table FULL-HEIGHT solid exclusion volume (from floor y = -0.74 up to tabletop y = 0 + radMargin):
+        //    Mathematically guarantees the cable can NEVER pass through or slip underneath the tabletop!
         const minX = -TABLE_HALF_W - radMargin
         const maxX = TABLE_HALF_W + radMargin
-        const minY = -TABLE_THICK - radMargin
         const maxY = radMargin
         const minZ = TABLE_BACK_Z - radMargin
         const maxZ = TABLE_FRONT_Z + radMargin
 
-        if (n.x > minX && n.x < maxX && n.y > minY && n.y < maxY && n.z > minZ && n.z < maxZ) {
+        if (n.x > minX && n.x < maxX && n.y < maxY && n.z > minZ && n.z < maxZ) {
           const dTop = maxY - n.y
-          const dBot = n.y - minY
           const dBack = n.z - minZ
           const dFront = maxZ - n.z
           const dLeft = n.x - minX
           const dRight = maxX - n.x
-          const minD = Math.min(dTop, dBot, dBack, dFront, dLeft, dRight)
+          // Prefer keeping cord resting on tabletop unless clearly draping over an edge
+          const minD = Math.min(dTop, dBack, dFront, dLeft, dRight)
 
-          if (minD === dTop) n.y = maxY
-          else if (minD === dBack) n.z = minZ
-          else if (minD === dFront) n.z = maxZ
-          else if (minD === dLeft) n.x = minX
-          else if (minD === dRight) n.x = maxX
-          else n.y = minY
+          if (minD === dTop) {
+            n.y = maxY
+          } else if (minD === dBack) {
+            n.z = minZ
+          } else if (minD === dFront) {
+            n.z = maxZ
+          } else if (minD === dLeft) {
+            n.x = minX
+          } else {
+            n.x = maxX
+          }
         }
 
         // C. Lamp marble foot & bronze collar/stem exclusion (never clips through lamp!)
@@ -527,7 +535,26 @@ export class PowerCableSim {
         }
 
         // D. Room floor limit
-        if (n.y < -0.735) n.y = -0.735
+        if (n.y < TABLE_FLOOR_Y + radMargin) n.y = TABLE_FLOOR_Y + radMargin
+      }
+
+      // E. Segment-midpoint anti-tunneling guard across tabletop corners (prevents any straight chord dipping into wood!)
+      const segMargin = CORD_RADIUS + 0.0022
+      const sMinX = -TABLE_HALF_W - segMargin
+      const sMaxX = TABLE_HALF_W + segMargin
+      const sMinZ = TABLE_BACK_Z - segMargin
+      const sMaxZ = TABLE_FRONT_Z + segMargin
+      for (let i = 0; i < count - 1; i++) {
+        const a = nodes[i]
+        const b = nodes[i + 1]
+        const mx = (a.x + b.x) * 0.5
+        const my = (a.y + b.y) * 0.5
+        const mz = (a.z + b.z) * 0.5
+        if (mx > sMinX && mx < sMaxX && my < segMargin && mz > sMinZ && mz < sMaxZ) {
+          const pushUp = segMargin - my
+          if (i > 0) a.y += pushUp
+          if (!(endPinned && i + 1 === count - 1)) b.y += pushUp
+        }
       }
     }
 

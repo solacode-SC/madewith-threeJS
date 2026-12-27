@@ -10,7 +10,15 @@ export const SIDE_WALL_X = 1.85
 export const FLOOR_Y = -0.74
 export const CEILING_Y = 2.02
 export const TABLE_BACK_Z = -0.312
-export const SOCKET_POS = new THREE.Vector3(0.42, 0.14, WALL_Z)
+export const ZELLIGE_TILE_PITCH = 0.095
+export const ZELLIGE_TILE_FACE = 0.0925
+export const ZELLIGE_TILE_DEPTH = 0.006
+// Exact centre of zellige tile (col = 23, row = 1) so the socket occupies literally ONE zellige square!
+export const SOCKET_POS = new THREE.Vector3(
+  -18.5 * ZELLIGE_TILE_PITCH + 23 * ZELLIGE_TILE_PITCH, // +0.4275 m
+  0.272 - 1.5 * ZELLIGE_TILE_PITCH, // +0.1295 m
+  WALL_Z
+)
 
 /**
  * Evaluates a classic Safavid four-centred pointed arch profile:
@@ -396,13 +404,14 @@ export function createPersianWallAssembly(
   dadoBackMesh.receiveShadow = true
   group.add(dadoBackMesh)
 
-  // Unbroken artisan Haft-Rang glazed tiles across the entire 3.70 m dado so the compact
-  // antique brass European socket integrates directly onto the Persian tilework!
+  // Artisan Haft-Rang glazed zellige tiles across the entire 3.70 m dado;
+  // omit ONLY the single square tile (col = 23, row = 1) at SOCKET_POS so the square brass socket
+  // occupies literally one exact zellige tile bay with flush grout lines!
   const cols = 38
   const rows = 10
-  const tilePitch = 0.095
-  const tileFace = 0.0925
-  const tileDepth = 0.006
+  const tilePitch = ZELLIGE_TILE_PITCH
+  const tileFace = ZELLIGE_TILE_FACE
+  const tileDepth = ZELLIGE_TILE_DEPTH
 
   const singleTileGeo = new THREE.BoxGeometry(tileFace, tileFace, tileDepth)
   const tileUv = singleTileGeo.attributes.uv as THREE.BufferAttribute
@@ -418,6 +427,8 @@ export function createPersianWallAssembly(
     if (ty < FLOOR_Y + 0.04) continue
     for (let c = 0; c < cols; c++) {
       const tx = -((cols - 1) * 0.5) * tilePitch + c * tilePitch
+      // Leave exactly ONE zellige square open for the flush square brass wall socket
+      if (Math.abs(tx - SOCKET_POS.x) < 0.01 && Math.abs(ty - SOCKET_POS.y) < 0.01) continue
       tileCoords.push({ x: tx, y: ty })
     }
   }
@@ -432,14 +443,12 @@ export function createPersianWallAssembly(
   const tint = new THREE.Color()
   for (let i = 0; i < tileCoords.length; i++) {
     const { x: tx, y: ty } = tileCoords[i]
-    // Keep the exact tile directly behind the socket flat so the brass bezel seats flush with zero gap
-    const isSocketTile = Math.abs(tx - SOCKET_POS.x) < 0.055 && Math.abs(ty - SOCKET_POS.y) < 0.055
-    const zJitter = isSocketTile ? 0 : (rng() - 0.5) * 0.0011
+    const zJitter = (rng() - 0.5) * 0.0011
     dummy.position.set(tx, ty, WALL_Z + tileDepth * 0.5 + zJitter)
     dummy.rotation.set(
-      isSocketTile ? 0 : (rng() - 0.5) * 0.016,
-      isSocketTile ? 0 : (rng() - 0.5) * 0.016,
-      isSocketTile ? 0 : (rng() - 0.5) * 0.004
+      (rng() - 0.5) * 0.016,
+      (rng() - 0.5) * 0.016,
+      (rng() - 0.5) * 0.004
     )
     dummy.scale.set(1, 1, 1)
     dummy.updateMatrix()

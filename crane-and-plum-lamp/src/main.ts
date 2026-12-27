@@ -254,7 +254,7 @@ async function bootstrap(): Promise<void> {
   const ceiling = createCofferedCeiling(roomTexRes, rosewoodMat, brassMat)
   roomScene.scene.add(ceiling.group)
 
-  const lattice = createIceCrackLatticeWindow(rosewoodMat)
+  const lattice = createIceCrackLatticeWindow(rosewoodMat, brassMat)
   roomScene.scene.add(lattice.group)
 
   await setProgress(74, 'Painting ink scrolls & Shan Shui landscape…')
@@ -507,10 +507,25 @@ async function bootstrap(): Promise<void> {
     dom.style.cursor = ''
   }
 
+  // Smooth keyboard room walking (Arrow keys + WASD + Q/E yaw)
+  const pressedKeys = new Set<string>()
+
   const onKeyDown = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return
-    const key = ev.key.toLowerCase()
+    const k = ev.key
+    if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') {
+      ev.preventDefault()
+      pressedKeys.add(k)
+      roomScene.cancelCameraGlide()
+      return
+    }
+    const key = k.toLowerCase()
+    if (key === 'w' || key === 'a' || key === 's' || key === 'd' || key === 'q' || key === 'e' || k === 'Shift') {
+      pressedKeys.add(key)
+      roomScene.cancelCameraGlide()
+      return
+    }
     if (key === 'l') {
       ev.preventDefault()
       const next = store.toggleLamp()
@@ -523,11 +538,22 @@ async function bootstrap(): Promise<void> {
     }
   }
 
+  const onKeyUp = (ev: KeyboardEvent) => {
+    pressedKeys.delete(ev.key)
+    pressedKeys.delete(ev.key.toLowerCase())
+  }
+
+  const onWindowBlur = () => {
+    pressedKeys.clear()
+  }
+
   dom.addEventListener('pointerdown', onPointerDown)
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', onPointerUp)
   window.addEventListener('pointercancel', onPointerUp)
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', onWindowBlur)
   window.addEventListener('resize', roomScene.resize)
 
   // Pause rendering when tab is hidden
@@ -606,6 +632,18 @@ async function bootstrap(): Promise<void> {
       lattice.setDaylightMix(daylightMix)
     }
 
+    // Arrow keys & WASD smooth room walking
+    const fwd =
+      (pressedKeys.has('ArrowUp') || pressedKeys.has('w') ? 1 : 0) -
+      (pressedKeys.has('ArrowDown') || pressedKeys.has('s') ? 1 : 0)
+    const strafe =
+      (pressedKeys.has('ArrowRight') || pressedKeys.has('d') ? 1 : 0) -
+      (pressedKeys.has('ArrowLeft') || pressedKeys.has('a') ? 1 : 0)
+    const yaw = (pressedKeys.has('q') ? 1 : 0) - (pressedKeys.has('e') ? 1 : 0)
+    if (fwd !== 0 || strafe !== 0 || yaw !== 0) {
+      roomScene.walkBy(fwd, strafe, yaw, pressedKeys.has('shift'), dt)
+    }
+
     // Physics & visual updates
     pullChain.update(dt)
     powerCord.update(dt)
@@ -625,6 +663,8 @@ async function bootstrap(): Promise<void> {
     window.removeEventListener('pointerup', onPointerUp)
     window.removeEventListener('pointercancel', onPointerUp)
     window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('keyup', onKeyUp)
+    window.removeEventListener('blur', onWindowBlur)
     window.removeEventListener('resize', roomScene.resize)
     document.removeEventListener('visibilitychange', onVisibility)
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CABLE_SEGMENTS, CORD_RADIUS, PowerCableSim } from '../physics/cable'
-import { SOCKET_POS, WALL_Z } from '../scene/persianWall'
+import { SOCKET_POS, WALL_Z, ZELLIGE_TILE_DEPTH, ZELLIGE_TILE_FACE } from '../scene/persianWall'
 import type { PersianWallTextures } from '../textures/persianWall'
 
 export interface WallSocketAndPlugAssembly {
@@ -79,42 +79,63 @@ export function createWallSocketAndPlugAssembly(
   )
 
   // =========================================================================
-  // 1. COMPACT ROUND RECESSED EUROPEAN WALL SOCKET (Type C/F) INTEGRATED ON GLAZED TILE
-  //    Smaller refined 68 mm antique-brass bezel seated flush on the unbroken Persian tilework!
+  // 1. SINGLE-ZELLIGE-TILE SQUARE AGED-BRASS EUROPEAN WALL SOCKET (Type C/F)
+  //    Occupies literally ONE exact 92.5 mm × 92.5 mm zellige square flush in the dado grid!
   // =========================================================================
   const socketGroup = new THREE.Group()
   socketGroup.name = 'european-wall-socket'
-  // Mount flush directly on the continuous glazed Haft-Rang tile face (WALL_Z + 0.0062)
-  socketGroup.position.set(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + 0.0062)
+  // Mount seated cleanly inside the omitted single zellige tile bay (front face flush with tile depth)
+  socketGroup.position.set(SOCKET_POS.x, SOCKET_POS.y, WALL_Z + ZELLIGE_TILE_DEPTH)
 
   const brassParts: THREE.BufferGeometry[] = []
 
-  // Compact bevelled aged-brass circular faceplate (r = 0.034 m -> 68 mm diameter, harmonizes with 95 mm tile!)
-  const plateProfile: THREE.Vector2[] = [
-    new THREE.Vector2(0.0172, -0.005), // Recessed well interior rim
-    new THREE.Vector2(0.0172, 0.0046),
-    new THREE.Vector2(0.0195, 0.0054),
-    new THREE.Vector2(0.0295, 0.0050),
-    new THREE.Vector2(0.0332, 0.0030), // Fine architectural bevel
-    new THREE.Vector2(0.0340, 0.0005),
-    new THREE.Vector2(0.0340, -0.0015),
-  ]
-  const plateGeo = new THREE.LatheGeometry(plateProfile, 48)
-  plateGeo.rotateX(Math.PI / 2)
-  brassParts.push(plateGeo)
+  // Exact single-tile square brass faceplate (92.5 mm × 92.5 mm) with circular cutout for recessed well
+  const halfT = ZELLIGE_TILE_FACE * 0.5 - 0.0012 // 45.05 mm half-size -> with 1.2 mm bevel = exact 92.5 mm tile!
+  const cRad = 0.0022
+  const tileShape = new THREE.Shape()
+  tileShape.moveTo(-halfT + cRad, -halfT)
+  tileShape.lineTo(halfT - cRad, -halfT)
+  tileShape.quadraticCurveTo(halfT, -halfT, halfT, -halfT + cRad)
+  tileShape.lineTo(halfT, halfT - cRad)
+  tileShape.quadraticCurveTo(halfT, halfT, halfT - cRad, halfT)
+  tileShape.lineTo(-halfT + cRad, halfT)
+  tileShape.quadraticCurveTo(-halfT, halfT, -halfT, halfT - cRad)
+  tileShape.lineTo(-halfT, -halfT + cRad)
+  tileShape.quadraticCurveTo(-halfT, -halfT, -halfT + cRad, -halfT)
 
-  // Two small slotted brass mounting screws at ±24.5 mm
+  const wellHole = new THREE.Path()
+  wellHole.absarc(0, 0, 0.0174, 0, Math.PI * 2, true)
+  tileShape.holes.push(wellHole)
+
+  const squarePlateGeo = new THREE.ExtrudeGeometry(tileShape, {
+    depth: 0.0046,
+    bevelEnabled: true,
+    bevelThickness: 0.0014,
+    bevelSize: 0.0012,
+    bevelSegments: 2,
+    curveSegments: 36,
+  })
+  // Back sits flush at WALL_Z (-ZELLIGE_TILE_DEPTH), front sits cleanly level with neighboring zellige glaze
+  squarePlateGeo.translate(0, 0, -0.0044)
+  brassParts.push(squarePlateGeo)
+
+  // Subtle recessed decorative inner brass frame ring around the socket well (echoing Persian tile framing)
+  const wellLipGeo = new THREE.TorusGeometry(0.0184, 0.0014, 10, 40)
+  wellLipGeo.translate(0, 0, 0.0018)
+  brassParts.push(wellLipGeo)
+
+  // Two small slotted brass mounting screws at ±28 mm
   for (const side of [-1, 1]) {
-    const head = new THREE.CylinderGeometry(0.0025, 0.0025, 0.0018, 14)
+    const head = new THREE.CylinderGeometry(0.0026, 0.0026, 0.0018, 14)
     head.rotateX(Math.PI / 2)
-    head.translate(side * 0.0245, 0, 0.0054)
+    head.translate(side * 0.028, 0, 0.0024)
     brassParts.push(head)
   }
 
   // Subtle Type F top & bottom brass earth-contact clips inside the well
   for (const side of [-1, 1]) {
-    const clip = new THREE.BoxGeometry(0.0034, 0.0026, 0.009)
-    clip.translate(0, side * 0.0156, 0.0005)
+    const clip = new THREE.BoxGeometry(0.0034, 0.0026, 0.008)
+    clip.translate(0, side * 0.0156, -0.0015)
     brassParts.push(clip)
   }
 
@@ -132,23 +153,24 @@ export function createWallSocketAndPlugAssembly(
 
   // Dark recessed well cylinder + back wall + two dark pin holes (19 mm spacing = ±9.5 mm)
   const recessParts: THREE.BufferGeometry[] = []
-  const wellWall = new THREE.CylinderGeometry(0.0171, 0.0171, 0.010, 32, 1, true)
+  const wellWall = new THREE.CylinderGeometry(0.0172, 0.0172, 0.009, 32, 1, true)
   wellWall.rotateX(Math.PI / 2)
   wellWall.scale(-1, 1, 1)
+  wellWall.translate(0, 0, -0.0025)
   recessParts.push(wellWall)
 
-  const wellBack = new THREE.CircleGeometry(0.0172, 32)
-  wellBack.translate(0, 0, -0.0046)
+  const wellBack = new THREE.CircleGeometry(0.0173, 32)
+  wellBack.translate(0, 0, -0.0056)
   recessParts.push(wellBack)
 
   for (const side of [-1, 1]) {
     const hole = new THREE.CircleGeometry(0.0027, 16)
-    hole.translate(side * 0.0095, 0, -0.0040)
+    hole.translate(side * 0.0095, 0, -0.0050)
     recessParts.push(hole)
 
     const slot = new THREE.BoxGeometry(0.0038, 0.00055, 0.0006)
     slot.rotateZ(side > 0 ? 0.38 : -0.52)
-    slot.translate(side * 0.0245, 0, 0.0064)
+    slot.translate(side * 0.028, 0, 0.0034)
     recessParts.push(slot)
   }
 
@@ -163,9 +185,9 @@ export function createWallSocketAndPlugAssembly(
   recessMesh.receiveShadow = true
   socketGroup.add(recessMesh)
 
-  // Tiny jewel pilot indicator integrated directly into the upper edge of the brass faceplate!
-  const pilotBezelGeo = new THREE.TorusGeometry(0.0029, 0.0009, 8, 16)
-  pilotBezelGeo.translate(0, 0.0252, 0.0052)
+  // Tiny jewel pilot indicator neatly integrated near the top centre of the square brass tile
+  const pilotBezelGeo = new THREE.TorusGeometry(0.0028, 0.0009, 8, 16)
+  pilotBezelGeo.translate(0, 0.030, 0.0020)
   geometries.push(pilotBezelGeo)
   const pilotBezelMesh = new THREE.Mesh(pilotBezelGeo, agedBrassMat)
   socketGroup.add(pilotBezelMesh)
@@ -178,9 +200,9 @@ export function createWallSocketAndPlugAssembly(
     metalness: 0.05,
   })
   materials.push(pilotJewelMat)
-  const pilotJewelGeo = new THREE.SphereGeometry(0.0023, 12, 10)
+  const pilotJewelGeo = new THREE.SphereGeometry(0.0022, 12, 10)
   pilotJewelGeo.scale(1, 1, 0.55)
-  pilotJewelGeo.translate(0, 0.0252, 0.0056)
+  pilotJewelGeo.translate(0, 0.030, 0.0024)
   geometries.push(pilotJewelGeo)
   const pilotJewelMesh = new THREE.Mesh(pilotJewelGeo, pilotJewelMat)
   pilotJewelMesh.name = 'socket-mains-pilot-jewel'
