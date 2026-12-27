@@ -36,6 +36,7 @@ export interface ProjectWorld {
     | 'golden-gothic-library'
     | 'night-garden-lamp'
     | 'crane-and-plum-lamp'
+    | 'painted-floral-kitchen'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -1068,6 +1069,68 @@ const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
       portalGround: '#3E2318',
       portalHighlight: '#F0D59C',
       inkAccent: '#9E2A2F',
+    },
+  },
+  {
+    id: '17',
+    slug: 'painted-floral-kitchen',
+    worldUrl: '/worlds/painted-floral-kitchen/',
+    screenshotUrl: '/screenshots/painted-floral-kitchen.png',
+    categoryJp: '// 手描き花柄のキッチン家具と流水 • 17',
+    categoryEn: 'INTERACTIVE PAINTED KITCHEN',
+    sheetTitle: 'Painted Floral Kitchen',
+    fullTitle: 'The Painted Floral Kitchen — Joinery, Water & Props',
+    shortSummary:
+      'A photorealistic, 100% procedural shabby-chic hand-painted floral kitchen with 7 opening arched doors, 5 full wooden drawers, an interactive antique brass tap with flowing/splashing/draining water, under-sink plumbing valves, swaying trailing ferns, and full 3D drag-and-drop item placement with undo/redo and persistence.',
+    pillLeft: '12 Doors & Drawers',
+    pillRight: 'Live Water & Props',
+    toolBadges: ['Three.js', 'Procedural Art', 'WebAudio'],
+    tags: ['Hand-Painted Floral', 'Live Tap Water', 'Drag & Drop Props', 'Bevelled Joinery', 'WebAudio'],
+    highlights: [
+      { label: 'Bespoke Folk Art', value: '7 Procedural Impasto Floral Doors & Distressed Wood' },
+      { label: 'Living Plumbing', value: 'Tap Flow/Temp · Basin Fill/Drain · Under-Sink Valves' },
+      { label: 'Full Placement', value: 'Move, Stack, Water Plants, Add/Bin & Undo/Redo' },
+    ],
+    conceptHeadlineJp: '手描き花柄のアンティーク家具と流れる水道、動かせる器たちのキッチン！！',
+    conceptHeadlineEn: 'Hand-Painted Distressed Floral Cabinetry × Real-Time Tap Water & Tactile Props',
+    conceptLead:
+      'Swing open all 7 arched floral doors and 5 full wooden drawers, turn on the antique brass tap to fill vessels or the stone basin (even watering potted plants to darken their soil), and arrange 40+ procedural props across shelves, trays, and drawers.',
+    featureBracketHeadline: 'BEVELLED JOINERY × IMPACTO FLORAL ART & PHYSICAL WATER',
+    featureStory: [
+      'Built strictly from layout.json coordinates with bevelled 2 mm joinery throughout, unique seeded distressed wood paint finishes, and 1024×2048 procedural folk-art canvas paintings (sunflowers, dahlias, gerberas, roses, zinnias, and daisies) paired with raised impasto normal maps.',
+      'Every door rotates smoothly on real antique-brass butt hinges (0–108°) with momentum, magnetic catch, interior cabinet lighting, and door-yielding trailing fern fronds; every drawer is a full 5-sided wooden box carrying items inside it.',
+      'Features a dynamic gravity-thinning tap stream that breaks into droplets at low flow, splashes and ripples in the inset stone basin, fills to the overflow slot with the stopper in, shuts off via clickable under-sink valves, fills jugs placed under the spout, and persists every open angle and item placement in localStorage.',
+    ],
+    protagonist: {
+      name: 'Painted Floral Kitchen',
+      titleJp: '手描き花柄キッチン',
+      role: 'Living Miniature Craft Interior',
+      badgeColor: '#D8A296',
+      accentColor: '#E0A94F',
+      trait: 'Open Every Door, Run Real Water & Rearrange Every Prop',
+    },
+    landmarks: [
+      '7 Hand-Painted Botanical Arched Doors & 5 Full Wooden Drawers',
+      'Mottled Stone Counter, Inset Basin, Stopper & Gooseneck Brass Tap',
+      'Hidden Under-Sink U-Trap Plumbing & Clickable Hot/Cold Shut-Off Valves',
+      'Trailing Instanced Ferns, Copper Jug, Carved Tray & 40+ Movable Props',
+      'Green/Red Ghost 3D Placement, Stacking, Plant Watering & Undo/Redo',
+    ],
+    controls: [
+      { keys: 'Click / Drag Doors', action: 'Swing doors (0–108°) & slide drawers freely with WebAudio' },
+      { keys: 'Tap Lever / W', action: 'Control water flow, cold–hot steam, stopper & under-sink valves' },
+      { keys: 'Drag Props / Q-E', action: 'Move, rotate & stack items; fill jugs under tap & water plants' },
+      { keys: '6 Camera Views', action: 'Glide to Photo, Sink, Upper, Under Sink, Drawers & Artwork views' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#D8A296',
+      portalOuterRing: '#4C382D',
+      portalSkyTop: '#ABC5C4',
+      portalSkyBottom: '#E9E4DA',
+      portalGround: '#D28E4C',
+      portalHighlight: '#E0A94F',
+      inkAccent: '#A3664A',
     },
   },
 ]

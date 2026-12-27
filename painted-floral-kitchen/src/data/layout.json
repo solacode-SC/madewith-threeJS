@@ -1,0 +1,49 @@
+{
+  "units": "m",
+  "scalePxToM": 0.003,
+  "referencePlaneZ": 0.55,
+  "camera": {
+    "position": [0, 1.25, 5.3],
+    "target": [0, 1.12, 0],
+    "fovY": 24,
+    "aspect": 0.6666666666666666
+  },
+  "depths": {
+    "base": 0.55,
+    "counter": 0.58,
+    "upper": 0.3
+  },
+  "counter": {
+    "x": [-0.7, 0.72],
+    "topY": 0.81,
+    "thickness": 0.033,
+    "splashHeight": 0.14
+  },
+  "basin": {
+    "x": [0.1, 0.56],
+    "depth": 0.16
+  },
+  "tap": {
+    "x": 0.336,
+    "height": 0.35
+  },
+  "shelfY": [1.5, 1.72],
+  "upperCabinet": {
+    "x": [-0.63, 0.64],
+    "y": [1.25, 1.99]
+  },
+  "elements": [
+    { "id": "drawerA", "kind": "drawer", "x": [-0.63, -0.35], "y": [0.657, 0.732] },
+    { "id": "doorA", "kind": "door", "x": [-0.63, -0.354], "y": [0.099, 0.645], "hinge": "left" },
+    { "id": "drawerB1", "kind": "drawer", "x": [-0.315, 0.012], "y": [0.603, 0.729] },
+    { "id": "drawerB2", "kind": "drawer", "x": [-0.315, 0.012], "y": [0.408, 0.564] },
+    { "id": "drawerB3", "kind": "drawer", "x": [-0.309, 0.0], "y": [0.102, 0.366] },
+    { "id": "drawerC", "kind": "drawer", "x": [0.042, 0.654], "y": [0.606, 0.731] },
+    { "id": "doorCL", "kind": "door", "x": [0.051, 0.345], "y": [0.105, 0.564], "hinge": "left" },
+    { "id": "doorCR", "kind": "door", "x": [0.351, 0.651], "y": [0.105, 0.564], "hinge": "right" },
+    { "id": "upper1", "kind": "door", "x": [-0.588, -0.328], "y": [1.281, 1.947], "hinge": "left" },
+    { "id": "upper2", "kind": "door", "x": [-0.294, -0.021], "y": [1.281, 1.947], "hinge": "left" },
+    { "id": "upper3", "kind": "door", "x": [0.018, 0.293], "y": [1.281, 1.947], "hinge": "right" },
+    { "id": "upper4", "kind": "door", "x": [0.327, 0.588], "y": [1.281, 1.947], "hinge": "right" }
+  ]
+}
