@@ -37,6 +37,7 @@ export interface ProjectWorld {
     | 'night-garden-lamp'
     | 'crane-and-plum-lamp'
     | 'painted-floral-kitchen'
+    | 'ruby-salon-lamp'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -1131,6 +1132,68 @@ const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
       portalGround: '#D28E4C',
       portalHighlight: '#E0A94F',
       inkAccent: '#A3664A',
+    },
+  },
+  {
+    id: '18',
+    slug: 'ruby-salon-lamp',
+    worldUrl: '/worlds/ruby-salon-lamp/',
+    screenshotUrl: '/screenshots/ruby-salon-lamp.png',
+    categoryJp: '// パリ洋館サロンのルビーガラスランプ • 18',
+    categoryEn: 'EUROPEAN HAUSSMANN SALON',
+    sheetTitle: 'Ruby Salon Lamp',
+    fullTitle: 'Ruby Glass Lamp — Parisian Haussmann Drawing Room',
+    shortSummary:
+      'Step inside a sunlit European Haussmann salon showcasing a museum-grade swirled ruby glass table lamp with patinated acanthus brass and raised 3D embroidered sage silk—framed by French chevron parquet, an Aubusson rug, tall Parisian balcony windows, a crackling Carrara marble fireplace with live mirror, and a crystal chandelier.',
+    pillLeft: 'Swirled Ruby Glass',
+    pillRight: 'Parisian Salon',
+    toolBadges: ['Three.js', 'Live Mirror', 'Custom GLSL'],
+    tags: ['Swirled Ruby Glass', '3D Silk Embroidery', 'Haussmann Boiserie', 'Crackling Fireplace', '360° Free Walk'],
+    highlights: [
+      { label: 'Hero Luminaire', value: '15-Lobe Ruby Glass · 3D Satin-Stitch Silk' },
+      { label: 'European Salon', value: 'Chevron Parquet · Fireplace · Live Mirror' },
+      { label: 'Interactions', value: 'Lamp (L) · Fire (F) · Chandelier (C) · Plug (P)' },
+    ],
+    conceptHeadlineJp: 'パリのオスマン様式サロンに灯る、ルビーガラスと立体刺繍シルクのランプ！！',
+    conceptHeadlineEn: 'Swirled Ruby Glass & 3D Embroidered Silk Lamp × Classic Parisian Haussmann Salon',
+    conceptLead:
+      'Admire the translucent sage-silk glow and swirled ruby glass centerpiece atop a Louis XVI green-marble console table, walk 360° across chevron oak parquet, toggle the crackling marble fireplace or crystal chandelier, and dim Parisian daylight from golden morning to midnight.',
+    featureBracketHeadline: 'EUROPEAN BOISERIE ARCHITECTURE × HEIRLOOM LUMINAIRE CRAFT',
+    featureStory: [
+      'Preserves every handcrafted detail of the Ruby Glass Table Lamp—a 15-lobed transmissive swirled ruby glass vessel, patinated brass acanthus base, scalloped 12-petal drip cup, tilted sage silk shade with custom translucent bulb-hotspot GLSL, raised 3D embroidered flowers and corded vines, and beaded copper rim trim.',
+      'Surrounds the lamp with a complete classical Parisian drawing room: Point de Hongrie French chevron oak parquet, a woven Aubusson salon rug, full 3D boiserie wall panels, multi-stepped plaster crown cornices, a sculpted ceiling rose with a 6-arm cut-crystal chandelier, and tall French balcony windows opening onto a sunlit Haussmann avenue.',
+      'Features a carved Carrara marble fireplace with crackling live flames and a real-time Reflector gilded baroque overmantel mirror, a Louis XVI walnut-and-marble console stocked with antique French books and crystal decanter, a tufted burgundy velvet bergère armchair, and smooth 360° WASD/Arrow room exploration.',
+    ],
+    protagonist: {
+      name: 'Ruby Glass Lamp',
+      titleJp: 'ルビーガラスの卓上ランプ',
+      role: 'Heirloom European Luminaire',
+      badgeColor: '#8D1524',
+      accentColor: '#D9AD5C',
+      trait: 'Swirled Transmissive Ruby Glass & 3D Embroidered Sage Silk',
+    },
+    landmarks: [
+      'Swirled 15-Lobe Ruby Glass & Raised 3D Embroidered Sage Silk Lamp',
+      'Louis XVI Walnut & Verde Antico Marble Console with Antique Books & Decanter',
+      'Carved Carrara Marble Fireplace with Crackling Flames & Live Reflector Mirror',
+      'Tall French Balcony Windows, Velvet Drapes & Sunlit Parisian Avenue Vista',
+      'Point de Hongrie Chevron Oak Parquet, Aubusson Rug & Cut-Crystal Chandelier',
+    ],
+    controls: [
+      { keys: 'Drag / WASD / Arrows', action: 'Full 360° orbit & smooth walking across the Parisian salon' },
+      { keys: 'Click Lamp / L', action: 'Toggle Ruby Lamp with smooth thermal filament fade & dimmer' },
+      { keys: 'Fire (F) · Chandelier (C)', action: 'Toggle crackling hearth flames, crystal chandelier & wall plug (P)' },
+      { keys: 'Daylight & 7 Views', action: 'Sweep Midnight → Morning & glide to Hero, Salon, Fireplace or Embroidery' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#8D1524',
+      portalOuterRing: '#2A1812',
+      portalSkyTop: '#8BA8C4',
+      portalSkyBottom: '#E6D6BC',
+      portalGround: '#6B4E36',
+      portalHighlight: '#D9AD5C',
+      inkAccent: '#8D1524',
     },
   },
 ]

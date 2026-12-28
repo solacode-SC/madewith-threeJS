@@ -21,6 +21,7 @@ const WORLD_SLUGS = [
   'night-garden-lamp',
   'crane-and-plum-lamp',
   'painted-floral-kitchen',
+  'ruby-salon-lamp',
 ]
 
 const MIME_TYPES: Record<string, string> = {
