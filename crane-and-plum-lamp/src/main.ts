@@ -73,6 +73,17 @@ async function bootstrap(): Promise<void> {
   app.appendChild(viewport)
 
   const store = new SceneStore()
+  const isRecordMode = new URLSearchParams(window.location.search).get('record') === '1'
+  if (isRecordMode) {
+    store.set('quality', 'high')
+    store.set('soundEnabled', false)
+    store.set('isOn', true)
+    store.set('isPluggedIn', true)
+    store.set('dimmer', 88)
+    store.set('kelvin', 2700)
+    store.set('roomMode', 'evening')
+    store.set('cameraView', 'lamp')
+  }
   const audio = new RoomAudio()
   audio.setEnabled(store.get().soundEnabled)
 
@@ -141,7 +152,7 @@ async function bootstrap(): Promise<void> {
     roughnessMap: lampTex.shadeRoughnessMap,
     emissiveMap: lampTex.shadeEmissiveMap,
     emissive: kelvinToColor(store.get().kelvin),
-    emissiveIntensity: 1.25,
+    emissiveIntensity: 0.72,
     normalScale: new THREE.Vector2(0.75, 0.75),
     roughness: 1.0,
     metalness: 0.0,
@@ -201,7 +212,7 @@ async function bootstrap(): Promise<void> {
   const bulbGlassMat = new THREE.MeshPhysicalMaterial({
     color: '#fff6e4',
     emissive: kelvinToColor(store.get().kelvin),
-    emissiveIntensity: 1.8,
+    emissiveIntensity: 1.1,
     roughness: 0.12,
     metalness: 0.0,
     transparent: true,
@@ -211,7 +222,7 @@ async function bootstrap(): Promise<void> {
   const filamentMat = new THREE.MeshStandardMaterial({
     color: '#4a433d',
     emissive: kelvinToColor(store.get().kelvin),
-    emissiveIntensity: 5.5,
+    emissiveIntensity: 4.5,
     roughness: 0.35,
     metalness: 0.8,
   })
@@ -329,13 +340,13 @@ async function bootstrap(): Promise<void> {
     kelvinToColor(effectiveKelvin, emissiveColor)
 
     silkShadeMat.emissive.copy(emissiveColor)
-    silkShadeMat.emissiveIntensity = 1.62 * silkGlow
+    silkShadeMat.emissiveIntensity = 0.76 * silkGlow
 
     bulbGlassMat.emissive.copy(emissiveColor)
-    bulbGlassMat.emissiveIntensity = 2.2 * silkGlow
+    bulbGlassMat.emissiveIntensity = 1.15 * silkGlow
 
     filamentMat.emissive.copy(emissiveColor)
-    filamentMat.emissiveIntensity = 7.2 * thermal * (0.25 + 0.75 * dimNorm)
+    filamentMat.emissiveIntensity = 4.8 * thermal * (0.25 + 0.75 * dimNorm)
 
     roomScene.setLampEmission(luminousFlux, silkGlow, effectiveKelvin, nightWeight)
     roomScene.setRoomLighting(nightWeight, eveningWeight, daylightWeight, luminousFlux)
@@ -577,29 +588,26 @@ async function bootstrap(): Promise<void> {
   // --- MAIN RENDER LOOP (ZERO PER-FRAME ALLOCATIONS + AUTO LOW-QUALITY FALLBACK) ---
   await setProgress(100, 'Ready')
   loading.classList.add('is-hidden')
-  window.setTimeout(() => loading.remove(), 500)
+  if (isRecordMode) {
+    loading.remove()
+    document.querySelectorAll('.panel-shell, .plug-hint').forEach((el) => {
+      ;(el as HTMLElement).style.display = 'none'
+    })
+    roomScene.controls.enabled = false
+    roomScene.controls.enableDamping = false
+    roomScene.renderer.setPixelRatio(1)
+    roomScene.resize()
+  } else {
+    window.setTimeout(() => loading.remove(), 500)
+  }
 
   let rafId = 0
   let lastTime = performance.now()
   let slowFrameTimeAccum = 0
   let slowFrameCount = 0
-  let autoDowngraded = false
+  let autoDowngraded = isRecordMode
 
-  // Lightweight inspection hook
-  ;(window as unknown as Record<string, unknown>).__cranePlumDebug = {
-    getDrawCalls: () => roomScene.renderer.info.render.calls,
-    getState: () => store.get(),
-    goToView: (v: CameraViewId) => roomScene.goToView(v, true),
-    togglePlug: () => powerCord.setPluggedTarget(!store.get().isPluggedIn),
-  }
-
-  const tick = (now: number) => {
-    rafId = requestAnimationFrame(tick)
-    if (paused) return
-
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000))
-    lastTime = now
-
+  const stepFrame = (dt: number) => {
     // Automatic Low-quality fallback if sustained frame time exceeds 42 ms (< 24 fps)
     if (!autoDowngraded && store.get().quality === 'high') {
       if (dt > 0.042) {
@@ -666,11 +674,63 @@ async function bootstrap(): Promise<void> {
     pullChain.update(dt)
     powerCord.update(dt)
     wallSocket.setDragHighlight(powerCord.isDragging(), powerCord.isNearSnap())
-    roomScene.update(dt)
+    if (!isRecordMode) {
+      roomScene.update(dt)
+    }
     roomScene.render()
   }
 
-  rafId = requestAnimationFrame(tick)
+  // Lightweight inspection & deterministic studio recorder hook
+  ;(window as unknown as Record<string, unknown>).__cranePlumDebug = {
+    getDrawCalls: () => roomScene.renderer.info.render.calls,
+    getState: () => store.get(),
+    goToView: (v: CameraViewId) => roomScene.goToView(v, true),
+    togglePlug: () => powerCord.setPluggedTarget(!store.get().isPluggedIn),
+  }
+  ;(window as unknown as Record<string, unknown>).__studioRecorder = {
+    ready: true,
+    canvas: roomScene.renderer.domElement,
+    setCamera: (px: number, py: number, pz: number, tx: number, ty: number, tz: number, fov?: number) => {
+      roomScene.cancelCameraGlide()
+      roomScene.camera.position.set(px, py, pz)
+      roomScene.controls.target.set(tx, ty, tz)
+      if (typeof fov === 'number' && Math.abs(roomScene.camera.fov - fov) > 1e-4) {
+        roomScene.camera.fov = fov
+        roomScene.camera.updateProjectionMatrix()
+      }
+      roomScene.camera.lookAt(tx, ty, tz)
+    },
+    setState: (patch: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(patch)) {
+        store.set(k as keyof ReturnType<typeof store.get>, v as never)
+      }
+    },
+    setPlugged: (plugged: boolean) => {
+      powerCord.setPluggedTarget(plugged)
+    },
+    tugChain: () => {
+      store.toggleLamp()
+      pullChain.impulseTassel(0.08, -0.38, 0.06)
+    },
+    impulseTassel: (vx: number, vy: number, vz: number) => {
+      pullChain.impulseTassel(vx, vy, vz)
+    },
+    step: (dt: number) => stepFrame(dt),
+  }
+
+  const tick = (now: number) => {
+    rafId = requestAnimationFrame(tick)
+    if (paused) return
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000))
+    lastTime = now
+    stepFrame(dt)
+  }
+
+  if (!isRecordMode) {
+    rafId = requestAnimationFrame(tick)
+  } else {
+    stepFrame(1 / 60)
+  }
 
   // Clean GPU resource disposal on teardown
   const teardown = () => {

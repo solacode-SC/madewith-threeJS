@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import layoutData from './data/layout.json'
 
-export type LightMood = 'day' | 'evening'
-export type CameraViewId = 'photo' | 'sink' | 'upper' | 'undersink' | 'drawers' | 'artwork'
+export type LightMood = 'day' | 'evening' | 'night'
+export type CameraViewId = 'photo' | 'room' | 'sink' | 'upper' | 'undersink' | 'drawers' | 'artwork'
 export type QualityTier = 'high' | 'low'
 
 export interface SavedItemState {
@@ -20,6 +20,7 @@ export interface SavedItemState {
 
 export interface KitchenState {
   lightMood: LightMood
+  pendantLight: boolean
   underCabinetLight: boolean
   tapFlow: number // 0..1
   waterTemp: number // 0 (cold) .. 1 (hot)
@@ -83,6 +84,7 @@ export function getDefaultState(): KitchenState {
   const isPhone = typeof window !== 'undefined' && window.innerWidth <= 560
   return {
     lightMood: 'day',
+    pendantLight: false,
     underCabinetLight: false,
     tapFlow: 0,
     waterTemp: 0.35,
@@ -103,7 +105,7 @@ export function loadSavedState(): KitchenState {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return d
     const p = JSON.parse(raw) as Partial<KitchenState>
-    const validViews: CameraViewId[] = ['photo', 'sink', 'upper', 'undersink', 'drawers', 'artwork']
+    const validViews: CameraViewId[] = ['photo', 'room', 'sink', 'upper', 'undersink', 'drawers', 'artwork']
     const openAmounts = getDefaultOpenAmounts()
     if (p.openAmounts && typeof p.openAmounts === 'object') {
       for (const k of Object.keys(openAmounts)) {
@@ -114,7 +116,8 @@ export function loadSavedState(): KitchenState {
       }
     }
     return {
-      lightMood: p.lightMood === 'evening' ? 'evening' : 'day',
+      lightMood: p.lightMood === 'evening' || p.lightMood === 'night' ? p.lightMood : 'day',
+      pendantLight: typeof p.pendantLight === 'boolean' ? p.pendantLight : d.pendantLight,
       underCabinetLight: typeof p.underCabinetLight === 'boolean' ? p.underCabinetLight : d.underCabinetLight,
       tapFlow: typeof p.tapFlow === 'number' && Number.isFinite(p.tapFlow) ? THREE.MathUtils.clamp(p.tapFlow, 0, 1) : 0,
       waterTemp:

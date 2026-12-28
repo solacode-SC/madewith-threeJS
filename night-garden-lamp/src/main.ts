@@ -96,6 +96,19 @@ async function bootstrap(): Promise<void> {
   }
 
   const store = new LampStore()
+  const isRecordMode = new URLSearchParams(window.location.search).get('record') === '1'
+  if (isRecordMode) {
+    store.set('quality', 'high')
+    store.set('soundEnabled', false)
+    store.set('isOn', true)
+    store.set('isPluggedIn', true)
+    store.set('dimmer', 88)
+    store.set('kelvin', 2700)
+    store.set('breeze', 0.22)
+    store.set('roomMode', 'evening')
+    store.set('cameraPreset', 'whole')
+    store.set('exploded', false)
+  }
   const audio = new LampAudio()
   audio.setEnabled(store.get().soundEnabled)
   const initialQuality = store.get().quality
@@ -580,22 +593,27 @@ async function bootstrap(): Promise<void> {
 
   // Automatic quality fallback monitor if sustained FPS drops below 24 fps in High mode
   let slowFrameStreak = 0
-  let autoFallbackTriggered = false
+  let autoFallbackTriggered = isRecordMode
 
   await setProgress(100, 'Ready')
   progressScreen.classList.add('is-hidden')
-  window.setTimeout(() => progressScreen.remove(), 420)
+  if (isRecordMode) {
+    progressScreen.remove()
+    document.querySelectorAll('.title-badge, .interaction-hint, .controls-shell, .status-toast, .exploded-labels-layer').forEach((el) => {
+      ;(el as HTMLElement).style.display = 'none'
+    })
+    studio.controls.enabled = false
+    studio.controls.enableDamping = false
+    studio.renderer.setPixelRatio(1)
+    studio.resize(canvasMount.clientWidth, canvasMount.clientHeight)
+  } else {
+    window.setTimeout(() => progressScreen.remove(), 420)
+  }
 
   let rafId = 0
   let lastFrameMs = performance.now()
 
-  const tick = (nowMs: number) => {
-    rafId = window.requestAnimationFrame(tick)
-    if (tabHidden) return
-
-    const rawDt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000))
-    lastFrameMs = nowMs
-
+  const stepFrame = (rawDt: number) => {
     const s = store.get()
 
     // Automatic low-quality fallback on sustained slow frames (> 45 ms)
@@ -800,49 +818,99 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    studio.controls.update()
-    // Keep walker smoothly inside all 4 Safavid room walls, above tabletop when over table, and below ceiling
-    const camOverTable =
-      Math.abs(studio.camera.position.x) < 0.80 &&
-      studio.camera.position.z > WALL_Z &&
-      studio.camera.position.z < 0.62
-    const minCamY = camOverTable ? 0.06 : -0.42
-    studio.camera.position.x = THREE.MathUtils.clamp(
-      studio.camera.position.x,
-      -SIDE_WALL_X + 0.16,
-      SIDE_WALL_X - 0.16
-    )
-    studio.camera.position.y = THREE.MathUtils.clamp(
-      studio.camera.position.y,
-      minCamY,
-      CEILING_Y - 0.14
-    )
-    studio.camera.position.z = THREE.MathUtils.clamp(
-      studio.camera.position.z,
-      WALL_Z + 0.14,
-      FRONT_WALL_Z - 0.18
-    )
-    studio.controls.target.x = THREE.MathUtils.clamp(
-      studio.controls.target.x,
-      -SIDE_WALL_X + 0.12,
-      SIDE_WALL_X - 0.12
-    )
-    studio.controls.target.y = THREE.MathUtils.clamp(
-      studio.controls.target.y,
-      -0.45,
-      CEILING_Y - 0.10
-    )
-    studio.controls.target.z = THREE.MathUtils.clamp(
-      studio.controls.target.z,
-      WALL_Z + 0.02,
-      FRONT_WALL_Z - 0.12
-    )
+    if (!isRecordMode) {
+      studio.controls.update()
+      // Keep walker smoothly inside all 4 Safavid room walls, above tabletop when over table, and below ceiling
+      const camOverTable =
+        Math.abs(studio.camera.position.x) < 0.80 &&
+        studio.camera.position.z > WALL_Z &&
+        studio.camera.position.z < 0.62
+      const minCamY = camOverTable ? 0.06 : -0.42
+      studio.camera.position.x = THREE.MathUtils.clamp(
+        studio.camera.position.x,
+        -SIDE_WALL_X + 0.16,
+        SIDE_WALL_X - 0.16
+      )
+      studio.camera.position.y = THREE.MathUtils.clamp(
+        studio.camera.position.y,
+        minCamY,
+        CEILING_Y - 0.14
+      )
+      studio.camera.position.z = THREE.MathUtils.clamp(
+        studio.camera.position.z,
+        WALL_Z + 0.14,
+        FRONT_WALL_Z - 0.18
+      )
+      studio.controls.target.x = THREE.MathUtils.clamp(
+        studio.controls.target.x,
+        -SIDE_WALL_X + 0.12,
+        SIDE_WALL_X - 0.12
+      )
+      studio.controls.target.y = THREE.MathUtils.clamp(
+        studio.controls.target.y,
+        -0.45,
+        CEILING_Y - 0.10
+      )
+      studio.controls.target.z = THREE.MathUtils.clamp(
+        studio.controls.target.z,
+        WALL_Z + 0.02,
+        FRONT_WALL_Z - 0.12
+      )
+    }
 
     // 7. Render frame (HDR Bloom composer in High quality, direct WebGL in Low quality)
     studio.render(s.quality === 'high')
   }
 
-  rafId = window.requestAnimationFrame(tick)
+  const brushRay = new THREE.Ray()
+  ;(window as unknown as Record<string, unknown>).__studioRecorder = {
+    ready: true,
+    canvas: studio.renderer.domElement,
+    setCamera: (px: number, py: number, pz: number, tx: number, ty: number, tz: number, fov?: number) => {
+      camGlide.active = false
+      studio.camera.position.set(px, py, pz)
+      studio.controls.target.set(tx, ty, tz)
+      if (typeof fov === 'number' && Math.abs(studio.camera.fov - fov) > 1e-4) {
+        studio.camera.fov = fov
+        studio.camera.updateProjectionMatrix()
+      }
+      studio.camera.lookAt(tx, ty, tz)
+    },
+    setState: (patch: Record<string, unknown>) => {
+      for (const [k, v] of Object.entries(patch)) {
+        store.set(k as keyof ReturnType<typeof store.get>, v as never)
+      }
+    },
+    setPlugged: (plugged: boolean) => {
+      if (store.get().isPluggedIn !== plugged) {
+        plugAsm.sim.triggerAnimatedToggle()
+      }
+    },
+    tugChain: () => {
+      store.toggleLamp()
+      pullChainAsm.sim.impulseTassel(0.03, -0.22, 0.03)
+    },
+    brushFringeAt: (px: number, py: number, pz: number, vx: number, vz: number) => {
+      brushRay.origin.set(px, py, pz + 0.25)
+      brushRay.direction.set(0, 0, -1)
+      fringeSim.applyBrush(brushRay, vx, vz, fringeAsm.group.position.y)
+    },
+    step: (dt: number) => stepFrame(dt),
+  }
+
+  const tick = (nowMs: number) => {
+    rafId = window.requestAnimationFrame(tick)
+    if (tabHidden) return
+    const rawDt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000))
+    lastFrameMs = nowMs
+    stepFrame(rawDt)
+  }
+
+  if (!isRecordMode) {
+    rafId = window.requestAnimationFrame(tick)
+  } else {
+    stepFrame(1 / 60)
+  }
 
   // Clean resource disposal on page teardown
   window.addEventListener('beforeunload', () => {

@@ -112,10 +112,23 @@ export function createKitchenCabinetry(
   const interiorWoodMat = new THREE.MeshStandardMaterial({
     map: surf.woodColor,
     normalMap: surf.woodNormal,
-    normalScale: new THREE.Vector2(0.5, 0.5),
+    normalScale: new THREE.Vector2(0.45, 0.45),
     color: '#d9bc98',
     roughness: 0.68,
     metalness: 0.0,
+  })
+  const beadboardBackMat = new THREE.MeshStandardMaterial({
+    map: surf.beadboardColor,
+    normalMap: surf.beadboardNormal,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughness: 0.62,
+    metalness: 0.0,
+  })
+  const ledDiffuserMat = new THREE.MeshStandardMaterial({
+    color: '#f5efe4',
+    emissive: new THREE.Color('#ffda9c'),
+    emissiveIntensity: 0.0,
+    roughness: 0.28,
   })
   const naturalWoodMat = new THREE.MeshStandardMaterial({
     map: surf.woodColor,
@@ -176,6 +189,8 @@ export function createKitchenCabinetry(
     dustyPinkMat,
     duckEggMat,
     interiorWoodMat,
+    beadboardBackMat,
+    ledDiffuserMat,
     naturalWoodMat,
     stoneMat,
     brassMat,
@@ -267,9 +282,8 @@ export function createKitchenCabinetry(
     g.translate(x, y, z)
     baseIntParts.push(g)
   }
-  // Cabinet interior floor (y = 0.095 m) & rear wall (z = 0.014 m)
+  // Cabinet interior floor (y = 0.095 m)
   addBaseInt(baseW - panelT * 2, 0.018, baseD - 0.03, baseCX, baseBotY + 0.014, baseD * 0.5)
-  addBaseInt(baseW - panelT * 2, baseH - 0.01, 0.016, baseCX, baseBotY + baseH * 0.5, 0.010)
   // Interior vertical compartment dividers (separating Door A, B drawers, and Under-Sink bay!)
   addBaseInt(panelT, baseH - 0.02, baseD - 0.04, -0.334, baseBotY + baseH * 0.5, baseD * 0.5 - 0.005)
   addBaseInt(panelT, baseH - 0.02, baseD - 0.04, 0.027, baseBotY + baseH * 0.5, baseD * 0.5 - 0.005)
@@ -284,6 +298,14 @@ export function createKitchenCabinetry(
   const baseIntMesh = new THREE.Mesh(mergedBaseInt, interiorWoodMat)
   baseIntMesh.receiveShadow = true
   group.add(baseIntMesh)
+
+  // Painted cream tongue-and-groove beadboard rear panel inside base cabinets!
+  const baseBackGeo = new THREE.PlaneGeometry(baseW - panelT * 2, baseH - 0.01)
+  baseBackGeo.translate(baseCX, baseBotY + baseH * 0.5, 0.020)
+  geos.push(baseBackGeo)
+  const baseBackMesh = new THREE.Mesh(baseBackGeo, beadboardBackMat)
+  baseBackMesh.receiveShadow = true
+  group.add(baseBackMesh)
 
   // =========================================================================
   // 2. MOTTLED STONE COUNTER, BACKSPLASH, INSET BASIN & ANTIQUE BRASS TAP
@@ -549,17 +571,29 @@ export function createKitchenCabinetry(
   makeHose(0.22)
   makeHose(0.45)
 
+  // Chrome wall escutcheons & brass slip-joint nuts on under-sink plumbing!
+  const escGeo = new THREE.CylinderGeometry(0.028, 0.030, 0.008, 18)
+  escGeo.rotateX(Math.PI / 2)
+  escGeo.translate(bCX, 0.51, 0.023)
+  const trapNut = new THREE.CylinderGeometry(0.025, 0.025, 0.014, 6)
+  trapNut.translate(bCX, 0.57, bCZ)
+  geos.push(escGeo, trapNut)
+  group.add(new THREE.Mesh(escGeo, pipeChromeMat), new THREE.Mesh(trapNut, brassMat))
+
   const makeShutoffValve = (x: number, mat: THREE.MeshStandardMaterial, name: string) => {
     const vg = new THREE.Group()
     vg.name = name
     vg.position.set(x, 0.34, 0.045)
+    const wallEsc = new THREE.CylinderGeometry(0.019, 0.020, 0.006, 16)
+    wallEsc.rotateX(Math.PI / 2)
+    wallEsc.translate(0, 0, -0.023)
     const body = new THREE.CylinderGeometry(0.012, 0.012, 0.045, 12)
     body.rotateX(Math.PI / 2)
     body.translate(0, 0, -0.015)
     const bar = new THREE.BoxGeometry(0.046, 0.010, 0.008)
     bar.translate(0, 0, 0.014)
-    geos.push(body, bar)
-    vg.add(new THREE.Mesh(body, brassMat))
+    geos.push(wallEsc, body, bar)
+    vg.add(new THREE.Mesh(wallEsc, pipeChromeMat), new THREE.Mesh(body, brassMat))
     const handle = new THREE.Mesh(bar, mat)
     vg.add(handle)
     const hitG = new THREE.SphereGeometry(0.045, 8, 8)
@@ -634,13 +668,10 @@ export function createKitchenCabinetry(
     g.translate(x, y, z)
     upIntParts.push(g)
   }
-  // Back panel
-  addUpInt(upW - panelT * 2, upH - panelT * 2, 0.012, upCX, upCY, 0.008)
-  // Interior partitions behind stiles
+  // Interior partitions behind stiles + two continuous interior shelves at y = 1.50 and y = 1.72!
   for (const dx of divXs) {
     addUpInt(0.016, upH - panelT * 2, upD - 0.032, dx, upCY, upD * 0.5)
   }
-  // Two continuous interior shelves at y = 1.50 and y = 1.72 (perspective-corrected!)
   for (const sy of shelfYs) {
     addUpInt(upW - panelT * 2, 0.016, upD - 0.036, upCX, sy, upD * 0.5 - 0.004)
   }
@@ -653,19 +684,39 @@ export function createKitchenCabinetry(
   upIntMesh.receiveShadow = true
   group.add(upIntMesh)
 
-  // Subtle interior upper-cabinet light (faint ambient glow inside glass bays + brightens when doors open!)
-  const upperInteriorLightL = new THREE.PointLight('#ffe8c4', 0.35, 1.5, 2)
+  // Painted tongue-and-groove vertical beadboard back wall inside upper cabinet (crisp cottage joinery!)
+  const upBackGeo = new THREE.PlaneGeometry(upW - panelT * 2, upH - panelT * 2)
+  upBackGeo.translate(upCX, upCY, 0.016)
+  geos.push(upBackGeo)
+  const upBackMesh = new THREE.Mesh(upBackGeo, beadboardBackMat)
+  upBackMesh.receiveShadow = true
+  group.add(upBackMesh)
+
+  // Subtle interior upper-cabinet light (gentle warm display glow + brightens when doors open!)
+  const upperInteriorLightL = new THREE.PointLight('#ffe8c4', 0.25, 1.5, 2)
   upperInteriorLightL.position.set(upCX - 0.36, upCY + 0.14, upD * 0.56)
-  const upperInteriorLightR = new THREE.PointLight('#ffe8c4', 0.35, 1.5, 2)
+  const upperInteriorLightR = new THREE.PointLight('#ffe8c4', 0.25, 1.5, 2)
   upperInteriorLightR.position.set(upCX + 0.36, upCY + 0.14, upD * 0.56)
   group.add(upperInteriorLightL, upperInteriorLightR)
 
-  const underCabinetLight = new THREE.PointLight('#ffdfaa', 0, 2.2, 1.6)
-  underCabinetLight.position.set(0, upMinY - 0.03, upD * 0.65)
-  group.add(underCabinetLight)
+  // Physical antique-brass under-cabinet warm LED strip fixture + balanced twin task lights
+  const barHousing = createBevelledBox(upW - 0.18, 0.014, 0.026, 0.002)
+  barHousing.translate(upCX, upMinY - 0.007, upD * 0.42)
+  const barDiffuser = new THREE.BoxGeometry(upW - 0.21, 0.006, 0.016)
+  barDiffuser.translate(upCX, upMinY - 0.014, upD * 0.42)
+  geos.push(barHousing, barDiffuser)
+  group.add(new THREE.Mesh(barHousing, brassMat), new THREE.Mesh(barDiffuser, ledDiffuserMat))
+
+  const underCabinetLight = new THREE.PointLight('#ffdfaa', 0, 2.2, 1.8)
+  underCabinetLight.position.set(upCX - 0.30, upMinY - 0.035, upD * 0.55)
+  const underCabinetLightR = new THREE.PointLight('#ffdfaa', 0, 2.2, 1.8)
+  underCabinetLightR.position.set(upCX + 0.30, upMinY - 0.035, upD * 0.55)
+  group.add(underCabinetLight, underCabinetLightR)
 
   const setUnderCabinetLight = (on: boolean) => {
-    underCabinetLight.intensity = on ? 2.4 : 0
+    underCabinetLight.intensity = on ? 1.45 : 0
+    underCabinetLightR.intensity = on ? 1.45 : 0
+    ledDiffuserMat.emissiveIntensity = on ? 3.2 : 0
   }
 
   // =========================================================================
@@ -748,7 +799,10 @@ export function createKitchenCabinetry(
     doorHitMeshes.push(frameMesh, panelMesh)
 
     const initA = THREE.MathUtils.clamp(initialOpen[el.id] ?? 0, 0, 1)
-    const maxAngle = THREE.MathUtils.degToRad(108)
+    // Inner doors adjacent to neighboring doors/drawers stop cleanly at 90° so they NEVER clip adjacent fronts or open drawers;
+    // outer end doors swing freely to 104°!
+    const isInnerDoor = el.id === 'upper2' || el.id === 'upper3' || el.id === 'doorCL'
+    const maxAngle = THREE.MathUtils.degToRad(isInnerDoor ? 90 : 104)
     pivotGroup.rotation.y = (hingeSide === 'left' ? -1 : 1) * initA * maxAngle
 
     articulated.set(el.id, {
@@ -980,6 +1034,16 @@ export function createKitchenCabinetry(
       let anyMoving = false
       let leftOpen = 0
       let rightOpen = 0
+
+      // Physical clearance guard: if middle drawers (B2/B3) are open, keep doorCL <= 86° so handles never touch drawer sides
+      const midDrawerOpen = Math.max(
+        articulated.get('drawerB2')?.openAmount ?? 0,
+        articulated.get('drawerB3')?.openAmount ?? 0
+      )
+      const doorCL = articulated.get('doorCL')
+      if (doorCL && midDrawerOpen > 0.08 && doorCL.targetAmount > 0.94) {
+        doorCL.targetAmount = 0.94
+      }
 
       for (const el of articulated.values()) {
         const diff = el.targetAmount - el.openAmount

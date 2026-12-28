@@ -20,6 +20,17 @@ export interface KitchenWaterHandle {
   group: THREE.Group
   getBasinLevel: () => number
   getEffectiveFlow: () => number
+  getEffectiveTemp: () => number
+  addPourWater: (litresFrac: number, temp?: number) => void
+  spawnSpill: (
+    origin: THREE.Vector3,
+    amount01: number,
+    targetSurfaceY: number,
+    landingKind: 'plant' | 'sink' | 'puddle',
+    vx?: number,
+    vz?: number
+  ) => void
+  wipePuddlesNear: (x: number, y: number, z: number, radius: number) => boolean
   update: (ctx: WaterUpdateContext) => boolean
   dispose: () => void
 }
@@ -28,6 +39,8 @@ const STREAM_RINGS = 24
 const STREAM_RADIAL = 10
 const SPLASH_COUNT = 36
 const DROPLET_COUNT = 18
+const SPILL_DROP_COUNT = 48
+const PUDDLE_COUNT = 12
 const STEAM_COUNT = 14
 
 /**
@@ -92,10 +105,25 @@ export function createKitchenWaterSystem(
     opacity: 0.58,
     depthWrite: false,
   })
+  // Soft radial-gradient wispy steam cloud texture (replaces hard flat circles!)
+  const steamCanvas = document.createElement('canvas')
+  steamCanvas.width = 64
+  steamCanvas.height = 64
+  const stCtx = steamCanvas.getContext('2d')!
+  const stGrad = stCtx.createRadialGradient(32, 32, 2, 32, 32, 30)
+  stGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)')
+  stGrad.addColorStop(0.42, 'rgba(246, 251, 254, 0.38)')
+  stGrad.addColorStop(1, 'rgba(240, 248, 252, 0)')
+  stCtx.fillStyle = stGrad
+  stCtx.fillRect(0, 0, 64, 64)
+  const steamTex = new THREE.CanvasTexture(steamCanvas)
+  steamTex.colorSpace = THREE.SRGBColorSpace
+
   const steamMat = new THREE.MeshBasicMaterial({
-    color: '#f5f8fa',
+    map: steamTex,
+    color: '#f5f9fc',
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.28,
     depthWrite: false,
     side: THREE.DoubleSide,
   })
@@ -181,7 +209,100 @@ export function createKitchenWaterSystem(
   dropletInst.visible = false
   group.add(dropletInst)
 
-  const steamGeo = new THREE.CircleGeometry(0.032, 14)
+  // Dedicated falling water-spill droplets (for cups/jugs spilling, pouring or dropping water!)
+  const spillInst = new THREE.InstancedMesh(dropGeo, waterMat, SPILL_DROP_COUNT)
+  spillInst.visible = false
+  group.add(spillInst)
+
+  // Soft glossy wet puddle meshes on counter / floor when water drops out of a filled cup!
+  const puddleCanvas = document.createElement('canvas')
+  puddleCanvas.width = 64
+  puddleCanvas.height = 64
+  const pCtx = puddleCanvas.getContext('2d')!
+  const pGrad = pCtx.createRadialGradient(32, 32, 4, 32, 32, 30)
+  pGrad.addColorStop(0, 'rgba(180, 214, 224, 0.78)')
+  pGrad.addColorStop(0.62, 'rgba(162, 200, 214, 0.56)')
+  pGrad.addColorStop(0.86, 'rgba(148, 188, 204, 0.22)')
+  pGrad.addColorStop(1, 'rgba(148, 188, 204, 0)')
+  pCtx.fillStyle = pGrad
+  pCtx.fillRect(0, 0, 64, 64)
+  const puddleTex = new THREE.CanvasTexture(puddleCanvas)
+  puddleTex.colorSpace = THREE.SRGBColorSpace
+  const puddleMat = new THREE.MeshPhysicalMaterial({
+    map: puddleTex,
+    color: '#cde5ee',
+    roughness: 0.04,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    envMapIntensity: 1.6,
+  })
+  mats.push(puddleMat)
+  const puddleGeo = new THREE.PlaneGeometry(0.16, 0.16)
+  puddleGeo.rotateX(-Math.PI / 2)
+  geos.push(puddleGeo)
+
+  interface SpillDrop {
+    x: number
+    y: number
+    z: number
+    vx: number
+    vy: number
+    vz: number
+    targetY: number
+    landingKind: 'plant' | 'sink' | 'puddle'
+    life: number
+    maxLife: number
+    scale: number
+  }
+  const spillDrops: SpillDrop[] = Array.from({ length: SPILL_DROP_COUNT }, () => ({
+    x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, targetY: 0, landingKind: 'puddle', life: 0, maxLife: 1, scale: 1,
+  }))
+  let spillSpawnIdx = 0
+
+  interface WetPuddle {
+    mesh: THREE.Mesh
+    x: number
+    y: number
+    z: number
+    size: number
+    targetSize: number
+    life: number
+  }
+  const puddles: WetPuddle[] = Array.from({ length: PUDDLE_COUNT }, () => {
+    const pm = new THREE.Mesh(puddleGeo, puddleMat)
+    pm.visible = false
+    pm.renderOrder = 2
+    group.add(pm)
+    return { mesh: pm, x: 0, y: -10, z: 0, size: 0, targetSize: 0, life: 0 }
+  })
+  let puddleIdx = 0
+
+  const addOrGrowPuddle = (x: number, y: number, z: number, addSize: number) => {
+    // Merge into existing nearby puddle on same surface if within 9 cm
+    for (const p of puddles) {
+      if (p.life > 0 && Math.abs(p.y - y) < 0.025 && Math.hypot(p.x - x, p.z - z) < 0.09) {
+        p.targetSize = Math.min(1.65, p.targetSize + addSize * 0.55)
+        p.life = Math.min(34, p.life + 14)
+        return
+      }
+    }
+    const p = puddles[puddleIdx++ % PUDDLE_COUNT]
+    p.x = x
+    p.y = y + 0.0022
+    p.z = z
+    p.size = 0.25
+    p.targetSize = Math.min(1.35, 0.45 + addSize)
+    p.life = 28
+    p.mesh.position.set(p.x, p.y, p.z)
+    p.mesh.rotation.y = Math.random() * Math.PI * 2
+    p.mesh.visible = true
+  }
+
+  const steamGeo = new THREE.PlaneGeometry(0.082, 0.082)
   geos.push(steamGeo)
   const steamInst = new THREE.InstancedMesh(steamGeo, steamMat, STEAM_COUNT)
   steamInst.visible = false
@@ -212,6 +333,8 @@ export function createKitchenWaterSystem(
   const qId = new THREE.Quaternion()
 
   let effectiveFlow = 0
+  let effectiveTemp = 0.35
+  let basinTemp = 0.25
   let streamHead = 0 // 0..1 downward growth from spout
   let streamTail = 0 // 0..1 falling tail when closing
   let basinLevel = 0 // metres above basin.floorY (0 .. 0.125)
@@ -229,17 +352,65 @@ export function createKitchenWaterSystem(
     group,
     getBasinLevel: () => basinLevel,
     getEffectiveFlow: () => effectiveFlow,
+    getEffectiveTemp: () => effectiveTemp,
+    addPourWater: (litresFrac: number, temp = 0.35) => {
+      const addH = THREE.MathUtils.clamp(litresFrac, 0, 1) * 0.032
+      const prevH = basinLevel
+      basinLevel = Math.min(basin.overflowY - basin.floorY, basinLevel + addH)
+      if (basinLevel > 0.001) {
+        basinTemp = (basinTemp * prevH + temp * addH) / (prevH + addH)
+      }
+      wetness = Math.min(1, wetness + 0.35)
+    },
+    spawnSpill: (origin, amount01, targetSurfaceY, landingKind, vx = 0, vz = 0) => {
+      const count = Math.max(4, Math.min(20, Math.round(amount01 * 24)))
+      for (let i = 0; i < count; i++) {
+        const sd = spillDrops[spillSpawnIdx++ % SPILL_DROP_COUNT]
+        const ang = Math.random() * Math.PI * 2
+        const spread = 0.04 + Math.random() * 0.14
+        sd.x = origin.x + (Math.random() - 0.5) * 0.018
+        sd.y = origin.y + (Math.random() - 0.5) * 0.012
+        sd.z = origin.z + (Math.random() - 0.5) * 0.018
+        sd.vx = vx * 0.35 + Math.cos(ang) * spread
+        sd.vy = -0.05 + Math.random() * 0.16
+        sd.vz = vz * 0.35 + Math.sin(ang) * spread
+        sd.targetY = targetSurfaceY
+        sd.landingKind = landingKind
+        sd.life = 0.001
+        sd.maxLife = 0.95
+        sd.scale = 0.85 + Math.random() * 0.85
+      }
+    },
+    wipePuddlesNear: (x, y, z, radius) => {
+      let wiped = false
+      for (const p of puddles) {
+        if (p.life > 0 && Math.abs(p.y - y) < 0.06 && Math.hypot(p.x - x, p.z - z) < radius + p.size * 0.08) {
+          p.life = 0
+          p.size = 0
+          p.targetSize = 0
+          p.mesh.visible = false
+          wiped = true
+        }
+      }
+      return wiped
+    },
     update: (ctx) => {
       const dt = Math.min(0.05, Math.max(0.001, ctx.dt))
       time += dt
 
-      // Under-sink shut-off valve logic!
-      const coldAvail = ctx.coldValveOpen ? 1 - ctx.waterTemp : 0
-      const hotAvail = ctx.hotValveOpen ? ctx.waterTemp : 0
-      const valveFactor = !ctx.coldValveOpen && !ctx.hotValveOpen ? 0 : Math.min(1, coldAvail + hotAvail + (ctx.coldValveOpen || ctx.hotValveOpen ? 0.25 : 0))
-      const targetFlow = ctx.requestedFlow * (ctx.coldValveOpen || ctx.hotValveOpen ? Math.max(0.15, valveFactor) : 0)
+      // Authentic physical cold/hot mixing & under-sink shut-off valve logic!
+      // Shutting off Hot cuts hot flow to exact 0; shutting off Cold cuts cold flow to exact 0.
+      const coldAvail = ctx.coldValveOpen ? Math.max(0, 1 - ctx.waterTemp) : 0
+      const hotAvail = ctx.hotValveOpen ? Math.max(0, ctx.waterTemp) : 0
+      const mixTotal = coldAvail + hotAvail
+      const targetFlow = ctx.requestedFlow * mixTotal
+      if (mixTotal > 0.001) {
+        effectiveTemp = hotAvail / mixTotal
+      } else {
+        effectiveTemp = 0
+      }
       const prevFlow = effectiveFlow
-      effectiveFlow += (targetFlow - effectiveFlow) * Math.min(1, dt * 8)
+      effectiveFlow += (targetFlow - effectiveFlow) * Math.min(1, dt * 8.5)
       if (targetFlow === 0 && effectiveFlow < 0.004) effectiveFlow = 0
 
       // Trigger trailing drips when tap closes
@@ -363,20 +534,28 @@ export function createKitchenWaterSystem(
       dropletInst.visible = activeDrops > 0
       if (activeDrops > 0) dropletInst.instanceMatrix.needsUpdate = true
 
-      // Vessel filling + Basin filling / overflow / draining
+      // Vessel filling + Basin filling / thermal mixing / overflow / draining
       if (streamImpacting && effectiveFlow > 0.01) {
+        let added = 0
         if (hitVessel) {
           ctx.underSpoutVessel!.addFill(effectiveFlow * 0.28 * dt)
           // Overflow from full vessel spills into basin!
           if (ctx.underSpoutVessel!.fillLevel >= 0.98) {
-            basinLevel += effectiveFlow * 0.016 * dt
+            added = effectiveFlow * 0.016 * dt
           }
         } else {
-          basinLevel += effectiveFlow * 0.024 * dt
+          added = effectiveFlow * 0.024 * dt
+        }
+        if (added > 0) {
+          const prevLvl = basinLevel
+          basinLevel += added
+          basinTemp = (basinTemp * prevLvl + effectiveTemp * added) / Math.max(1e-5, prevLvl + added)
         }
         wetness = Math.min(1, wetness + effectiveFlow * 0.22 * dt)
       } else {
         wetness = Math.max(0, wetness - 0.025 * dt)
+        // Standing warm basin water cools gradually toward room temp (0.25)
+        basinTemp += (0.25 - basinTemp) * Math.min(1, dt * 0.05)
       }
 
       const maxLevel = basin.overflowY - basin.floorY // stops cleanly at overflow slot!
@@ -454,10 +633,12 @@ export function createKitchenWaterSystem(
       splashInst.visible = activeSplashes > 0
       if (activeSplashes > 0) splashInst.instanceMatrix.needsUpdate = true
 
-      // Hot water rising steam wisps!
-      const isHot = ctx.hotValveOpen && ctx.waterTemp > 0.52 && (effectiveFlow > 0.06 || basinLevel > 0.03)
-      if (isHot) {
-        steamTimer += dt * (2.5 + ctx.waterTemp * 5.0)
+      // Hot water rising steam wisps (driven by TRUE effective stream temperature OR hot standing basin water!)
+      const streamHot = effectiveFlow > 0.06 && effectiveTemp > 0.54
+      const poolHot = basinLevel > 0.025 && basinTemp > 0.54
+      const steamHeat = Math.max(streamHot ? effectiveTemp : 0, poolHot ? basinTemp : 0)
+      if (steamHeat > 0.54) {
+        steamTimer += dt * (2.5 + steamHeat * 5.2)
         if (steamTimer >= 1) {
           steamTimer = 0
           const st = steams[steamSpawnIdx++ % STEAM_COUNT]
@@ -501,6 +682,54 @@ export function createKitchenWaterSystem(
       steamInst.visible = activeSteam > 0
       if (activeSteam > 0) steamInst.instanceMatrix.needsUpdate = true
 
+      // Update cup spill / pour droplets falling under gravity & forming glossy puddles on impact!
+      let activeSpills = 0
+      for (let i = 0; i < SPILL_DROP_COUNT; i++) {
+        const sd = spillDrops[i]
+        if (sd.life > 0) {
+          sd.life += dt
+          sd.vy -= 9.81 * dt
+          sd.x += sd.vx * dt
+          sd.y += sd.vy * dt
+          sd.z += sd.vz * dt
+          if (sd.y <= sd.targetY || sd.life >= sd.maxLife) {
+            if (sd.landingKind === 'puddle') {
+              addOrGrowPuddle(sd.x, sd.targetY, sd.z, 0.12)
+            } else if (sd.landingKind === 'sink') {
+              basinLevel = Math.min(basin.overflowY - basin.floorY, basinLevel + 0.0012)
+              wetness = Math.min(1, wetness + 0.06)
+            }
+            sd.life = 0
+            pVec.set(0, -10, 0)
+            sVec.set(0, 0, 0)
+          } else {
+            activeSpills++
+            pVec.set(sd.x, sd.y, sd.z)
+            sVec.set(sd.scale * 0.9, sd.scale * 1.55, sd.scale * 0.9)
+          }
+        } else {
+          pVec.set(0, -10, 0)
+          sVec.set(0, 0, 0)
+        }
+        m4.compose(pVec, qId, sVec)
+        spillInst.setMatrixAt(i, m4)
+      }
+      spillInst.visible = activeSpills > 0
+      if (activeSpills > 0) spillInst.instanceMatrix.needsUpdate = true
+
+      // Animate & slowly evaporate wet counter/floor puddles
+      let activePuddles = 0
+      for (const p of puddles) {
+        if (p.life > 0) {
+          activePuddles++
+          p.life = Math.max(0, p.life - dt)
+          const fade = Math.min(1, p.life / 4.0)
+          p.size += (p.targetSize * fade - p.size) * Math.min(1, dt * 6)
+          p.mesh.scale.set(p.size, 1, p.size * 0.86)
+          if (p.life <= 0.01) p.mesh.visible = false
+        }
+      }
+
       // Stone counter wet darkening around sink + dynamic WebAudio acoustics
       surf.updateStoneWetness(wetness)
       const surfaceKind = hitVessel ? 'vessel' : basinLevel > 0.012 ? 'water' : 'stone'
@@ -510,11 +739,13 @@ export function createKitchenWaterSystem(
         ctx.underSpoutVessel?.fillLevel ?? 0
       )
 
-      return effectiveFlow > 0.002 || basinLevel > 0.002 || activeDrops > 0 || activeSplashes > 0 || activeSteam > 0
+      return effectiveFlow > 0.002 || basinLevel > 0.002 || activeDrops > 0 || activeSplashes > 0 || activeSteam > 0 || activeSpills > 0 || activePuddles > 0
     },
     dispose: () => {
       streamNorm.dispose()
       basinNorm.dispose()
+      steamTex.dispose()
+      puddleTex.dispose()
       for (const g of geos) g.dispose()
       for (const m of mats) m.dispose()
     },

@@ -1,9 +1,13 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { CameraViewId, LAYOUT, LightMood, QualityTier, prefersReducedMotion } from '../state'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { CameraViewId, LightMood, QualityTier, prefersReducedMotion } from '../state'
 import { KitchenSurfaceTextures } from '../textures/surfaces'
-import { createBevelledBox } from '../kitchen/geometry'
+import { CottageRoomHandle, createCottageRoom } from './cottageRoom'
 
 export interface CameraPreset {
   pos: THREE.Vector3
@@ -12,28 +16,32 @@ export interface CameraPreset {
 
 export const CAMERA_PRESETS: Record<CameraViewId, CameraPreset> = {
   photo: {
-    pos: new THREE.Vector3(LAYOUT.camera.position[0], 1.22, 5.75),
-    target: new THREE.Vector3(LAYOUT.camera.target[0], 1.13, LAYOUT.camera.target[2]),
+    pos: new THREE.Vector3(0.0, 1.24, 4.68),
+    target: new THREE.Vector3(0.0, 1.18, 0.15),
+  },
+  room: {
+    pos: new THREE.Vector3(1.62, 1.46, 3.88),
+    target: new THREE.Vector3(-0.22, 1.18, 0.35),
   },
   sink: {
-    pos: new THREE.Vector3(0.36, 1.15, 1.46),
-    target: new THREE.Vector3(0.33, 0.86, 0.25),
+    pos: new THREE.Vector3(0.36, 1.15, 1.42),
+    target: new THREE.Vector3(0.32, 0.87, 0.24),
   },
   upper: {
-    pos: new THREE.Vector3(0.0, 1.62, 2.35),
+    pos: new THREE.Vector3(0.0, 1.62, 2.25),
     target: new THREE.Vector3(0.0, 1.60, 0.16),
   },
   undersink: {
-    pos: new THREE.Vector3(0.36, 0.44, 1.62),
-    target: new THREE.Vector3(0.35, 0.34, 0.22),
+    pos: new THREE.Vector3(0.36, 0.44, 1.56),
+    target: new THREE.Vector3(0.35, 0.35, 0.22),
   },
   drawers: {
-    pos: new THREE.Vector3(-0.20, 0.96, 1.88),
+    pos: new THREE.Vector3(-0.22, 0.96, 1.82),
     target: new THREE.Vector3(-0.14, 0.56, 0.36),
   },
   artwork: {
-    pos: new THREE.Vector3(0.0, 1.56, 1.70),
-    target: new THREE.Vector3(0.0, 1.58, 0.30),
+    pos: new THREE.Vector3(0.0, 1.54, 1.65),
+    target: new THREE.Vector3(0.0, 1.56, 0.30),
   },
 }
 
@@ -42,10 +50,12 @@ export interface KitchenSceneHandle {
   camera: THREE.PerspectiveCamera
   renderer: THREE.WebGLRenderer
   controls: OrbitControls
+  cottageRoom: CottageRoomHandle
   setQuality: (quality: QualityTier) => void
-  setLightMood: (mood: LightMood, dt: number) => boolean
+  setLightMood: (mood: LightMood, dt: number, pendantOn: boolean, underLightOn: boolean) => boolean
   goToView: (view: CameraViewId, instant?: boolean) => void
   cancelGlide: () => void
+  walkBy: (fwd: number, strafe: number, yaw: number, fast: boolean, dt: number) => void
   update: (dt: number) => boolean
   render: () => void
   resize: () => void
@@ -73,14 +83,13 @@ export function createKitchenScene(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initialQuality === 'high' ? 2 : 1.5))
   renderer.setSize(width, height)
   renderer.outputColorSpace = THREE.SRGBColorSpace
-  // Neutral / AgX tone mapping keeps delicate chalky pastels rich and true without washing out!
   renderer.toneMapping = THREE.AgXToneMapping
-  renderer.toneMappingExposure = 1.04
+  renderer.toneMappingExposure = 1.02
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   container.appendChild(renderer.domElement)
 
-  const camera = new THREE.PerspectiveCamera(LAYOUT.camera.fovY, width / height, 0.05, 30)
+  const camera = new THREE.PerspectiveCamera(32, width / height, 0.05, 30)
   const initPose = CAMERA_PRESETS[initialView] ?? CAMERA_PRESETS.photo
   camera.position.copy(initPose.pos)
 
@@ -89,114 +98,72 @@ export function createKitchenScene(
   controls.enableDamping = true
   controls.dampingFactor = 0.075
   controls.enablePan = true
-  controls.panSpeed = 0.55
+  controls.panSpeed = 0.58
   controls.rotateSpeed = 0.65
-  // Orbit strictly limited to ±60° horizontally so orbiting never reveals empty wall edges!
-  controls.minAzimuthAngle = -Math.PI / 3
-  controls.maxAzimuthAngle = Math.PI / 3
-  controls.minPolarAngle = 0.25
-  controls.maxPolarAngle = Math.PI * 0.56
-  controls.minDistance = 0.75
-  controls.maxDistance = 6.8
+  controls.minAzimuthAngle = -Math.PI * 0.44
+  controls.maxAzimuthAngle = Math.PI * 0.44
+  controls.minPolarAngle = 0.18
+  controls.maxPolarAngle = Math.PI * 0.62
+  controls.minDistance = 0.68
+  controls.maxDistance = 4.95
   controls.update()
 
-  // Moderate PMREM RoomEnvironment for crisp porcelain, glass & brass reflections
+  // Moderate PMREM RoomEnvironment for crisp porcelain, glazed tile, glass & brass reflections
   const pmrem = new THREE.PMREMGenerator(renderer)
   const roomEnv = new RoomEnvironment()
   const envTarget = pmrem.fromScene(roomEnv, 0.04)
   scene.environment = envTarget.texture
-  scene.environmentIntensity = 0.44
+  scene.environmentIntensity = 0.42
   roomEnv.dispose()
   pmrem.dispose()
 
-  // --- ROOM ARCHITECTURE (Extended duck-egg plaster walls, white skirting, dark plank floor) ---
-  const geos: THREE.BufferGeometry[] = []
-  const mats: THREE.Material[] = []
+  // Full Provençal cottage kitchen architectural room (backsplash tile, window, beams, pendant, rug)
+  const cottageRoom = createCottageRoom(surf)
+  scene.add(cottageRoom.group)
 
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: surf.wallColor,
-    normalMap: surf.wallNormal,
-    normalScale: new THREE.Vector2(0.35, 0.35),
-    roughness: 0.90,
-    metalness: 0.0,
-  })
-  const skirtMat = new THREE.MeshStandardMaterial({
-    color: '#ebe6dc',
-    roughness: 0.52,
-    metalness: 0.0,
-  })
-  const floorMat = new THREE.MeshStandardMaterial({
-    map: surf.floorColor,
-    normalMap: surf.floorNormal,
-    roughnessMap: surf.floorRough,
-    normalScale: new THREE.Vector2(0.6, 0.6),
-    roughness: 1.0,
-    metalness: 0.04,
-  })
-  mats.push(wallMat, skirtMat, floorMat)
-
-  // Wide back wall (9 m × 4 m) + left & right wing walls so ±60° orbiting always sees continuous plaster!
-  const backWallGeo = new THREE.PlaneGeometry(9.0, 4.0)
-  backWallGeo.translate(0, 2.0, 0)
-  geos.push(backWallGeo)
-  const backWall = new THREE.Mesh(backWallGeo, wallMat)
-  backWall.receiveShadow = true
-  scene.add(backWall)
-
-  for (const sx of [-1, 1]) {
-    const sideWallGeo = new THREE.PlaneGeometry(5.5, 4.0)
-    sideWallGeo.rotateY(sx < 0 ? Math.PI / 2 : -Math.PI / 2)
-    sideWallGeo.translate(sx * 4.5, 2.0, 2.75)
-    geos.push(sideWallGeo)
-    const sw = new THREE.Mesh(sideWallGeo, wallMat)
-    sw.receiveShadow = true
-    scene.add(sw)
-  }
-
-  // Moulded white skirting baseboard along back wall (y = 0 .. 0.11 m)
-  const skirtGeo = createBevelledBox(9.0, 0.11, 0.018, 0.0025)
-  skirtGeo.translate(0, 0.055, 0.009)
-  geos.push(skirtGeo)
-  const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat)
-  skirtMesh.receiveShadow = true
-  scene.add(skirtMesh)
-
-  // Dark brown plank floor (y = 0)
-  const floorGeo = new THREE.PlaneGeometry(9.0, 6.0)
-  floorGeo.rotateX(-Math.PI / 2)
-  floorGeo.translate(0, 0, 3.0)
-  geos.push(floorGeo)
-  const floorMesh = new THREE.Mesh(floorGeo, floorMat)
-  floorMesh.receiveShadow = true
-  scene.add(floorMesh)
-
-  // --- SOFT UPPER-LEFT DAYLIGHT MATCHING THE REFERENCE PHOTO ---
-  const keyLight = new THREE.DirectionalLight('#fff8ec', 2.45)
-  keyLight.position.set(-2.4, 3.8, 3.2)
+  // --- LIGHTING (Sunlit Left Cottage Window + Soft Ambient Bounce + Moon/Sunset Moods) ---
+  const keyLight = new THREE.DirectionalLight('#fff5e4', 2.35)
+  keyLight.position.set(-3.2, 3.1, 2.4)
   keyLight.castShadow = true
   const sRes = initialQuality === 'high' ? 2048 : 1024
   keyLight.shadow.mapSize.set(sRes, sRes)
   keyLight.shadow.camera.near = 0.5
-  keyLight.shadow.camera.far = 11
-  keyLight.shadow.camera.left = -1.6
-  keyLight.shadow.camera.right = 1.6
-  keyLight.shadow.camera.top = 2.6
-  keyLight.shadow.camera.bottom = -0.3
-  keyLight.shadow.bias = -0.0004
-  keyLight.shadow.normalBias = 0.014
-  keyLight.shadow.radius = 3.2
+  keyLight.shadow.camera.far = 11.5
+  keyLight.shadow.camera.left = -2.2
+  keyLight.shadow.camera.right = 2.2
+  keyLight.shadow.camera.top = 2.8
+  keyLight.shadow.camera.bottom = -0.4
+  keyLight.shadow.bias = -0.00045
+  keyLight.shadow.normalBias = 0.018
+  keyLight.shadow.radius = 3.0
   scene.add(keyLight)
 
-  // Gentle cool-white studio bounce fill from right/floor to keep shadows clean & pastel-true
-  const hemiLight = new THREE.HemisphereLight('#eef5f6', '#7a6554', 0.68)
+  // Gentle right-side sky fill so shadowed cabinet recesses stay warm & legible in Day mode
+  const fillLight = new THREE.DirectionalLight('#dce9ec', 0.48)
+  fillLight.position.set(2.4, 2.2, 2.6)
+  scene.add(fillLight)
+
+  const hemiLight = new THREE.HemisphereLight('#eef5f4', '#6b5544', 0.62)
   scene.add(hemiLight)
 
-  // Warm ambient evening kitchen fill lamp (fades in smoothly in Evening mode)
-  const eveningLamp = new THREE.PointLight('#ffd29c', 0, 7.5, 1.5)
-  eveningLamp.position.set(1.2, 2.35, 1.65)
-  scene.add(eveningLamp)
+  // --- RESTRAINED POST-PROCESSING (High-threshold bloom only kisses pendant bulb & brass glints!) ---
+  const pr = renderer.getPixelRatio()
+  const composerRT = new THREE.WebGLRenderTarget(
+    Math.max(1, Math.floor(width * pr)),
+    Math.max(1, Math.floor(height * pr)),
+    { type: THREE.HalfFloatType, samples: initialQuality === 'high' ? 4 : 0 }
+  )
+  const composer = new EffectComposer(renderer, composerRT)
+  composer.setPixelRatio(pr)
+  composer.setSize(width, height)
+  composer.addPass(new RenderPass(scene, camera))
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width * pr, height * pr), 0.10, 0.32, 1.28)
+  composer.addPass(bloomPass)
+  composer.addPass(new OutputPass())
 
-  // --- CAMERA GLIDE & MOOD CROSS-FADE STATE ---
+  let currentQuality: QualityTier = initialQuality
+
+  // --- CAMERA GLIDE, WALKING & 3-MODE LIGHTING STATE ---
   let gliding = false
   let glideT = 0
   const glideFromPos = new THREE.Vector3()
@@ -204,46 +171,105 @@ export function createKitchenScene(
   const glideFromTarget = new THREE.Vector3()
   const glideToTarget = new THREE.Vector3()
 
-  let eveningMix = 0
-  const dayKeyCol = new THREE.Color('#fff8ec')
-  const eveKeyCol = new THREE.Color('#7a95be')
+  let dayW = 1
+  let eveW = 0
+  let nightW = 0
+  const dayKeyCol = new THREE.Color('#fff5e4')
+  const eveKeyCol = new THREE.Color('#ffad66')
+  const nightKeyCol = new THREE.Color('#6f94c8')
+  const dayHemiSky = new THREE.Color('#eef5f4')
+  const eveHemiSky = new THREE.Color('#d4a07e')
+  const nightHemiSky = new THREE.Color('#2c4466')
+  const dayHemiGnd = new THREE.Color('#6b5544')
+  const eveHemiGnd = new THREE.Color('#3b271c')
+  const nightHemiGnd = new THREE.Color('#141820')
   const dayBg = new THREE.Color('#9db7b6')
-  const eveBg = new THREE.Color('#27353d')
+  const eveBg = new THREE.Color('#352d2b')
+  const nightBg = new THREE.Color('#0c121b')
+
+  const walkForward = new THREE.Vector3()
+  const walkRight = new THREE.Vector3()
+  const walkDelta = new THREE.Vector3()
+  const worldUp = new THREE.Vector3(0, 1, 0)
+
+  const clampInsideRoom = () => {
+    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -2.18, 2.18)
+    camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.16, 2.52)
+    camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0.64, 5.05)
+    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -1.8, 1.8)
+    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.12, 2.35)
+    controls.target.z = THREE.MathUtils.clamp(controls.target.z, 0.05, 4.2)
+  }
 
   return {
     scene,
     camera,
     renderer,
     controls,
+    cottageRoom,
 
     setQuality: (quality) => {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.5))
+      currentQuality = quality
+      const nextPr = Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.5)
+      renderer.setPixelRatio(nextPr)
+      composer.setPixelRatio(nextPr)
       const sm = quality === 'high' ? 2048 : 1024
       if (keyLight.shadow.mapSize.width !== sm) {
         keyLight.shadow.mapSize.set(sm, sm)
         keyLight.shadow.map?.dispose()
         keyLight.shadow.map = null
       }
+      const w = Math.max(1, container.clientWidth)
+      const h = Math.max(1, container.clientHeight)
+      composer.setSize(w, h)
+      bloomPass.resolution.set(Math.floor(w * nextPr), Math.floor(h * nextPr))
     },
 
-    setLightMood: (mood, dt) => {
-      const target = mood === 'evening' ? 1 : 0
-      if (Math.abs(target - eveningMix) < 0.001) {
-        eveningMix = target
-        return false
-      }
-      const step = prefersReducedMotion() ? 1 : Math.min(1, dt * 3.5)
-      eveningMix += (target - eveningMix) * step
-      if (Math.abs(target - eveningMix) < 0.002) eveningMix = target
+    setLightMood: (mood, dt, pendantOn, underLightOn) => {
+      const tDay = mood === 'day' ? 1 : 0
+      const tEve = mood === 'evening' ? 1 : 0
+      const tNight = mood === 'night' ? 1 : 0
+      const step = prefersReducedMotion() ? 1 : Math.min(1, 1 - Math.exp(-4.5 * dt))
+      dayW += (tDay - dayW) * step
+      eveW += (tEve - eveW) * step
+      nightW += (tNight - nightW) * step
+      if (tDay === 1 && dayW > 0.996) { dayW = 1; eveW = 0; nightW = 0 }
+      else if (tEve === 1 && eveW > 0.996) { dayW = 0; eveW = 1; nightW = 0 }
+      else if (tNight === 1 && nightW > 0.996) { dayW = 0; eveW = 0; nightW = 1 }
 
-      keyLight.color.lerpColors(dayKeyCol, eveKeyCol, eveningMix)
-      keyLight.intensity = THREE.MathUtils.lerp(2.45, 0.45, eveningMix)
-      hemiLight.intensity = THREE.MathUtils.lerp(0.68, 0.22, eveningMix)
-      eveningLamp.intensity = THREE.MathUtils.lerp(0.0, 5.2, eveningMix)
-      scene.environmentIntensity = THREE.MathUtils.lerp(0.44, 0.16, eveningMix)
+      keyLight.color.setRGB(
+        dayKeyCol.r * dayW + eveKeyCol.r * eveW + nightKeyCol.r * nightW,
+        dayKeyCol.g * dayW + eveKeyCol.g * eveW + nightKeyCol.g * nightW,
+        dayKeyCol.b * dayW + eveKeyCol.b * eveW + nightKeyCol.b * nightW
+      )
+      keyLight.intensity = 2.35 * dayW + 0.85 * eveW + 0.16 * nightW
+      fillLight.intensity = 0.48 * dayW + 0.10 * eveW + 0.0 * nightW
+
+      hemiLight.color.setRGB(
+        dayHemiSky.r * dayW + eveHemiSky.r * eveW + nightHemiSky.r * nightW,
+        dayHemiSky.g * dayW + eveHemiSky.g * eveW + nightHemiSky.g * nightW,
+        dayHemiSky.b * dayW + eveHemiSky.b * eveW + nightHemiSky.b * nightW
+      )
+      hemiLight.groundColor.setRGB(
+        dayHemiGnd.r * dayW + eveHemiGnd.r * eveW + nightHemiGnd.r * nightW,
+        dayHemiGnd.g * dayW + eveHemiGnd.g * eveW + nightHemiGnd.g * nightW,
+        dayHemiGnd.b * dayW + eveHemiGnd.b * eveW + nightHemiGnd.b * nightW
+      )
+      hemiLight.intensity = 0.62 * dayW + 0.18 * eveW + 0.04 * nightW
+
+      const indoorGlow = (pendantOn ? 0.10 : 0) + (underLightOn ? 0.06 : 0)
+      scene.environmentIntensity = 0.42 * dayW + 0.16 * eveW + (0.03 + indoorGlow) * nightW
+      renderer.toneMappingExposure = 1.02 * dayW + 1.02 * eveW + 1.04 * nightW
+      bloomPass.strength = 0.06 * dayW + (0.12 + (pendantOn || underLightOn ? 0.06 : 0)) * (eveW + nightW)
+
       if (scene.background instanceof THREE.Color) {
-        scene.background.lerpColors(dayBg, eveBg, eveningMix)
+        scene.background.setRGB(
+          dayBg.r * dayW + eveBg.r * eveW + nightBg.r * nightW,
+          dayBg.g * dayW + eveBg.g * eveW + nightBg.g * nightW,
+          dayBg.b * dayW + eveBg.b * eveW + nightBg.b * nightW
+        )
       }
+      cottageRoom.setRoomMood(dayW, eveW, nightW)
       return true
     },
 
@@ -254,6 +280,7 @@ export function createKitchenScene(
         gliding = false
         camera.position.copy(preset.pos)
         controls.target.copy(preset.target)
+        clampInsideRoom()
         controls.update()
         return
       }
@@ -269,6 +296,31 @@ export function createKitchenScene(
       gliding = false
     },
 
+    walkBy: (fwd, strafe, yaw, fast, dt) => {
+      if (fwd !== 0 || strafe !== 0) {
+        gliding = false
+        camera.getWorldDirection(walkForward)
+        walkForward.y = 0
+        if (walkForward.lengthSq() > 1e-6) walkForward.normalize()
+        else walkForward.set(0, 0, -1)
+        walkRight.crossVectors(walkForward, worldUp).normalize()
+        const spd = fast ? 2.1 : 1.25
+        walkDelta.set(0, 0, 0).addScaledVector(walkForward, fwd).addScaledVector(walkRight, strafe)
+        if (walkDelta.lengthSq() > 1e-6) {
+          walkDelta.normalize().multiplyScalar(spd * dt)
+          camera.position.add(walkDelta)
+          controls.target.add(walkDelta)
+        }
+      }
+      if (yaw !== 0) {
+        gliding = false
+        walkDelta.subVectors(controls.target, camera.position)
+        walkDelta.applyAxisAngle(worldUp, yaw * 1.4 * dt)
+        controls.target.copy(camera.position).add(walkDelta)
+      }
+      clampInsideRoom()
+    },
+
     update: (dt) => {
       let moving = false
       if (gliding) {
@@ -280,16 +332,16 @@ export function createKitchenScene(
         if (glideT >= 1) gliding = false
       }
       controls.update()
-      // Keep camera cleanly above the plank floor & in front of the wall
-      camera.position.y = Math.max(0.14, camera.position.y)
-      camera.position.z = Math.max(0.62, camera.position.z)
-      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.12, 2.2)
-      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -1.2, 1.2)
+      clampInsideRoom()
       return moving
     },
 
     render: () => {
-      renderer.render(scene, camera)
+      if (currentQuality === 'high') {
+        composer.render()
+      } else {
+        renderer.render(scene, camera)
+      }
     },
 
     resize: () => {
@@ -298,18 +350,24 @@ export function createKitchenScene(
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
+      const curPr = renderer.getPixelRatio()
+      composer.setPixelRatio(curPr)
+      composer.setSize(w, h)
+      bloomPass.resolution.set(Math.floor(w * curPr), Math.floor(h * curPr))
     },
 
     capturePng: () => {
-      renderer.render(scene, camera)
+      if (currentQuality === 'high') composer.render()
+      else renderer.render(scene, camera)
       return renderer.domElement.toDataURL('image/png')
     },
 
     dispose: () => {
       controls.dispose()
+      composer.dispose()
+      composerRT.dispose()
       envTarget.dispose()
-      for (const g of geos) g.dispose()
-      for (const m of mats) m.dispose()
+      cottageRoom.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     },

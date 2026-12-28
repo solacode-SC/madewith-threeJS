@@ -8,6 +8,7 @@ export interface KitchenControlsCallbacks {
   onAddExtraItem: (kind: string) => void
   onRemoveSelected: () => void
   onRotateSelected: (dir: number) => void
+  onPourSelected: () => void
   onUndo: () => void
   onRedo: () => void
   onSavePng: () => void
@@ -15,13 +16,20 @@ export interface KitchenControlsCallbacks {
 }
 
 export interface KitchenControlsHandle {
-  sync: (s: Readonly<KitchenState>, selectedLabel: string | null, canUndo: boolean, canRedo: boolean) => void
+  sync: (
+    s: Readonly<KitchenState>,
+    selectedLabel: string | null,
+    canUndo: boolean,
+    canRedo: boolean,
+    canPour?: boolean
+  ) => void
   dismissHint: () => void
   dispose: () => void
 }
 
 const VIEWS: Array<{ id: CameraViewId; label: string }> = [
-  { id: 'photo', label: 'Photo' },
+  { id: 'photo', label: 'Hero' },
+  { id: 'room', label: 'Room' },
   { id: 'sink', label: 'Sink' },
   { id: 'upper', label: 'Upper' },
   { id: 'undersink', label: 'Under Sink' },
@@ -47,7 +55,7 @@ export function createKitchenControls(
   const hint = document.createElement('button')
   hint.type = 'button'
   hint.className = isCleanCapture ? 'hint-pill is-hidden' : 'hint-pill'
-  hint.textContent = 'Click/drag doors, drawers, tap or items · Scroll/Q/E rotate · W water'
+  hint.textContent = 'Click/drag doors, drawers, tap, lamp or items · WASD walk · L lamp · W water'
   mount.appendChild(hint)
   const dismissHint = () => hint.classList.add('is-hidden')
   hint.addEventListener('click', dismissHint)
@@ -94,11 +102,12 @@ export function createKitchenControls(
         <div class="row-3" style="margin-bottom:6px;">
           <button type="button" class="btn" data-r="rot-l">Rot Q</button>
           <button type="button" class="btn" data-r="rot-r">Rot E</button>
-          <button type="button" class="btn btn-danger" data-r="remove">Bin</button>
+          <button type="button" class="btn" data-r="pour">Pour F</button>
         </div>
-        <div class="row-2" style="margin-bottom:6px;">
+        <div class="row-3" style="margin-bottom:6px;">
           <button type="button" class="btn" data-r="undo">Undo</button>
           <button type="button" class="btn" data-r="redo">Redo</button>
+          <button type="button" class="btn btn-danger" data-r="remove">Bin</button>
         </div>
         <div class="row-3" data-r="extras"></div>
       </div>
@@ -113,7 +122,11 @@ export function createKitchenControls(
         <div class="row-3" style="margin-bottom:6px;">
           <button type="button" class="btn" data-r="day">Day</button>
           <button type="button" class="btn" data-r="evening">Evening</button>
-          <button type="button" class="btn" data-r="underlight">Under</button>
+          <button type="button" class="btn" data-r="night">Night</button>
+        </div>
+        <div class="row-2" style="margin-bottom:6px;">
+          <button type="button" class="btn" data-r="pendant">Pendant (L)</button>
+          <button type="button" class="btn" data-r="underlight">Under Bar (U)</button>
         </div>
         <div class="sec-label"><span>Sound Volume</span><span class="readout" data-r="vol-val">70%</span></div>
         <input type="range" min="0" max="100" step="1" data-r="vol" aria-label="Sound volume" />
@@ -139,6 +152,7 @@ export function createKitchenControls(
   const valvesBtn = q<HTMLButtonElement>('valves')
   const rotLBtn = q<HTMLButtonElement>('rot-l')
   const rotRBtn = q<HTMLButtonElement>('rot-r')
+  const pourBtn = q<HTMLButtonElement>('pour')
   const removeBtn = q<HTMLButtonElement>('remove')
   const undoBtn = q<HTMLButtonElement>('undo')
   const redoBtn = q<HTMLButtonElement>('redo')
@@ -146,6 +160,8 @@ export function createKitchenControls(
   const viewsWrap = q<HTMLElement>('views')
   const dayBtn = q<HTMLButtonElement>('day')
   const eveBtn = q<HTMLButtonElement>('evening')
+  const nightBtn = q<HTMLButtonElement>('night')
+  const pendantBtn = q<HTMLButtonElement>('pendant')
   const underBtn = q<HTMLButtonElement>('underlight')
   const volInput = q<HTMLInputElement>('vol')
   const volVal = q<HTMLElement>('vol-val')
@@ -183,6 +199,7 @@ export function createKitchenControls(
 
   rotLBtn.addEventListener('click', () => cb.onRotateSelected(-Math.PI / 8))
   rotRBtn.addEventListener('click', () => cb.onRotateSelected(Math.PI / 8))
+  pourBtn.addEventListener('click', () => cb.onPourSelected())
   removeBtn.addEventListener('click', () => cb.onRemoveSelected())
   undoBtn.addEventListener('click', () => cb.onUndo())
   redoBtn.addEventListener('click', () => cb.onRedo())
@@ -210,8 +227,22 @@ export function createKitchenControls(
     viewBtns.set(v.id, b)
   }
 
-  dayBtn.addEventListener('click', () => store.set('lightMood', 'day'))
-  eveBtn.addEventListener('click', () => store.set('lightMood', 'evening'))
+  dayBtn.addEventListener('click', () => {
+    store.set('lightMood', 'day')
+    store.set('pendantLight', false)
+    store.set('underCabinetLight', false)
+  })
+  eveBtn.addEventListener('click', () => {
+    store.set('lightMood', 'evening')
+    store.set('pendantLight', true)
+    store.set('underCabinetLight', true)
+  })
+  nightBtn.addEventListener('click', () => {
+    store.set('lightMood', 'night')
+    store.set('pendantLight', true)
+    store.set('underCabinetLight', true)
+  })
+  pendantBtn.addEventListener('click', () => store.set('pendantLight', !store.get().pendantLight))
   underBtn.addEventListener('click', () => store.set('underCabinetLight', !store.get().underCabinetLight))
   volInput.addEventListener('input', () => store.set('soundVolume', Number(volInput.value) / 100))
   qualityBtn.addEventListener('click', () => {
@@ -221,10 +252,19 @@ export function createKitchenControls(
   q('reset').addEventListener('click', () => cb.onReset())
 
   return {
-    sync: (s, selectedLabel, canUndo, canRedo) => {
+    sync: (s, selectedLabel, canUndo, canRedo, canPour = false) => {
       selEl.textContent = selectedLabel ? `Selected: ${selectedLabel}` : 'Click any door, tap or prop'
       flowInput.value = String(Math.round(s.tapFlow * 100))
-      flowVal.textContent = `${Math.round(s.tapFlow * 100)}%`
+      const noCold = !s.coldValveOpen && s.waterTemp < 0.05
+      const noHot = !s.hotValveOpen && s.waterTemp > 0.95
+      const bothClosed = !s.coldValveOpen && !s.hotValveOpen
+      flowVal.textContent = bothClosed
+        ? 'Valves Off'
+        : noHot
+          ? 'Hot Shut'
+          : noCold
+            ? 'Cold Shut'
+            : `${Math.round(s.tapFlow * 100)}%`
       tempInput.value = String(Math.round(s.waterTemp * 100))
       tempVal.textContent = s.waterTemp > 0.6 ? 'Hot' : s.waterTemp > 0.35 ? 'Warm' : 'Cold'
 
@@ -239,6 +279,7 @@ export function createKitchenControls(
       const hasSel = selectedLabel !== null
       rotLBtn.disabled = !hasSel
       rotRBtn.disabled = !hasSel
+      pourBtn.disabled = !canPour
       removeBtn.disabled = !hasSel
       undoBtn.disabled = !canUndo
       redoBtn.disabled = !canRedo
@@ -248,6 +289,8 @@ export function createKitchenControls(
       }
       dayBtn.classList.toggle('is-active', s.lightMood === 'day')
       eveBtn.classList.toggle('is-active', s.lightMood === 'evening')
+      nightBtn.classList.toggle('is-active', s.lightMood === 'night')
+      pendantBtn.classList.toggle('is-active', s.pendantLight)
       underBtn.classList.toggle('is-active', s.underCabinetLight)
 
       volInput.value = String(Math.round(s.soundVolume * 100))

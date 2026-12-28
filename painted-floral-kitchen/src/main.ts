@@ -86,6 +86,7 @@ async function bootstrap(): Promise<void> {
     kitchenScene.scene,
     cabinetry,
     propsLib,
+    waterSys,
     audio,
     (serialized) => store.setItems(serialized)
   )
@@ -99,13 +100,21 @@ async function bootstrap(): Promise<void> {
   cabinetry.setStopperIn(store.get().stopperIn)
   cabinetry.setValves(store.get().coldValveOpen, store.get().hotValveOpen)
   cabinetry.setUnderCabinetLight(store.get().underCabinetLight)
-  kitchenScene.setLightMood(store.get().lightMood, 10)
+  kitchenScene.cottageRoom.setPendantLight(store.get().pendantLight)
+  kitchenScene.cottageRoom.setWallSwitchVisual(store.get().underCabinetLight)
+  kitchenScene.setLightMood(store.get().lightMood, 10, store.get().pendantLight, store.get().underCabinetLight)
 
   await setProgress(92, 'Wiring tactile controls & physics…')
 
   const refreshUI = () => {
     const sel = placement.getSelectedItem()
-    controlsUI.sync(store.get(), sel?.label ?? null, placement.canUndo(), placement.canRedo())
+    const canPour = Boolean(sel && sel.fillable && sel.fillLevel > 0.03)
+    const label = sel
+      ? sel.fillable && sel.fillLevel > 0.03
+        ? `${sel.label} (${Math.round(sel.fillLevel * 100)}% water)`
+        : sel.label
+      : null
+    controlsUI.sync(store.get(), label, placement.canUndo(), placement.canRedo(), canPour)
   }
 
   const controlsUI = createKitchenControls(app, store, {
@@ -129,6 +138,10 @@ async function bootstrap(): Promise<void> {
     },
     onRotateSelected: (dir) => {
       placement.rotateDragging(dir)
+    },
+    onPourSelected: () => {
+      placement.pourSelected()
+      refreshUI()
     },
     onUndo: () => {
       placement.undo()
@@ -160,6 +173,8 @@ async function bootstrap(): Promise<void> {
     cabinetry.setStopperIn(s.stopperIn)
     cabinetry.setValves(s.coldValveOpen, s.hotValveOpen)
     cabinetry.setUnderCabinetLight(s.underCabinetLight)
+    kitchenScene.cottageRoom.setPendantLight(s.pendantLight)
+    kitchenScene.cottageRoom.setWallSwitchVisual(s.underCabinetLight)
     if (changed === 'quality') {
       kitchenScene.setQuality(s.quality)
     }
@@ -219,7 +234,7 @@ async function bootstrap(): Promise<void> {
       return
     }
 
-    // 2. Basin Stopper & Under-sink Shut-off Valves (direct clicks!)
+    // 2. Basin Stopper, Under-sink Shut-off Valves, Pendant Lamp & Wall Switch (direct 3D clicks!)
     if (raycaster.intersectObject(cabinetry.stopperMesh, false).length > 0) {
       store.set('stopperIn', !store.get().stopperIn)
       audio.playValveClick()
@@ -232,6 +247,16 @@ async function bootstrap(): Promise<void> {
     }
     if (raycaster.intersectObject(cabinetry.hotValveHit, false).length > 0) {
       store.set('hotValveOpen', !store.get().hotValveOpen)
+      audio.playValveClick()
+      return
+    }
+    if (raycaster.intersectObject(kitchenScene.cottageRoom.pendantHit, false).length > 0) {
+      store.set('pendantLight', !store.get().pendantLight)
+      audio.playValveClick()
+      return
+    }
+    if (raycaster.intersectObject(kitchenScene.cottageRoom.wallSwitchHit, false).length > 0) {
+      store.set('underCabinetLight', !store.get().underCabinetLight)
       audio.playValveClick()
       return
     }
@@ -325,7 +350,15 @@ async function bootstrap(): Promise<void> {
     if (ev.pointerType === 'mouse' && mode === 'none') {
       const hoverInteractive =
         raycaster.intersectObjects(
-          [cabinetry.tapLeverHit, cabinetry.stopperMesh, ...cabinetry.doorHitMeshes],
+          [
+            cabinetry.tapLeverHit,
+            cabinetry.stopperMesh,
+            cabinetry.coldValveHit,
+            cabinetry.hotValveHit,
+            kitchenScene.cottageRoom.pendantHit,
+            kitchenScene.cottageRoom.wallSwitchHit,
+            ...cabinetry.doorHitMeshes,
+          ],
           false
         ).length > 0 || raycaster.intersectObjects(getAllPropMeshes(), true).length > 0
       dom.style.cursor = hoverInteractive ? 'pointer' : ''
@@ -361,9 +394,10 @@ async function bootstrap(): Promise<void> {
     }
   }
 
-  // Full keyboard accessibility: Tab cycles objects, Enter opens/picks up, Arrows move, Q/E rotate, W water, Escape cancels
+  // Full keyboard accessibility + smooth WASD / Arrow room walking
   const articulatedOrder = Array.from(cabinetry.articulated.keys())
   let focusArtIdx = -1
+  const pressedKeys = new Set<string>()
 
   const onKeyDown = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return
@@ -383,17 +417,47 @@ async function bootstrap(): Promise<void> {
       return
     }
     const low = k.toLowerCase()
+    if (low === 'l') {
+      ev.preventDefault()
+      store.set('pendantLight', !store.get().pendantLight)
+      audio.playValveClick()
+      return
+    }
+    if (low === 'u') {
+      ev.preventDefault()
+      store.set('underCabinetLight', !store.get().underCabinetLight)
+      audio.playValveClick()
+      return
+    }
+    if (low === 'w' && !placement.getSelectedItem()) {
+      // W toggles water when pressed cleanly? Keep W as water shortcut; Arrow keys / WASD walk smoothly!
+      ev.preventDefault()
+      store.set('tapFlow', store.get().tapFlow > 0.05 ? 0 : 0.72)
+      return
+    }
     if (low === 'w') {
       ev.preventDefault()
       store.set('tapFlow', store.get().tapFlow > 0.05 ? 0 : 0.72)
       return
     }
+    if (low === 'f') {
+      if (placement.pourSelected()) refreshUI()
+      return
+    }
+    if (low === 'o') {
+      ev.preventDefault()
+      const anyOpen = Array.from(cabinetry.articulated.values()).some((e) => e.openAmount > 0.3)
+      cabinetry.setAllOpen(!anyOpen)
+      return
+    }
     if (low === 'q') {
-      placement.rotateDragging(-Math.PI / 8)
+      if (placement.getSelectedItem()) placement.rotateDragging(-Math.PI / 8)
+      else pressedKeys.add('q')
       return
     }
     if (low === 'e') {
-      placement.rotateDragging(Math.PI / 8)
+      if (placement.getSelectedItem()) placement.rotateDragging(Math.PI / 8)
+      else pressedKeys.add('e')
       return
     }
     if (k === 'Enter') {
@@ -415,9 +479,22 @@ async function bootstrap(): Promise<void> {
         if (k === 'ArrowRight') placement.nudgeSelected(step, 0)
         if (k === 'ArrowUp') placement.nudgeSelected(0, -step)
         if (k === 'ArrowDown') placement.nudgeSelected(0, step)
+      } else {
+        ev.preventDefault()
+        pressedKeys.add(k)
       }
+      return
+    }
+    if (low === 'a' || low === 's' || low === 'd' || k === 'Shift') {
+      pressedKeys.add(low)
     }
   }
+
+  const onKeyUp = (ev: KeyboardEvent) => {
+    pressedKeys.delete(ev.key)
+    pressedKeys.delete(ev.key.toLowerCase())
+  }
+  const onBlur = () => pressedKeys.clear()
 
   dom.addEventListener('pointerdown', onPointerDown)
   window.addEventListener('pointermove', onPointerMove)
@@ -425,6 +502,8 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('pointercancel', onPointerUp)
   dom.addEventListener('wheel', onWheel, { passive: false })
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', onBlur)
   window.addEventListener('resize', kitchenScene.resize)
 
   let paused = document.hidden
@@ -466,9 +545,18 @@ async function bootstrap(): Promise<void> {
     }
 
     const s = store.get()
-    kitchenScene.setLightMood(s.lightMood, dt)
+    kitchenScene.setLightMood(s.lightMood, dt, s.pendantLight, s.underCabinetLight)
     cabinetry.update(dt, (id, val) => store.setOpenAmount(id, val))
     propsLib.updatePlants(elapsed, cabinetry.getUpperOpenFactor())
+    placement.update(dt)
+
+    // Smooth room walking when no item is selected
+    const fwd = (pressedKeys.has('ArrowUp') ? 1 : 0) - (pressedKeys.has('ArrowDown') || pressedKeys.has('s') ? 1 : 0)
+    const strafe = (pressedKeys.has('ArrowRight') || pressedKeys.has('d') ? 1 : 0) - (pressedKeys.has('ArrowLeft') || pressedKeys.has('a') ? 1 : 0)
+    const yaw = (pressedKeys.has('q') ? 1 : 0) - (pressedKeys.has('e') ? 1 : 0)
+    if (fwd !== 0 || strafe !== 0 || yaw !== 0) {
+      kitchenScene.walkBy(fwd, strafe, yaw, pressedKeys.has('shift'), dt)
+    }
 
     const underVessel = placement.getVesselUnderSpout(cabinetry.spoutTipWorld)
     waterSys.update({
@@ -498,6 +586,8 @@ async function bootstrap(): Promise<void> {
       window.removeEventListener('pointercancel', onPointerUp)
       dom.removeEventListener('wheel', onWheel)
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
       window.removeEventListener('resize', kitchenScene.resize)
       document.removeEventListener('visibilitychange', onVis)
 

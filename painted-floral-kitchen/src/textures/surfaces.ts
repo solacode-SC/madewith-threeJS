@@ -37,6 +37,13 @@ export interface KitchenSurfaceTextures {
   brassColor: THREE.CanvasTexture
   brassRough: THREE.CanvasTexture
   waterNormal: THREE.DataTexture
+  tileColor: THREE.CanvasTexture
+  tileNormal: THREE.DataTexture
+  tileRough: THREE.CanvasTexture
+  beadboardColor: THREE.CanvasTexture
+  beadboardNormal: THREE.DataTexture
+  rugColor: THREE.CanvasTexture
+  rugNormal: THREE.DataTexture
   paintBasePink: DistressedPaintMaps
   paintUpperWhite: DistressedPaintMaps
   paintWhiteWashB1: DistressedPaintMaps
@@ -533,6 +540,174 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   wnh.putImageData(wnHi, 0, 0)
   const waterNormal = heightCanvasToNormalTexture(wnH, 2.2, true, true)
 
+  // --- 8b. HAND-GLAZED CREAM ZELLIGE / SUBWAY BACKSPLASH TILE ---
+  const tlSz = Math.min(512, texSize)
+  const tlC = document.createElement('canvas')
+  const tlH = document.createElement('canvas')
+  const tlR = document.createElement('canvas')
+  for (const c of [tlC, tlH, tlR]) {
+    c.width = tlSz
+    c.height = tlSz
+  }
+  const tlc = tlC.getContext('2d')!
+  const tlh = tlH.getContext('2d')!
+  const tlr = tlR.getContext('2d')!
+  const tlCi = tlc.createImageData(tlSz, tlSz)
+  const tlHi = tlh.createImageData(tlSz, tlSz)
+  const tlRi = tlr.createImageData(tlSz, tlSz)
+  const tileCols = 6
+  const tileRows = 10
+  const tileRng = createRng(5201)
+  const tileShades = Array.from({ length: tileCols * tileRows * 2 }, () => 0.93 + tileRng() * 0.11)
+  const tileWarmth = Array.from({ length: tileCols * tileRows * 2 }, () => (tileRng() - 0.5) * 10)
+  for (let y = 0; y < tlSz; y++) {
+    const v = y / tlSz
+    const row = Math.min(tileRows - 1, Math.floor(v * tileRows))
+    const ly = (v * tileRows) % 1
+    const shift = row % 2 === 0 ? 0 : 0.5 / tileCols
+    for (let x = 0; x < tlSz; x++) {
+      const u = (x / tlSz + shift) % 1
+      const col = Math.min(tileCols - 1, Math.floor(u * tileCols))
+      const lx = (u * tileCols) % 1
+      const grout = lx < 0.032 || lx > 0.968 || ly < 0.052 || ly > 0.948
+      const edgeBevel = Math.min(lx, 1 - lx, ly * 0.7, (1 - ly) * 0.7)
+      const ripple = periodicFbm2D(u, v, 10, 16, 3, 5233)
+      const tid = row * tileCols + col
+      const sh = tileShades[tid] * (0.96 + ripple * 0.07)
+      const warm = tileWarmth[tid]
+      const i = (y * tlSz + x) * 4
+      if (grout) {
+        tlCi.data[i] = 176
+        tlCi.data[i + 1] = 170
+        tlCi.data[i + 2] = 158
+        tlHi.data[i] = 35
+        tlHi.data[i + 1] = 35
+        tlHi.data[i + 2] = 35
+        tlRi.data[i] = 235
+        tlRi.data[i + 1] = 235
+        tlRi.data[i + 2] = 235
+      } else {
+        tlCi.data[i] = Math.min(255, Math.round((238 + warm) * sh))
+        tlCi.data[i + 1] = Math.min(255, Math.round((233 + warm * 0.6) * sh))
+        tlCi.data[i + 2] = Math.min(255, Math.round((222 - warm * 0.4) * sh))
+        const bevelH = Math.min(1, edgeBevel / 0.10)
+        const hv = Math.round(135 + bevelH * 75 + (ripple - 0.5) * 28)
+        tlHi.data[i] = hv
+        tlHi.data[i + 1] = hv
+        tlHi.data[i + 2] = hv
+        const rv = Math.round((0.14 + (1 - ripple) * 0.09) * 255)
+        tlRi.data[i] = rv
+        tlRi.data[i + 1] = rv
+        tlRi.data[i + 2] = rv
+      }
+      tlCi.data[i + 3] = 255
+      tlHi.data[i + 3] = 255
+      tlRi.data[i + 3] = 255
+    }
+  }
+  tlc.putImageData(tlCi, 0, 0)
+  tlh.putImageData(tlHi, 0, 0)
+  tlr.putImageData(tlRi, 0, 0)
+  const tileColor = createCanvasTexture(tlC, true, THREE.RepeatWrapping, THREE.RepeatWrapping)
+  const tileNormal = heightCanvasToNormalTexture(tlH, 1.35, true, true)
+  const tileRough = createCanvasTexture(tlR, false, THREE.RepeatWrapping, THREE.RepeatWrapping)
+
+  // --- 8c. PAINTED CREAM TONGUE-AND-GROOVE BEADBOARD (Cabinet interiors & cottage wainscoting) ---
+  const bbSz = Math.min(512, texSize)
+  const bbC = document.createElement('canvas')
+  const bbH = document.createElement('canvas')
+  bbC.width = bbSz
+  bbC.height = bbSz
+  bbH.width = bbSz
+  bbH.height = bbSz
+  const bbc = bbC.getContext('2d')!
+  const bbh = bbH.getContext('2d')!
+  const bbCi = bbc.createImageData(bbSz, bbSz)
+  const bbHi = bbh.createImageData(bbSz, bbSz)
+  const slats = 12
+  for (let y = 0; y < bbSz; y++) {
+    const v = y / bbSz
+    for (let x = 0; x < bbSz; x++) {
+      const u = x / bbSz
+      const slatIdx = Math.floor(u * slats)
+      const lx = (u * slats) % 1
+      const groove = lx < 0.055 || lx > 0.945
+      const bead = lx > 0.055 && lx < 0.14
+      const grain = periodicFbm2D(u + slatIdx * 0.19, v, 18, 4, 2, 6113 + slatIdx * 7)
+      const slatTone = 0.95 + ((slatIdx * 37) % 11) * 0.006
+      const shade = groove ? 0.76 : bead ? 1.03 : slatTone * (0.95 + grain * 0.08)
+      const i = (y * bbSz + x) * 4
+      bbCi.data[i] = Math.min(255, Math.round(230 * shade))
+      bbCi.data[i + 1] = Math.min(255, Math.round(218 * shade))
+      bbCi.data[i + 2] = Math.min(255, Math.round(199 * shade))
+      bbCi.data[i + 3] = 255
+      const hv = groove ? 42 : bead ? 215 : Math.round(150 + (grain - 0.5) * 20)
+      bbHi.data[i] = hv
+      bbHi.data[i + 1] = hv
+      bbHi.data[i + 2] = hv
+      bbHi.data[i + 3] = 255
+    }
+  }
+  bbc.putImageData(bbCi, 0, 0)
+  bbh.putImageData(bbHi, 0, 0)
+  const beadboardColor = createCanvasTexture(bbC, true, THREE.RepeatWrapping, THREE.RepeatWrapping)
+  const beadboardNormal = heightCanvasToNormalTexture(bbH, 1.4, true, true)
+
+  // --- 8d. WOVEN BRAIDED JUTE & SAGE-FLORAL COTTAGE RUNNER RUG ---
+  const rgSz = Math.min(512, texSize)
+  const rgC = document.createElement('canvas')
+  const rgH = document.createElement('canvas')
+  rgC.width = rgSz
+  rgC.height = rgSz
+  rgH.width = rgSz
+  rgH.height = rgSz
+  const rgc = rgC.getContext('2d')!
+  const rgh = rgH.getContext('2d')!
+  const rgCi = rgc.createImageData(rgSz, rgSz)
+  const rgHi = rgh.createImageData(rgSz, rgSz)
+  for (let y = 0; y < rgSz; y++) {
+    const v = y / rgSz
+    for (let x = 0; x < rgSz; x++) {
+      const u = x / rgSz
+      const borderD = Math.min(u, 1 - u, v * 1.45, (1 - v) * 1.45)
+      const weave =
+        (Math.sin(u * Math.PI * 110 + (y % 4)) * 0.5 + 0.5) * 0.55 +
+        (Math.sin(v * Math.PI * 52) * 0.5 + 0.5) * 0.45
+      const n = periodicFbm2D(u, v, 16, 16, 2, 7019)
+      let r = 208
+      let g = 191
+      let b = 160
+      if (borderD < 0.045) {
+        r = 148
+        g = 168
+        b = 162
+      } else if (borderD > 0.075 && borderD < 0.115) {
+        r = 188
+        g = 140
+        b = 132
+      } else if (borderD > 0.125 && borderD < 0.145) {
+        r = 216
+        g = 178
+        b = 112
+      }
+      const s = 0.84 + weave * 0.22 + (n - 0.5) * 0.08
+      const i = (y * rgSz + x) * 4
+      rgCi.data[i] = Math.min(255, Math.round(r * s))
+      rgCi.data[i + 1] = Math.min(255, Math.round(g * s))
+      rgCi.data[i + 2] = Math.min(255, Math.round(b * s))
+      rgCi.data[i + 3] = 255
+      const hv = Math.round(90 + weave * 140)
+      rgHi.data[i] = hv
+      rgHi.data[i + 1] = hv
+      rgHi.data[i + 2] = hv
+      rgHi.data[i + 3] = 255
+    }
+  }
+  rgc.putImageData(rgCi, 0, 0)
+  rgh.putImageData(rgHi, 0, 0)
+  const rugColor = createCanvasTexture(rgC, true, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
+  const rugNormal = heightCanvasToNormalTexture(rgH, 1.5, false, false)
+
   // --- 9. DISTRESSED FURNITURE PAINT FINISHES (UNIQUE SEED PER SURFACE) ---
   const paintBasePink = createDistressedPaintMaps(paintRes, 4101, PALETTE.basePink, { edgeWear: 0.48, whiteDryBrush: 0.16 })
   const paintUpperWhite = createDistressedPaintMaps(paintRes, 4201, PALETTE.chalkWhite, { edgeWear: 0.52, whiteDryBrush: 0.35 })
@@ -564,6 +739,13 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
     brassColor,
     brassRough,
     waterNormal,
+    tileColor,
+    tileNormal,
+    tileRough,
+    beadboardColor,
+    beadboardNormal,
+    rugColor,
+    rugNormal,
   ]
   const allPaint = [
     paintBasePink,
@@ -599,6 +781,13 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
     brassColor,
     brassRough,
     waterNormal,
+    tileColor,
+    tileNormal,
+    tileRough,
+    beadboardColor,
+    beadboardNormal,
+    rugColor,
+    rugNormal,
     paintBasePink,
     paintUpperWhite,
     paintWhiteWashB1,

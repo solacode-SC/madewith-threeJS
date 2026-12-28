@@ -79,7 +79,7 @@ export function createRoomScene(
   renderer.setSize(width, height)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.AgXToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 0.98
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   container.appendChild(renderer.domElement)
@@ -114,8 +114,8 @@ export function createRoomScene(
   const bulbWorldY = TABLE_TOP_Y + 0.50 // 1.25 m
   const warmColor = kelvinToColor(2700)
 
-  // 1. Main warm incandescent lamp bulb PointLight (~470 lumens, decay 2, soft shadows)
-  const mainLampLight = new THREE.PointLight(warmColor, 38, 7.5, 2)
+  // 1. Main warm incandescent lamp bulb PointLight (physically balanced so porcelain, silk & plaster never clip)
+  const mainLampLight = new THREE.PointLight(warmColor, 3.3, 7.5, 2)
   mainLampLight.position.set(0, bulbWorldY, TABLE_CENTER_Z)
   mainLampLight.castShadow = true
   mainLampLight.shadow.mapSize.set(
@@ -129,14 +129,14 @@ export function createRoomScene(
   mainLampLight.shadow.camera.far = 5.5
   scene.add(mainLampLight)
 
-  // 2. Weak unshadowed PointLight simulating warm glow diffusing through the silk shade
-  const silkDiffLight = new THREE.PointLight(warmColor, 8.0, 6.8, 2)
+  // 2. Soft unshadowed PointLight simulating warm glow diffusing gently through the silk shade
+  const silkDiffLight = new THREE.PointLight(warmColor, 0.95, 6.8, 2)
   silkDiffLight.position.set(0, bulbWorldY + 0.04, TABLE_CENTER_Z + 0.05)
   silkDiffLight.castShadow = false
   scene.add(silkDiffLight)
 
   // 2b. Lamp-driven indirect warm room radiosity bounce (strictly 0 when lamp is OFF!)
-  const lampBounceLight = new THREE.HemisphereLight('#ffd08e', '#382214', 0.20)
+  const lampBounceLight = new THREE.HemisphereLight('#ffd08e', '#382214', 0.24)
   scene.add(lampBounceLight)
 
   // 3. Cool Moonlight (shifts to sunlit daylight) shining through the left ice-crack lattice window
@@ -172,7 +172,7 @@ export function createRoomScene(
   const renderPass = new RenderPass(scene, camera)
   composer.addPass(renderPass)
 
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.18, 0.45, 1.06)
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.10, 0.32, 1.32)
   composer.addPass(bloomPass)
 
   const outputPass = new OutputPass()
@@ -249,18 +249,18 @@ export function createRoomScene(
       scratchSilkCol.copy(scratchLampCol).lerp(silkTintCol, 0.25)
 
       // Gentle human eye-adaptation boost in pitch-black Night mode while keeping exact 0 when off!
-      const nightBoost = 1 + 0.14 * nightW
+      const nightBoost = 1 + 0.22 * nightW
       mainLampLight.color.copy(scratchLampCol)
-      mainLampLight.intensity = 44.0 * luminousFlux * nightBoost
+      mainLampLight.intensity = 3.3 * luminousFlux * nightBoost
 
       silkDiffLight.color.copy(scratchSilkCol)
-      silkDiffLight.intensity = 8.4 * luminousFlux * nightBoost
+      silkDiffLight.intensity = 0.95 * luminousFlux * nightBoost
 
       lampBounceLight.color.copy(scratchSilkCol)
-      lampBounceLight.intensity = 0.22 * luminousFlux * (0.65 + 0.35 * nightW)
+      lampBounceLight.intensity = 0.28 * luminousFlux * (0.65 + 0.35 * nightW)
 
       // Zero bloom when dark in Night mode; restrained sparkle strictly on bulb/porcelain glints when lit
-      bloomPass.strength = 0.03 * (1 - nightW) + 0.22 * silkGlow
+      bloomPass.strength = 0.015 * (1 - nightW) + 0.10 * silkGlow
     },
 
     setRoomLighting: (nightW, eveningW, daylightW, lampFlux) => {
@@ -278,7 +278,7 @@ export function createRoomScene(
         eveningMoonCol.g * eveningW + daySunCol.g * daylightW,
         eveningMoonCol.b * eveningW + daySunCol.b * daylightW
       )
-      moonLight.intensity = 0.0 * nightW + 16.5 * eveningW + 34.0 * daylightW
+      moonLight.intensity = 0.0 * nightW + 10.5 * eveningW + 22.0 * daylightW
 
       // Ambient hemisphere & ceiling fill: EXACT 0.0 in true Night mode!
       hemiFill.color.setRGB(
@@ -291,14 +291,14 @@ export function createRoomScene(
         eveningHemiGnd.g * eveningW + dayHemiGnd.g * daylightW,
         eveningHemiGnd.b * eveningW + dayHemiGnd.b * daylightW
       )
-      hemiFill.intensity = 0.0 * nightW + 0.22 * eveningW + 0.85 * daylightW
+      hemiFill.intensity = 0.0 * nightW + 0.20 * eveningW + 0.72 * daylightW
 
-      ceilingFill.intensity = 0.0 * nightW + 1.9 * eveningW + 8.5 * daylightW
+      ceilingFill.intensity = 0.0 * nightW + 1.4 * eveningW + 5.8 * daylightW
 
       // Dynamic IBL: 0.0 in Night when OFF (total blackness!), subtle 0.14 * lampFlux reflections ONLY when lit!
-      const envBase = 0.0 * nightW + 0.20 * eveningW + 0.62 * daylightW
+      const envBase = 0.0 * nightW + 0.18 * eveningW + 0.54 * daylightW
       scene.environmentIntensity = envBase + 0.14 * lampFlux * nightW
-      renderer.toneMappingExposure = 1.12 * nightW + 1.08 * eveningW + 1.10 * daylightW
+      renderer.toneMappingExposure = 1.04 * nightW + 0.98 * eveningW + 1.00 * daylightW
     },
 
     goToView: (view, instant = false) => {
