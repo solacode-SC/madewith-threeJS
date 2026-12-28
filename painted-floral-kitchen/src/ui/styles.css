@@ -57,7 +57,7 @@ body,
   gap: 14px;
   padding: 24px;
   background: radial-gradient(circle at 50% 42%, #86a4a3 0%, #4b6162 78%);
-  transition: opacity 0.4s ease, visibility 0.4s ease;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
 }
 
 .loading-screen.is-hidden {

@@ -56,7 +56,7 @@ export function createKitchenWaterSystem(
   basin: { minX: number; maxX: number; minZ: number; maxZ: number; floorY: number; topY: number; overflowY: number },
   surf: KitchenSurfaceTextures,
   audio: KitchenAudio,
-  highQuality: boolean
+  _highQuality: boolean
 ): KitchenWaterHandle {
   const group = new THREE.Group()
   group.name = 'interactive-water-system'
@@ -73,31 +73,26 @@ export function createKitchenWaterSystem(
   basinNorm.needsUpdate = true
   basinNorm.repeat.set(3.0, 2.2)
 
-  // Glassy water material
-  const waterMat = new THREE.MeshPhysicalMaterial({
+  // Glassy water material (fast specular MeshStandardMaterial — avoids heavy transmission pass!)
+  const waterMat = new THREE.MeshStandardMaterial({
     color: '#d8eef4',
     normalMap: streamNorm,
     normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.06,
-    metalness: 0.0,
-    transmission: highQuality ? 0.92 : 0.0,
+    roughness: 0.05,
+    metalness: 0.10,
     transparent: true,
-    opacity: highQuality ? 0.94 : 0.62,
-    ior: 1.333,
-    thickness: 0.015,
-    envMapIntensity: 1.4,
+    opacity: 0.74,
+    envMapIntensity: 1.6,
   })
-  const basinWaterMat = new THREE.MeshPhysicalMaterial({
+  const basinWaterMat = new THREE.MeshStandardMaterial({
     color: '#c9e4ec',
     normalMap: basinNorm,
     normalScale: new THREE.Vector2(0.35, 0.35),
-    roughness: 0.08,
-    metalness: 0.04,
+    roughness: 0.06,
+    metalness: 0.10,
     transparent: true,
-    opacity: 0.72,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.45,
+    opacity: 0.74,
+    envMapIntensity: 1.55,
   })
   const foamMat = new THREE.MeshBasicMaterial({
     color: '#f2f9fb',
@@ -228,17 +223,15 @@ export function createKitchenWaterSystem(
   pCtx.fillRect(0, 0, 64, 64)
   const puddleTex = new THREE.CanvasTexture(puddleCanvas)
   puddleTex.colorSpace = THREE.SRGBColorSpace
-  const puddleMat = new THREE.MeshPhysicalMaterial({
+  const puddleMat = new THREE.MeshStandardMaterial({
     map: puddleTex,
     color: '#cde5ee',
     roughness: 0.04,
-    metalness: 0.08,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
+    metalness: 0.12,
     transparent: true,
     opacity: 0.72,
     depthWrite: false,
-    envMapIntensity: 1.6,
+    envMapIntensity: 1.65,
   })
   mats.push(puddleMat)
   const puddleGeo = new THREE.PlaneGeometry(0.16, 0.16)

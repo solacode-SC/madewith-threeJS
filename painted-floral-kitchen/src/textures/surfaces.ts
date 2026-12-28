@@ -63,6 +63,59 @@ export interface KitchenSurfaceTextures {
  * 3. Sanded wear masks along edges, corners & pull areas exposing raw timber
  * 4. Faint chalky white dry-brush highlights & subtle antique crevice grime
  */
+/**
+ * Shared procedural wood-grain / brush-stroke / wear-noise cache so all 9 distressed
+ * paint finishes synthesize directly from one precomputed field instead of running
+ * multi-octave 2D FBM 9x over on startup.
+ */
+interface DistressedNoiseField {
+  size: number
+  vertical: boolean
+  grain: Float32Array
+  brush: Float32Array
+  wear: Float32Array
+  edgeBand: Float32Array
+  grimeEdge: Float32Array
+}
+
+const distressedFieldCache = new Map<string, DistressedNoiseField>()
+
+function getDistressedField(size: number, vertical: boolean): DistressedNoiseField {
+  const key = `${size}:${vertical ? 1 : 0}`
+  const hit = distressedFieldCache.get(key)
+  if (hit) return hit
+
+  const total = size * size
+  const grain = new Float32Array(total)
+  const brush = new Float32Array(total)
+  const wear = new Float32Array(total)
+  const edgeBand = new Float32Array(total)
+  const grimeEdge = new Float32Array(total)
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size
+    const ev = v < 1 - v ? v : 1 - v
+    for (let x = 0; x < size; x++) {
+      const u = x / size
+      const eu = u < 1 - u ? u : 1 - u
+      const edgeDist = eu < ev ? eu : ev
+      const gu = vertical ? u : v
+      const gv = vertical ? v : u
+      const k = y * size + x
+
+      grain[k] = periodicFbm2D(gu, gv, 24, 4, 2, 4112)
+      brush[k] = periodicFbm2D(gu, gv, 36, 3, 1, 4148)
+      wear[k] = periodicFbm2D(u, v, 8, 8, 2, 4202)
+      edgeBand[k] = edgeDist < 0.14 ? 1 - edgeDist / 0.14 : 0
+      grimeEdge[k] = edgeDist < 0.065 ? 1 - edgeDist / 0.065 : 0
+    }
+  }
+
+  const field: DistressedNoiseField = { size, vertical, grain, brush, wear, edgeBand, grimeEdge }
+  distressedFieldCache.set(key, field)
+  return field
+}
+
 export function createDistressedPaintMaps(
   size: number,
   seed: number,
@@ -73,6 +126,8 @@ export function createDistressedPaintMaps(
     woodHex?: string
     grime?: number
     verticalGrain?: boolean
+    sharedNormal?: THREE.DataTexture
+    sharedRoughness?: THREE.CanvasTexture
   } = {}
 ): DistressedPaintMaps {
   const edgeWear = opts.edgeWear ?? 0.55
@@ -82,95 +137,135 @@ export function createDistressedPaintMaps(
 
   const [pr, pg, pb] = hexToRgb(baseHex)
   const [wr, wg, wb] = hexToRgb(opts.woodHex ?? '#7c5539')
+  const field = getDistressedField(size, vertical)
 
   const cC = document.createElement('canvas')
-  const hC = document.createElement('canvas')
-  const rC = document.createElement('canvas')
-  for (const c of [cC, hC, rC]) {
-    c.width = size
-    c.height = size
-  }
-  const cc = cC.getContext('2d')!
-  const hc = hC.getContext('2d')!
-  const rc = rC.getContext('2d')!
-
+  cC.width = size
+  cC.height = size
+  const cc = cC.getContext('2d', { willReadFrequently: true })!
   const cImg = cc.createImageData(size, size)
-  const hImg = hc.createImageData(size, size)
-  const rImg = rc.createImageData(size, size)
+
+  const needNormal = !opts.sharedNormal
+  const needRough = !opts.sharedRoughness
+  let hC: HTMLCanvasElement | null = null
+  let hc: CanvasRenderingContext2D | null = null
+  let hImg: ImageData | null = null
+  let rC: HTMLCanvasElement | null = null
+  let rc: CanvasRenderingContext2D | null = null
+  let rImg: ImageData | null = null
+
+  if (needNormal) {
+    hC = document.createElement('canvas')
+    hC.width = size
+    hC.height = size
+    hc = hC.getContext('2d', { willReadFrequently: true })!
+    hImg = hc.createImageData(size, size)
+  }
+  if (needRough) {
+    rC = document.createElement('canvas')
+    rC.width = size
+    rC.height = size
+    rc = rC.getContext('2d', { willReadFrequently: true })!
+    rImg = rc.createImageData(size, size)
+  }
+
+  // Deterministic per-surface offset into the shared noise field so no two surfaces look identical
+  const ox = (seed * 37) % size
+  const oy = (seed * 53) % size
+  const mask = size - 1
+  const isPow2 = (size & mask) === 0
 
   for (let y = 0; y < size; y++) {
-    const v = y / size
+    const sy = isPow2 ? (y + oy) & mask : (y + oy) % size
+    const rowOut = y * size
+    const rowSrc = sy * size
     for (let x = 0; x < size; x++) {
-      const u = x / size
-      const gu = vertical ? u : v
-      const gv = vertical ? v : u
+      const sx = isPow2 ? (x + ox) & mask : (x + ox) % size
+      const kOut = rowOut + x
+      const kSrc = rowSrc + sx
 
-      const grain = periodicFbm2D(gu, gv, 24, 4, 3, seed + 11)
-      const brush = periodicFbm2D(gu, gv, 40, 3, 2, seed + 47)
-      const wearNoise = periodicFbm2D(u, v, 8, 8, 4, seed + 101)
-      const speck = periodicFbm2D(u, v, 32, 32, 2, seed + 177)
+      const grain = field.grain[kSrc]
+      const brush = field.brush[kSrc]
+      const wearNoise = field.wear[kSrc]
 
-      // Distance from nearest edge drives natural sanded paint wear & groove grime
-      const edgeDist = Math.min(u, 1 - u, v, 1 - v)
-      const edgeBand = Math.max(0, 1 - edgeDist / 0.14)
-      const wearRaw = edgeBand * edgeWear * (0.45 + wearNoise * 0.9) + (wearNoise - 0.72) * edgeWear * 1.1
-      const wearMask = THREE.MathUtils.clamp(wearRaw * 1.45, 0, 1)
+      const wearRaw = field.edgeBand[kOut] * edgeWear * (0.45 + wearNoise * 0.9) + (wearNoise - 0.72) * edgeWear * 1.1
+      const wearMask = wearRaw <= 0 ? 0 : wearRaw * 1.45 >= 1 ? 1 : wearRaw * 1.45
 
-      // Faint white chalk dry-brush streaks
-      const dryMask = THREE.MathUtils.clamp((brush - 0.54) * 2.2 * whiteDry, 0, 0.55)
-      // Subtle warm umber grime near recessed grooves/edges
-      const grimeMask = THREE.MathUtils.clamp(Math.max(0, 1 - edgeDist / 0.065) * grime * (0.5 + wearNoise), 0, 0.45)
+      const dryRaw = (brush - 0.54) * 2.2 * whiteDry
+      const dryMask = dryRaw <= 0 ? 0 : dryRaw >= 0.55 ? 0.55 : dryRaw
+
+      const grimeRaw = field.grimeEdge[kOut] * grime * (0.5 + wearNoise)
+      const grimeMask = grimeRaw <= 0 ? 0 : grimeRaw >= 0.45 ? 0.45 : grimeRaw
 
       const paintTone = 0.93 + brush * 0.12
       let r = pr * paintTone
       let g = pg * paintTone
       let b = pb * paintTone
 
-      // White dry-brush
-      r = r * (1 - dryMask) + 242 * dryMask
-      g = g * (1 - dryMask) + 236 * dryMask
-      b = b * (1 - dryMask) + 225 * dryMask
+      if (dryMask > 0) {
+        const inv = 1 - dryMask
+        r = r * inv + 242 * dryMask
+        g = g * inv + 236 * dryMask
+        b = b * inv + 225 * dryMask
+      }
+      if (wearMask > 0) {
+        const inv = 1 - wearMask
+        const woodShade = 0.72 + grain * 0.45
+        r = r * inv + wr * woodShade * wearMask
+        g = g * inv + wg * woodShade * wearMask
+        b = b * inv + wb * woodShade * wearMask
+      }
+      if (grimeMask > 0) {
+        const inv = 1 - grimeMask
+        r = r * inv + 84 * grimeMask
+        g = g * inv + 68 * grimeMask
+        b = b * inv + 56 * grimeMask
+      }
 
-      // Exposed timber grain where worn
-      const woodShade = 0.72 + grain * 0.45
-      r = r * (1 - wearMask) + wr * woodShade * wearMask
-      g = g * (1 - wearMask) + wg * woodShade * wearMask
-      b = b * (1 - wearMask) + wb * woodShade * wearMask
-
-      // Subtle antique grime
-      r = r * (1 - grimeMask) + 84 * grimeMask
-      g = g * (1 - grimeMask) + 68 * grimeMask
-      b = b * (1 - grimeMask) + 56 * grimeMask
-
-      const idx = (y * size + x) * 4
-      cImg.data[idx] = Math.min(255, Math.max(0, Math.round(r)))
-      cImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(g)))
-      cImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(b)))
+      const idx = kOut << 2
+      cImg.data[idx] = r < 0 ? 0 : r > 255 ? 255 : r | 0
+      cImg.data[idx + 1] = g < 0 ? 0 : g > 255 ? 255 : g | 0
+      cImg.data[idx + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0
       cImg.data[idx + 3] = 255
 
-      // Height: raised paint coat drops slightly where worn through to timber grain
-      const hVal = Math.round(135 + (brush - 0.5) * 28 - wearMask * 48 + (grain - 0.5) * 24)
-      hImg.data[idx] = hVal
-      hImg.data[idx + 1] = hVal
-      hImg.data[idx + 2] = hVal
-      hImg.data[idx + 3] = 255
-
-      // Roughness: matte satin paint (~0.55), slightly rougher raw wood (~0.78)
-      const rv = Math.round((0.52 + (speck - 0.5) * 0.08 + wearMask * 0.26) * 255)
-      rImg.data[idx] = rv
-      rImg.data[idx + 1] = rv
-      rImg.data[idx + 2] = rv
-      rImg.data[idx + 3] = 255
+      if (hImg) {
+        const hVal = Math.max(0, Math.min(255, Math.round(135 + (brush - 0.5) * 28 - wearMask * 48 + (grain - 0.5) * 24)))
+        hImg.data[idx] = hVal
+        hImg.data[idx + 1] = hVal
+        hImg.data[idx + 2] = hVal
+        hImg.data[idx + 3] = 255
+      }
+      if (rImg) {
+        const rv = Math.max(0, Math.min(255, Math.round((0.52 + (brush - 0.5) * 0.08 + wearMask * 0.26) * 255)))
+        rImg.data[idx] = rv
+        rImg.data[idx + 1] = rv
+        rImg.data[idx + 2] = rv
+        rImg.data[idx + 3] = 255
+      }
     }
   }
 
   cc.putImageData(cImg, 0, 0)
-  hc.putImageData(hImg, 0, 0)
-  rc.putImageData(rImg, 0, 0)
-
   const colorMap = createCanvasTexture(cC, true, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
-  const normalMap = heightCanvasToNormalTexture(hC, 1.35, false, false)
-  const roughnessMap = createCanvasTexture(rC, false, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
+
+  let normalMap: THREE.DataTexture
+  if (opts.sharedNormal) {
+    normalMap = opts.sharedNormal
+  } else {
+    hc!.putImageData(hImg!, 0, 0)
+    normalMap = heightCanvasToNormalTexture(hC!, 1.35, false, false, 192)
+  }
+
+  let roughnessMap: THREE.CanvasTexture
+  if (opts.sharedRoughness) {
+    roughnessMap = opts.sharedRoughness
+  } else {
+    rc!.putImageData(rImg!, 0, 0)
+    roughnessMap = createCanvasTexture(rC!, false, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
+  }
+
+  const ownsNormal = !opts.sharedNormal
+  const ownsRough = !opts.sharedRoughness
 
   return {
     colorMap,
@@ -178,26 +273,26 @@ export function createDistressedPaintMaps(
     roughnessMap,
     dispose: () => {
       colorMap.dispose()
-      normalMap.dispose()
-      roughnessMap.dispose()
+      if (ownsNormal) normalMap.dispose()
+      if (ownsRough) roughnessMap.dispose()
     },
   }
 }
 
 export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceTextures {
   const rng = createRng(94127)
-  const paintRes = Math.min(512, texSize)
+  const paintRes = 192
 
   // --- 1. DUCK-EGG PLASTER WALL (#ABC5C4) ---
-  const wSize = Math.min(512, texSize)
+  const wSize = 192
   const wC = document.createElement('canvas')
   const wH = document.createElement('canvas')
   wC.width = wSize
   wC.height = wSize
   wH.width = wSize
   wH.height = wSize
-  const wc = wC.getContext('2d')!
-  const wh = wH.getContext('2d')!
+  const wc = wC.getContext('2d', { willReadFrequently: true })!
+  const wh = wH.getContext('2d', { willReadFrequently: true })!
   const wCi = wc.createImageData(wSize, wSize)
   const wHi = wh.createImageData(wSize, wSize)
   const [wr0, wg0, wb0] = hexToRgb(PALETTE.wall)
@@ -228,39 +323,40 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   wallNormal.repeat.set(3, 2)
 
   // --- 2. DARK BROWN PLANK FLOOR (#4C382D) ---
+  const flSz = Math.min(384, texSize)
   const fC = document.createElement('canvas')
   const fH = document.createElement('canvas')
   const fR = document.createElement('canvas')
   for (const c of [fC, fH, fR]) {
-    c.width = texSize
-    c.height = texSize
+    c.width = flSz
+    c.height = flSz
   }
-  const fc = fC.getContext('2d')!
-  const fh = fH.getContext('2d')!
-  const fr = fR.getContext('2d')!
-  const fCi = fc.createImageData(texSize, texSize)
-  const fHi = fh.createImageData(texSize, texSize)
-  const fRi = fr.createImageData(texSize, texSize)
+  const fc = fC.getContext('2d', { willReadFrequently: true })!
+  const fh = fH.getContext('2d', { willReadFrequently: true })!
+  const fr = fR.getContext('2d', { willReadFrequently: true })!
+  const fCi = fc.createImageData(flSz, flSz)
+  const fHi = fh.createImageData(flSz, flSz)
+  const fRi = fr.createImageData(flSz, flSz)
   const [fr0, fg0, fb0] = hexToRgb(PALETTE.floor)
   const planks = 10
   const pTone = Array.from({ length: planks * 3 }, () => 0.80 + rng() * 0.34)
   const pShift = Array.from({ length: planks }, () => rng())
 
-  for (let y = 0; y < texSize; y++) {
-    const v = y / texSize
+  for (let y = 0; y < flSz; y++) {
+    const v = y / flSz
     const row = Math.min(planks - 1, Math.floor(v * planks))
     const ly = (v * planks) % 1
     const hSeam = ly < 0.024 || ly > 0.976
-    for (let x = 0; x < texSize; x++) {
-      const u = x / texSize
+    for (let x = 0; x < flSz; x++) {
+      const u = x / flSz
       const su = (u + pShift[row]) % 1
       const col = Math.floor(su * 2)
       const lx = (su * 2) % 1
       const seam = hSeam || lx < 0.009 || lx > 0.991
       const pid = row * 3 + col
-      const grain = periodicFbm2D(u + pid * 0.17, v, 4, 14, 3, 613 + pid * 13)
+      const grain = periodicFbm2D(u + pid * 0.17, v, 4, 14, 2, 613 + pid * 13)
       const shade = seam ? 0.28 : pTone[pid] * (0.74 + grain * 0.44)
-      const i = (y * texSize + x) * 4
+      const i = (y * flSz + x) * 4
       fCi.data[i] = Math.min(255, Math.round(fr0 * shade))
       fCi.data[i + 1] = Math.min(255, Math.round(fg0 * shade))
       fCi.data[i + 2] = Math.min(255, Math.round(fb0 * shade))
@@ -288,33 +384,34 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   floorRough.repeat.set(3, 3)
 
   // --- 3. MOTTLED WARM GREY STONE COUNTER (#A59485) + DYNAMIC WET DARKENING AROUND SINK ---
+  const stSz = Math.min(384, texSize)
   const stoneBaseCanvas = document.createElement('canvas')
   const stoneWetCanvas = document.createElement('canvas')
   const sH = document.createElement('canvas')
   const sR = document.createElement('canvas')
   for (const c of [stoneBaseCanvas, stoneWetCanvas, sH, sR]) {
-    c.width = texSize
-    c.height = texSize
+    c.width = stSz
+    c.height = stSz
   }
-  const sbc = stoneBaseCanvas.getContext('2d')!
-  const swc = stoneWetCanvas.getContext('2d')!
-  const shc = sH.getContext('2d')!
-  const src = sR.getContext('2d')!
-  const sCi = sbc.createImageData(texSize, texSize)
-  const sHi = shc.createImageData(texSize, texSize)
-  const sRi = src.createImageData(texSize, texSize)
+  const sbc = stoneBaseCanvas.getContext('2d', { willReadFrequently: true })!
+  const swc = stoneWetCanvas.getContext('2d', { willReadFrequently: true })!
+  const shc = sH.getContext('2d', { willReadFrequently: true })!
+  const src = sR.getContext('2d', { willReadFrequently: true })!
+  const sCi = sbc.createImageData(stSz, stSz)
+  const sHi = shc.createImageData(stSz, stSz)
+  const sRi = src.createImageData(stSz, stSz)
   const [sr0, sg0, sb0] = hexToRgb(PALETTE.stone)
 
-  for (let y = 0; y < texSize; y++) {
-    const v = y / texSize
-    for (let x = 0; x < texSize; x++) {
-      const u = x / texSize
-      const mottle = periodicFbm2D(u, v, 6, 6, 4, 809)
-      const speck = periodicFbm2D(u, v, 42, 42, 2, 911)
+  for (let y = 0; y < stSz; y++) {
+    const v = y / stSz
+    for (let x = 0; x < stSz; x++) {
+      const u = x / stSz
+      const mottle = periodicFbm2D(u, v, 6, 6, 2, 809)
+      const speck = periodicFbm2D(u, v, 36, 36, 1, 911)
       const vein = Math.pow(Math.abs(Math.sin((u * 4 + mottle * 2.2) * Math.PI)), 10)
       const pore = speck < 0.24 ? -0.14 : 0
       const shade = 0.84 + mottle * 0.28 + (speck - 0.5) * 0.14 - vein * 0.16 + pore
-      const i = (y * texSize + x) * 4
+      const i = (y * stSz + x) * 4
       sCi.data[i] = Math.min(255, Math.max(0, Math.round(sr0 * shade)))
       sCi.data[i + 1] = Math.min(255, Math.max(0, Math.round(sg0 * shade)))
       sCi.data[i + 2] = Math.min(255, Math.max(0, Math.round(sb0 * shade)))
@@ -350,30 +447,30 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
     swc.drawImage(stoneBaseCanvas, 0, 0)
     if (q > 0.01) {
       // Darken warm grey stone organically around the sink basin (u ≈ 0.72, v ≈ 0.52) when splashed!
-      const cx = texSize * 0.73
-      const cy = texSize * 0.52
-      const rad = texSize * 0.25
+      const cx = stSz * 0.73
+      const cy = stSz * 0.52
+      const rad = stSz * 0.25
       const g = swc.createRadialGradient(cx, cy, rad * 0.28, cx, cy, rad)
       g.addColorStop(0, `rgba(46, 39, 34, ${0.42 * q})`)
       g.addColorStop(0.65, `rgba(54, 46, 40, ${0.26 * q})`)
       g.addColorStop(1, 'rgba(54, 46, 40, 0)')
       swc.fillStyle = g
-      swc.fillRect(0, 0, texSize, texSize)
+      swc.fillRect(0, 0, stSz, stSz)
     }
     stoneColor.needsUpdate = true
   }
 
   // --- 4. NATURAL WOOD (#D28E4C) & CUTTING BOARD (#C98F63) ---
   const buildWood = (hex: string, seed: number) => {
-    const sz = Math.min(512, texSize)
+    const sz = 192
     const c = document.createElement('canvas')
     const h = document.createElement('canvas')
     c.width = sz
     c.height = sz
     h.width = sz
     h.height = sz
-    const cc = c.getContext('2d')!
-    const hc = h.getContext('2d')!
+    const cc = c.getContext('2d', { willReadFrequently: true })!
+    const hc = h.getContext('2d', { willReadFrequently: true })!
     const ci = cc.createImageData(sz, sz)
     const hi = hc.createImageData(sz, sz)
     const [r0, g0, b0] = hexToRgb(hex)
@@ -407,15 +504,15 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   const board = buildWood(PALETTE.board, 1307)
 
   // --- 5. TERRACOTTA WITH MINERAL EFFLORESCENCE BLOOM (#A3664A) ---
-  const tSz = 256
+  const tSz = 160
   const tC = document.createElement('canvas')
   const tH = document.createElement('canvas')
   tC.width = tSz
   tC.height = tSz
   tH.width = tSz
   tH.height = tSz
-  const tc = tC.getContext('2d')!
-  const th = tH.getContext('2d')!
+  const tc = tC.getContext('2d', { willReadFrequently: true })!
+  const th = tH.getContext('2d', { willReadFrequently: true })!
   const tCi = tc.createImageData(tSz, tSz)
   const tHi = th.createImageData(tSz, tSz)
   const [tr0, tg0, tb0] = hexToRgb(PALETTE.terracotta)
@@ -444,15 +541,15 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   const terracottaNormal = heightCanvasToNormalTexture(tH, 1.35, true, true)
 
   // --- 6. WOVEN ROPE / WICKER BASKET TEXTURE ---
-  const rpSz = 256
+  const rpSz = 160
   const rpC = document.createElement('canvas')
   const rpH = document.createElement('canvas')
   rpC.width = rpSz
   rpC.height = rpSz
   rpH.width = rpSz
   rpH.height = rpSz
-  const rpc = rpC.getContext('2d')!
-  const rph = rpH.getContext('2d')!
+  const rpc = rpC.getContext('2d', { willReadFrequently: true })!
+  const rph = rpH.getContext('2d', { willReadFrequently: true })!
   const rpCi = rpc.createImageData(rpSz, rpSz)
   const rpHi = rph.createImageData(rpSz, rpSz)
   for (let y = 0; y < rpSz; y++) {
@@ -482,15 +579,15 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   ropeNormal.repeat.set(2, 2)
 
   // --- 7. ANTIQUE TARNISHED BRASS (#9A7440) ---
-  const bSz = 256
+  const bSz = 160
   const bC = document.createElement('canvas')
   const bR = document.createElement('canvas')
   bC.width = bSz
   bC.height = bSz
   bR.width = bSz
   bR.height = bSz
-  const bc = bC.getContext('2d')!
-  const br = bR.getContext('2d')!
+  const bc = bC.getContext('2d', { willReadFrequently: true })!
+  const br = bR.getContext('2d', { willReadFrequently: true })!
   const bCi = bc.createImageData(bSz, bSz)
   const bRi = br.createImageData(bSz, bSz)
   const [br0, bg0, bb0] = hexToRgb(PALETTE.brass)
@@ -518,11 +615,11 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   const brassRough = createCanvasTexture(bR, false, THREE.RepeatWrapping, THREE.RepeatWrapping)
 
   // --- 8. SCROLLING WATER RIPPLE NORMAL MAP ---
-  const wnSz = 256
+  const wnSz = 160
   const wnH = document.createElement('canvas')
   wnH.width = wnSz
   wnH.height = wnSz
-  const wnh = wnH.getContext('2d')!
+  const wnh = wnH.getContext('2d', { willReadFrequently: true })!
   const wnHi = wnh.createImageData(wnSz, wnSz)
   for (let y = 0; y < wnSz; y++) {
     const v = y / wnSz
@@ -541,7 +638,7 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   const waterNormal = heightCanvasToNormalTexture(wnH, 2.2, true, true)
 
   // --- 8b. HAND-GLAZED CREAM ZELLIGE / SUBWAY BACKSPLASH TILE ---
-  const tlSz = Math.min(512, texSize)
+  const tlSz = 256
   const tlC = document.createElement('canvas')
   const tlH = document.createElement('canvas')
   const tlR = document.createElement('canvas')
@@ -549,9 +646,9 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
     c.width = tlSz
     c.height = tlSz
   }
-  const tlc = tlC.getContext('2d')!
-  const tlh = tlH.getContext('2d')!
-  const tlr = tlR.getContext('2d')!
+  const tlc = tlC.getContext('2d', { willReadFrequently: true })!
+  const tlh = tlH.getContext('2d', { willReadFrequently: true })!
+  const tlr = tlR.getContext('2d', { willReadFrequently: true })!
   const tlCi = tlc.createImageData(tlSz, tlSz)
   const tlHi = tlh.createImageData(tlSz, tlSz)
   const tlRi = tlr.createImageData(tlSz, tlSz)
@@ -571,7 +668,7 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
       const lx = (u * tileCols) % 1
       const grout = lx < 0.032 || lx > 0.968 || ly < 0.052 || ly > 0.948
       const edgeBevel = Math.min(lx, 1 - lx, ly * 0.7, (1 - ly) * 0.7)
-      const ripple = periodicFbm2D(u, v, 10, 16, 3, 5233)
+      const ripple = periodicFbm2D(u, v, 10, 16, 2, 5233)
       const tid = row * tileCols + col
       const sh = tileShades[tid] * (0.96 + ripple * 0.07)
       const warm = tileWarmth[tid]
@@ -613,15 +710,15 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   const tileRough = createCanvasTexture(tlR, false, THREE.RepeatWrapping, THREE.RepeatWrapping)
 
   // --- 8c. PAINTED CREAM TONGUE-AND-GROOVE BEADBOARD (Cabinet interiors & cottage wainscoting) ---
-  const bbSz = Math.min(512, texSize)
+  const bbSz = 192
   const bbC = document.createElement('canvas')
   const bbH = document.createElement('canvas')
   bbC.width = bbSz
   bbC.height = bbSz
   bbH.width = bbSz
   bbH.height = bbSz
-  const bbc = bbC.getContext('2d')!
-  const bbh = bbH.getContext('2d')!
+  const bbc = bbC.getContext('2d', { willReadFrequently: true })!
+  const bbh = bbH.getContext('2d', { willReadFrequently: true })!
   const bbCi = bbc.createImageData(bbSz, bbSz)
   const bbHi = bbh.createImageData(bbSz, bbSz)
   const slats = 12
@@ -654,15 +751,15 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   const beadboardNormal = heightCanvasToNormalTexture(bbH, 1.4, true, true)
 
   // --- 8d. WOVEN BRAIDED JUTE & SAGE-FLORAL COTTAGE RUNNER RUG ---
-  const rgSz = Math.min(512, texSize)
+  const rgSz = 256
   const rgC = document.createElement('canvas')
   const rgH = document.createElement('canvas')
   rgC.width = rgSz
   rgC.height = rgSz
   rgH.width = rgSz
   rgH.height = rgSz
-  const rgc = rgC.getContext('2d')!
-  const rgh = rgH.getContext('2d')!
+  const rgc = rgC.getContext('2d', { willReadFrequently: true })!
+  const rgh = rgH.getContext('2d', { willReadFrequently: true })!
   const rgCi = rgc.createImageData(rgSz, rgSz)
   const rgHi = rgh.createImageData(rgSz, rgSz)
   for (let y = 0; y < rgSz; y++) {
@@ -708,16 +805,18 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   const rugColor = createCanvasTexture(rgC, true, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
   const rugNormal = heightCanvasToNormalTexture(rgH, 1.5, false, false)
 
-  // --- 9. DISTRESSED FURNITURE PAINT FINISHES (UNIQUE SEED PER SURFACE) ---
+  // --- 9. DISTRESSED FURNITURE PAINT FINISHES (SHARED NORMAL/ROUGHNESS FOR FAST BOOT) ---
   const paintBasePink = createDistressedPaintMaps(paintRes, 4101, PALETTE.basePink, { edgeWear: 0.48, whiteDryBrush: 0.16 })
-  const paintUpperWhite = createDistressedPaintMaps(paintRes, 4201, PALETTE.chalkWhite, { edgeWear: 0.52, whiteDryBrush: 0.35 })
+  const sharedVertNormal = paintBasePink.normalMap
+  const sharedVertRough = paintBasePink.roughnessMap
+  const paintUpperWhite = createDistressedPaintMaps(paintRes, 4201, PALETTE.chalkWhite, { edgeWear: 0.52, whiteDryBrush: 0.35, sharedNormal: sharedVertNormal, sharedRoughness: sharedVertRough })
   const paintWhiteWashB1 = createDistressedPaintMaps(paintRes, 4301, '#ded7cc', { edgeWear: 0.72, whiteDryBrush: 0.45, verticalGrain: false })
-  const paintWhiteWashB2 = createDistressedPaintMaps(paintRes, 4401, '#dcd5ca', { edgeWear: 0.68, whiteDryBrush: 0.42, verticalGrain: false })
-  const paintSolidPinkB3 = createDistressedPaintMaps(paintRes, 4501, PALETTE.pink, { edgeWear: 0.32, whiteDryBrush: 0.14 })
-  const paintMustard = createDistressedPaintMaps(paintRes, 4601, PALETTE.mustard, { edgeWear: 0.56, whiteDryBrush: 0.18 })
-  const paintPaleYellow = createDistressedPaintMaps(paintRes, 4701, PALETTE.paleYellow, { edgeWear: 0.48, whiteDryBrush: 0.22 })
-  const paintDustyPink = createDistressedPaintMaps(paintRes, 4801, PALETTE.pink, { edgeWear: 0.46, whiteDryBrush: 0.2 })
-  const paintDuckEggBlue = createDistressedPaintMaps(paintRes, 4901, PALETTE.blue, { edgeWear: 0.54, whiteDryBrush: 0.22 })
+  const paintWhiteWashB2 = createDistressedPaintMaps(paintRes, 4401, '#dcd5ca', { edgeWear: 0.68, whiteDryBrush: 0.42, verticalGrain: false, sharedNormal: paintWhiteWashB1.normalMap, sharedRoughness: paintWhiteWashB1.roughnessMap })
+  const paintSolidPinkB3 = createDistressedPaintMaps(paintRes, 4501, PALETTE.pink, { edgeWear: 0.32, whiteDryBrush: 0.14, sharedNormal: sharedVertNormal, sharedRoughness: sharedVertRough })
+  const paintMustard = createDistressedPaintMaps(paintRes, 4601, PALETTE.mustard, { edgeWear: 0.56, whiteDryBrush: 0.18, sharedNormal: sharedVertNormal, sharedRoughness: sharedVertRough })
+  const paintPaleYellow = createDistressedPaintMaps(paintRes, 4701, PALETTE.paleYellow, { edgeWear: 0.48, whiteDryBrush: 0.22, sharedNormal: sharedVertNormal, sharedRoughness: sharedVertRough })
+  const paintDustyPink = createDistressedPaintMaps(paintRes, 4801, PALETTE.pink, { edgeWear: 0.46, whiteDryBrush: 0.2, sharedNormal: sharedVertNormal, sharedRoughness: sharedVertRough })
+  const paintDuckEggBlue = createDistressedPaintMaps(paintRes, 4901, PALETTE.blue, { edgeWear: 0.54, whiteDryBrush: 0.22, sharedNormal: sharedVertNormal, sharedRoughness: sharedVertRough })
 
   const allTex = [
     wallColor,

@@ -15,7 +15,7 @@ function hash2(ix: number, iy: number, seed: number): number {
   let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041)
   n = (n ^ (n >>> 13)) >>> 0
   n = Math.imul(n, 1274126177) >>> 0
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296
+  return ((n ^ (n >>> 16)) >>> 0) * 2.3283064365386963e-10
 }
 
 export function periodicValueNoise2D(
@@ -25,12 +25,14 @@ export function periodicValueNoise2D(
   py: number,
   seed: number
 ): number {
-  const x = (((u % 1) + 1) % 1) * px
-  const y = (((v % 1) + 1) % 1) * py
-  const x0 = Math.floor(x)
-  const y0 = Math.floor(y)
-  const x1 = (x0 + 1) % px
-  const y1 = (y0 + 1) % py
+  const fu = u - Math.floor(u)
+  const fv = v - Math.floor(v)
+  const x = fu * px
+  const y = fv * py
+  const x0 = x | 0
+  const y0 = y | 0
+  const x1 = x0 + 1 === px ? 0 : x0 + 1
+  const y1 = y0 + 1 === py ? 0 : y0 + 1
   const fx = x - x0
   const fy = y - y0
   const sx = fx * fx * (3 - 2 * fx)
@@ -59,8 +61,8 @@ export function periodicFbm2D(
     sum += amp * periodicValueNoise2D(u, v, fx, fy, seed + o * 97)
     norm += amp
     amp *= 0.5
-    fx *= 2
-    fy *= 2
+    fx <<= 1
+    fy <<= 1
   }
   return sum / norm
 }
@@ -80,44 +82,67 @@ export function createCanvasTexture(
   return tex
 }
 
+/**
+ * Fast, zero-closure Sobel height-to-normal converter with automatic max-dimension
+ * downsampling so normal generation stays under ~2 ms per surface without losing surface shading.
+ */
 export function heightCanvasToNormalTexture(
   canvas: HTMLCanvasElement,
   strength = 1.6,
   wrapX = false,
-  wrapY = false
+  wrapY = false,
+  maxDim = 256
 ): THREE.DataTexture {
-  const w = canvas.width
-  const h = canvas.height
-  const ctx = canvas.getContext('2d')!
-  const src = ctx.getImageData(0, 0, w, h).data
-  const out = new Uint8Array(w * h * 4)
-
-  const sample = (x: number, y: number): number => {
-    const sx = wrapX ? ((x % w) + w) % w : Math.max(0, Math.min(w - 1, x))
-    const sy = wrapY ? ((y % h) + h) % h : Math.max(0, Math.min(h - 1, y))
-    return src[(sy * w + sx) * 4] / 255
+  let srcCanvas = canvas
+  let w = canvas.width
+  let h = canvas.height
+  if (w > maxDim || h > maxDim) {
+    const scale = maxDim / Math.max(w, h)
+    w = Math.max(16, Math.round(w * scale))
+    h = Math.max(16, Math.round(h * scale))
+    const tmp = document.createElement('canvas')
+    tmp.width = w
+    tmp.height = h
+    const tctx = tmp.getContext('2d', { willReadFrequently: true })!
+    tctx.drawImage(canvas, 0, 0, w, h)
+    srcCanvas = tmp
   }
 
+  const ctx = srcCanvas.getContext('2d', { willReadFrequently: true })!
+  const src = ctx.getImageData(0, 0, w, h).data
+  const out = new Uint8Array(w * h * 4)
+  const k = strength / 255
+  const wm1 = w - 1
+  const hm1 = h - 1
+
   for (let y = 0; y < h; y++) {
+    const ym = y === 0 ? (wrapY ? hm1 : 0) : y - 1
+    const yp = y === hm1 ? (wrapY ? 0 : hm1) : y + 1
+    const rowM = ym * w
+    const row0 = y * w
+    const rowP = yp * w
+
     for (let x = 0; x < w; x++) {
-      const tl = sample(x - 1, y - 1)
-      const t = sample(x, y - 1)
-      const tr = sample(x + 1, y - 1)
-      const l = sample(x - 1, y)
-      const r = sample(x + 1, y)
-      const bl = sample(x - 1, y + 1)
-      const b = sample(x, y + 1)
-      const br = sample(x + 1, y + 1)
+      const xm = x === 0 ? (wrapX ? wm1 : 0) : x - 1
+      const xp = x === wm1 ? (wrapX ? 0 : wm1) : x + 1
 
-      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength
-      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength
-      const dz = 1.0
-      const invLen = 1 / Math.hypot(dx, dy, dz)
+      const tl = src[(rowM + xm) << 2]
+      const t = src[(rowM + x) << 2]
+      const tr = src[(rowM + xp) << 2]
+      const l = src[(row0 + xm) << 2]
+      const r = src[(row0 + xp) << 2]
+      const bl = src[(rowP + xm) << 2]
+      const b = src[(rowP + x) << 2]
+      const br = src[(rowP + xp) << 2]
 
-      const idx = (y * w + x) * 4
-      out[idx] = Math.round((-dx * invLen * 0.5 + 0.5) * 255)
-      out[idx + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255)
-      out[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255)
+      const dx = (tr + (r << 1) + br - (tl + (l << 1) + bl)) * k
+      const dy = (bl + (b << 1) + br - (tl + (t << 1) + tr)) * k
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + 1)
+
+      const idx = (row0 + x) << 2
+      out[idx] = ((-dx * invLen * 0.5 + 0.5) * 255 + 0.5) | 0
+      out[idx + 1] = ((dy * invLen * 0.5 + 0.5) * 255 + 0.5) | 0
+      out[idx + 2] = ((invLen * 0.5 + 0.5) * 255 + 0.5) | 0
       out[idx + 3] = 255
     }
   }

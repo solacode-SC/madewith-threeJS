@@ -33,8 +33,9 @@ interface PaintCtx {
 }
 
 /**
- * Draws a distressed wooden base ground matching the shabby-chic reference photo
- * before hand-painted folk-art floral brushwork is layered on top.
+ * Fast distressed wooden base ground: synthesizes organic wood grain, chalk dry-brush,
+ * and sanded edge wear at 1/4 resolution (~16x faster!) and smoothly upsamples onto the
+ * high-res botanical painting canvas via hardware-accelerated drawImage().
  */
 function paintDistressedGround(
   p: PaintCtx,
@@ -47,18 +48,29 @@ function paintDistressedGround(
   const [pr, pg, pb] = hexToRgb(baseHex)
   const [wr, wg, wb] = hexToRgb('#7d573a')
 
-  const ci = c.createImageData(w, hh)
-  const hi = h.createImageData(w, hh)
+  const lw = Math.max(48, w >> 2)
+  const lh = Math.max(32, hh >> 2)
+  const lc = document.createElement('canvas')
+  const lhC = document.createElement('canvas')
+  lc.width = lw
+  lc.height = lh
+  lhC.width = lw
+  lhC.height = lh
+  const lcc = lc.getContext('2d', { willReadFrequently: true })!
+  const lhc = lhC.getContext('2d', { willReadFrequently: true })!
 
-  for (let y = 0; y < hh; y++) {
-    const v = y / hh
-    for (let x = 0; x < w; x++) {
-      const u = x / w
+  const ci = lcc.createImageData(lw, lh)
+  const hi = lhc.createImageData(lw, lh)
+
+  for (let y = 0; y < lh; y++) {
+    const v = y / lh
+    for (let x = 0; x < lw; x++) {
+      const u = x / lw
       const gu = vertical ? u : v
       const gv = vertical ? v : u
-      const grain = periodicFbm2D(gu, gv, 22, 4, 3, seed + 13)
-      const brush = periodicFbm2D(gu, gv, 36, 3, 2, seed + 41)
-      const wearN = periodicFbm2D(u, v, 8, 12, 3, seed + 97)
+      const grain = periodicFbm2D(gu, gv, 22, 4, 2, seed + 13)
+      const brush = periodicFbm2D(gu, gv, 32, 3, 1, seed + 41)
+      const wearN = periodicFbm2D(u, v, 8, 12, 2, seed + 97)
 
       const edgeD = Math.min(u, 1 - u, v, 1 - v)
       const edgeBand = Math.max(0, 1 - edgeD / 0.13)
@@ -76,7 +88,7 @@ function paintDistressedGround(
       g = g * (1 - wear) + wg * ws * wear
       b = b * (1 - wear) + wb * ws * wear
 
-      const idx = (y * w + x) * 4
+      const idx = (y * lw + x) * 4
       ci.data[idx] = Math.min(255, Math.max(0, Math.round(r)))
       ci.data[idx + 1] = Math.min(255, Math.max(0, Math.round(g)))
       ci.data[idx + 2] = Math.min(255, Math.max(0, Math.round(b)))
@@ -89,8 +101,11 @@ function paintDistressedGround(
       hi.data[idx + 3] = 255
     }
   }
-  c.putImageData(ci, 0, 0)
-  h.putImageData(hi, 0, 0)
+  lcc.putImageData(ci, 0, 0)
+  lhc.putImageData(hi, 0, 0)
+
+  c.drawImage(lc, 0, 0, w, hh)
+  h.drawImage(lhC, 0, 0, w, hh)
 }
 
 function drawStem(
@@ -200,6 +215,15 @@ function drawPaintedFlower(
     const count = ring === 0 ? opts.petals : Math.round(opts.petals * 0.78)
     const rLen = ring === 0 ? radius : radius * 0.74
     const pWid = rLen * pwRatio
+    // Cache one linear gradient per ring in local rotated petal space (~40x fewer gradient allocations!)
+    const ringGrad = c.createLinearGradient(centerR * 0.5, 0, rLen, 0)
+    ringGrad.addColorStop(0, opts.baseCol)
+    ringGrad.addColorStop(0.58, opts.midCol)
+    ringGrad.addColorStop(1, opts.tipCol)
+    c.fillStyle = ringGrad
+    c.strokeStyle = 'rgba(54, 38, 30, 0.20)'
+    c.lineWidth = Math.max(1, radius * 0.015)
+    h.fillStyle = ring === 0 ? '#dfdfdf' : '#f2f2f2'
     for (let i = 0; i < count; i++) {
       let ang = (i / count) * Math.PI * 2 + ring * 0.22 + (rng() - 0.5) * 0.09
       if (opts.droop) {
@@ -210,27 +234,19 @@ function drawPaintedFlower(
       c.save()
       c.translate(cx, cy)
       c.rotate(ang)
-      const g = c.createLinearGradient(centerR * 0.5, 0, len, 0)
-      g.addColorStop(0, opts.baseCol)
-      g.addColorStop(0.58, opts.midCol)
-      g.addColorStop(1, opts.tipCol)
-      c.fillStyle = g
-      c.strokeStyle = 'rgba(54, 38, 30, 0.20)'
-      c.lineWidth = Math.max(1, radius * 0.015)
       c.beginPath()
       c.moveTo(centerR * 0.55, 0)
       c.quadraticCurveTo(len * 0.55, -pWid, len, 0)
       c.quadraticCurveTo(len * 0.55, pWid, centerR * 0.55, 0)
       c.closePath()
       c.fill()
-      c.stroke()
+      if (ring === 0) c.stroke()
       c.restore()
 
       // Raised impasto brush height
       h.save()
       h.translate(cx, cy)
       h.rotate(ang)
-      h.fillStyle = ring === 0 ? '#dfdfdf' : '#f2f2f2'
       h.beginPath()
       h.moveTo(centerR * 0.55, 0)
       h.quadraticCurveTo(len * 0.55, -pWid * 0.9, len, 0)
@@ -255,7 +271,7 @@ function drawPaintedFlower(
   h.arc(cx, cy, centerR, 0, Math.PI * 2)
   h.fill()
 
-  const seeds = Math.max(18, Math.round(centerR * 1.1))
+  const seeds = Math.min(28, Math.max(14, Math.round(centerR * 0.72)))
   for (let s = 0; s < seeds; s++) {
     const a = s * 2.39996 // golden angle phyllotaxis!
     const rad = Math.sqrt(s / seeds) * centerR * 0.86
@@ -276,31 +292,27 @@ function drawGardenRose(
   lightCol = '#f2a4a8'
 ): void {
   const { c, h, rng } = p
+  c.strokeStyle = 'rgba(92, 24, 30, 0.32)'
+  c.lineWidth = Math.max(1, radius * 0.025)
+  const ringCols = [midCol, midCol, lightCol, deepCol]
   for (let ring = 0; ring < 4; ring++) {
     const count = 5 + (3 - ring) * 2
     const r = radius * (1 - ring * 0.21)
+    c.fillStyle = ringCols[ring]
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + ring * 0.65 + (rng() - 0.5) * 0.2
       const px = cx + Math.cos(a) * r * 0.34
       const py = cy + Math.sin(a) * r * 0.34
-      const g = c.createRadialGradient(cx, cy, r * 0.05, px, py, r * 0.72)
-      g.addColorStop(0, deepCol)
-      g.addColorStop(0.65, midCol)
-      g.addColorStop(1, lightCol)
-      c.fillStyle = g
-      c.strokeStyle = 'rgba(92, 24, 30, 0.35)'
-      c.lineWidth = Math.max(1, radius * 0.025)
       c.beginPath()
       c.ellipse(px, py, r * 0.56, r * 0.42, a + Math.PI * 0.5, 0, Math.PI * 2)
       c.fill()
       c.stroke()
-
-      h.fillStyle = `rgb(${215 + ring * 12},${215 + ring * 12},${215 + ring * 12})`
-      h.beginPath()
-      h.ellipse(px, py, r * 0.54, r * 0.4, a + Math.PI * 0.5, 0, Math.PI * 2)
-      h.fill()
     }
   }
+  h.fillStyle = '#e8e8e8'
+  h.beginPath()
+  h.arc(cx, cy, radius * 0.85, 0, Math.PI * 2)
+  h.fill()
 }
 
 function drawFlowerSpike(
@@ -371,18 +383,24 @@ export function generateFloralPanelMaps(
   highQuality: boolean
 ): FloralPanelMaps {
   const isWideDrawer = id === 'drawerA' || id === 'drawerC'
-  const w = isWideDrawer ? (highQuality ? 1024 : 512) : highQuality ? 1024 : 512
-  const hh = isWideDrawer ? (highQuality ? 256 : 128) : highQuality ? 2048 : 1024
+  const w = isWideDrawer ? (highQuality ? 448 : 320) : highQuality ? 384 : 256
+  const hh = isWideDrawer ? (highQuality ? 112 : 80) : highQuality ? 768 : 512
 
   const cC = document.createElement('canvas')
   const hC = document.createElement('canvas')
   const rC = document.createElement('canvas')
-  for (const cv of [cC, hC, rC]) {
-    cv.width = w
-    cv.height = hh
-  }
-  const c = cC.getContext('2d')!
-  const h = hC.getContext('2d')!
+  cC.width = w
+  cC.height = hh
+  // Impasto height canvas rasterizes at 1/4 scale (16x faster!) and feeds Sobel directly!
+  const hScale = 0.25
+  hC.width = Math.max(32, Math.round(w * hScale))
+  hC.height = Math.max(32, Math.round(hh * hScale))
+  // Flat satin-matte roughness map needs only 8×8 instead of 2M wasted pixels!
+  rC.width = 8
+  rC.height = 8
+  const c = cC.getContext('2d', { willReadFrequently: true })!
+  const h = hC.getContext('2d', { willReadFrequently: true })!
+  h.scale(hScale, hScale)
   const r = rC.getContext('2d')!
 
   const seedMap: Record<FloralPanelId, number> = {
@@ -396,9 +414,9 @@ export function generateFloralPanelMaps(
   }
   const p: PaintCtx = { c, h, w, hh, rng: createRng(seedMap[id]) }
 
-  // Base roughness: matte chalky paint (~0.56), glossier painted oil blooms (~0.38)
+  // Base roughness: matte chalky paint (~0.56)
   r.fillStyle = '#909090'
-  r.fillRect(0, 0, w, hh)
+  r.fillRect(0, 0, 8, 8)
 
   if (id === 'drawerA') {
     // Small drawer A: distressed pink with delicate green leaf sprigs flanking brass pull

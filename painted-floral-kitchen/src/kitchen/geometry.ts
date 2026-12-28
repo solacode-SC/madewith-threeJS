@@ -28,8 +28,8 @@ export function createBevelledBox(
     bevelEnabled: true,
     bevelThickness: b,
     bevelSize: b,
-    bevelSegments: 2,
-    curveSegments: 4,
+    bevelSegments: 1,
+    curveSegments: 2,
   })
   geo.translate(0, 0, -id * 0.5)
 
@@ -91,8 +91,8 @@ export function createArchedDoorFrame(
     bevelEnabled: true,
     bevelThickness: b,
     bevelSize: b,
-    bevelSegments: 2,
-    curveSegments: 24,
+    bevelSegments: 1,
+    curveSegments: 12,
   })
   frameGeo.translate(0, 0, -id * 0.5)
   const fPos = frameGeo.attributes.position as THREE.BufferAttribute
@@ -119,7 +119,7 @@ export function createArchedDoorFrame(
   const panelGeo = new THREE.ExtrudeGeometry(pShape, {
     depth: 0.006,
     bevelEnabled: false,
-    curveSegments: 24,
+    curveSegments: 12,
   })
   panelGeo.translate(0, 0, -0.005)
   const pPos = panelGeo.attributes.position as THREE.BufferAttribute
@@ -184,7 +184,7 @@ export function createScallopedBaseRail(
     bevelEnabled: true,
     bevelThickness: 0.002,
     bevelSize: 0.0018,
-    bevelSegments: 2,
+    bevelSegments: 1,
   })
   apron.translate(0, 0, depth - 0.036)
   parts.push(apron)

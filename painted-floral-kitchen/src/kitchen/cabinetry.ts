@@ -59,29 +59,27 @@ export interface KitchenCabinetryHandle {
   dispose: () => void
 }
 
-function makePaintMat(maps: DistressedPaintMaps): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
+function makePaintMat(maps: DistressedPaintMaps): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
     map: maps.colorMap,
     normalMap: maps.normalMap,
     normalScale: new THREE.Vector2(0.65, 0.65),
     roughnessMap: maps.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.48,
+    envMapIntensity: 0.85,
   })
 }
 
-function makeFloralMat(maps: FloralPanelMaps): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
+function makeFloralMat(maps: FloralPanelMaps): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
     map: maps.colorMap,
     normalMap: maps.normalMap,
     normalScale: new THREE.Vector2(0.9, 0.9),
     roughnessMap: maps.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.42,
+    envMapIntensity: 0.9,
   })
 }
 
@@ -152,16 +150,13 @@ export function createKitchenCabinetry(
     roughness: 0.85,
     envMapIntensity: 1.25,
   })
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: '#f2f7f8',
     roughness: 0.04,
-    metalness: 0.08,
+    metalness: 0.12,
     transparent: true,
-    opacity: 0.16,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    reflectivity: 0.9,
-    envMapIntensity: 1.45,
+    opacity: 0.17,
+    envMapIntensity: 1.55,
     depthWrite: false,
   })
   const pipeChromeMat = new THREE.MeshStandardMaterial({
@@ -204,7 +199,7 @@ export function createKitchenCabinetry(
 
   // Generate all 7 bespoke hand-painted floral door/drawer texture maps!
   const floralIds: FloralPanelId[] = ['drawerA', 'doorA', 'drawerC', 'doorCL', 'doorCR', 'upper2', 'upper3']
-  const floralMats = {} as Record<FloralPanelId, THREE.MeshPhysicalMaterial>
+  const floralMats = {} as Record<FloralPanelId, THREE.MeshStandardMaterial>
   for (const fid of floralIds) {
     const fm = generateFloralPanelMaps(fid, highQuality)
     floralSuites.push(fm)

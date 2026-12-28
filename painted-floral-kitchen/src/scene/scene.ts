@@ -86,7 +86,7 @@ export function createKitchenScene(
   renderer.toneMapping = THREE.AgXToneMapping
   renderer.toneMappingExposure = 1.02
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   container.appendChild(renderer.domElement)
 
   const camera = new THREE.PerspectiveCamera(35, width / height, 0.05, 30)
@@ -125,17 +125,17 @@ export function createKitchenScene(
   const keyLight = new THREE.DirectionalLight('#fff5e4', 2.35)
   keyLight.position.set(-3.2, 3.1, 2.4)
   keyLight.castShadow = true
-  const sRes = initialQuality === 'high' ? 2048 : 1024
+  const sRes = initialQuality === 'high' ? 1024 : 512
   keyLight.shadow.mapSize.set(sRes, sRes)
   keyLight.shadow.camera.near = 0.5
-  keyLight.shadow.camera.far = 11.5
-  keyLight.shadow.camera.left = -2.85
-  keyLight.shadow.camera.right = 2.85
-  keyLight.shadow.camera.top = 2.9
-  keyLight.shadow.camera.bottom = -0.4
-  keyLight.shadow.bias = -0.00045
+  keyLight.shadow.camera.far = 11.0
+  keyLight.shadow.camera.left = -2.65
+  keyLight.shadow.camera.right = 2.65
+  keyLight.shadow.camera.top = 2.8
+  keyLight.shadow.camera.bottom = -0.25
+  keyLight.shadow.bias = -0.0005
   keyLight.shadow.normalBias = 0.018
-  keyLight.shadow.radius = 3.0
+  keyLight.shadow.radius = 2.5
   scene.add(keyLight)
 
   // Gentle right-side sky fill so shadowed cabinet recesses stay warm & legible in Day mode
@@ -146,20 +146,31 @@ export function createKitchenScene(
   const hemiLight = new THREE.HemisphereLight('#eef5f4', '#6b5544', 0.62)
   scene.add(hemiLight)
 
-  // --- RESTRAINED POST-PROCESSING (High-threshold bloom only kisses pendant bulb & brass glints!) ---
-  const pr = renderer.getPixelRatio()
-  const composerRT = new THREE.WebGLRenderTarget(
-    Math.max(1, Math.floor(width * pr)),
-    Math.max(1, Math.floor(height * pr)),
-    { type: THREE.HalfFloatType, samples: initialQuality === 'high' ? 4 : 0 }
-  )
-  const composer = new EffectComposer(renderer, composerRT)
-  composer.setPixelRatio(pr)
-  composer.setSize(width, height)
-  composer.addPass(new RenderPass(scene, camera))
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width * pr, height * pr), 0.10, 0.32, 1.28)
-  composer.addPass(bloomPass)
-  composer.addPass(new OutputPass())
+  // --- LAZY POST-PROCESSING (Direct native-MSAA render in Day mode for instant startup; lazy bloom for warm lamps/Evening/Night!) ---
+  let composerRT: THREE.WebGLRenderTarget | null = null
+  let composer: EffectComposer | null = null
+  let bloomPass: UnrealBloomPass | null = null
+  let bloomStrengthTarget = 0.06
+  let useBloom = false
+
+  const ensureComposer = () => {
+    if (composer) return
+    const w = Math.max(1, container.clientWidth)
+    const h = Math.max(1, container.clientHeight)
+    const pr = renderer.getPixelRatio()
+    composerRT = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.floor(w * pr)),
+      Math.max(1, Math.floor(h * pr)),
+      { type: THREE.HalfFloatType }
+    )
+    composer = new EffectComposer(renderer, composerRT)
+    composer.setPixelRatio(pr)
+    composer.setSize(w, h)
+    composer.addPass(new RenderPass(scene, camera))
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(w * pr, h * pr), bloomStrengthTarget, 0.32, 1.25)
+    composer.addPass(bloomPass)
+    composer.addPass(new OutputPass())
+  }
 
   let currentQuality: QualityTier = initialQuality
 
@@ -210,19 +221,22 @@ export function createKitchenScene(
 
     setQuality: (quality) => {
       currentQuality = quality
+      if (quality !== 'high') useBloom = false
       const nextPr = Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.5)
       renderer.setPixelRatio(nextPr)
-      composer.setPixelRatio(nextPr)
-      const sm = quality === 'high' ? 2048 : 1024
+      const sm = quality === 'high' ? 1024 : 512
       if (keyLight.shadow.mapSize.width !== sm) {
         keyLight.shadow.mapSize.set(sm, sm)
         keyLight.shadow.map?.dispose()
         keyLight.shadow.map = null
       }
-      const w = Math.max(1, container.clientWidth)
-      const h = Math.max(1, container.clientHeight)
-      composer.setSize(w, h)
-      bloomPass.resolution.set(Math.floor(w * nextPr), Math.floor(h * nextPr))
+      if (composer && bloomPass) {
+        const w = Math.max(1, container.clientWidth)
+        const h = Math.max(1, container.clientHeight)
+        composer.setPixelRatio(nextPr)
+        composer.setSize(w, h)
+        bloomPass.resolution.set(Math.floor(w * nextPr), Math.floor(h * nextPr))
+      }
     },
 
     setLightMood: (mood, dt, pendantOn, underLightOn) => {
@@ -260,7 +274,12 @@ export function createKitchenScene(
       const indoorGlow = (pendantOn ? 0.10 : 0) + (underLightOn ? 0.06 : 0)
       scene.environmentIntensity = 0.42 * dayW + 0.16 * eveW + (0.03 + indoorGlow) * nightW
       renderer.toneMappingExposure = 1.02 * dayW + 1.02 * eveW + 1.04 * nightW
-      bloomPass.strength = 0.06 * dayW + (0.12 + (pendantOn || underLightOn ? 0.06 : 0)) * (eveW + nightW)
+      bloomStrengthTarget = 0.06 * dayW + (0.12 + (pendantOn || underLightOn ? 0.06 : 0)) * (eveW + nightW)
+      useBloom = currentQuality === 'high' && (eveW + nightW > 0.04 || pendantOn || underLightOn)
+      if (useBloom) {
+        ensureComposer()
+        if (bloomPass) bloomPass.strength = bloomStrengthTarget
+      }
 
       if (scene.background instanceof THREE.Color) {
         scene.background.setRGB(
@@ -337,7 +356,7 @@ export function createKitchenScene(
     },
 
     render: () => {
-      if (currentQuality === 'high') {
+      if (useBloom && composer) {
         composer.render()
       } else {
         renderer.render(scene, camera)
@@ -350,22 +369,24 @@ export function createKitchenScene(
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
-      const curPr = renderer.getPixelRatio()
-      composer.setPixelRatio(curPr)
-      composer.setSize(w, h)
-      bloomPass.resolution.set(Math.floor(w * curPr), Math.floor(h * curPr))
+      if (composer && bloomPass) {
+        const curPr = renderer.getPixelRatio()
+        composer.setPixelRatio(curPr)
+        composer.setSize(w, h)
+        bloomPass.resolution.set(Math.floor(w * curPr), Math.floor(h * curPr))
+      }
     },
 
     capturePng: () => {
-      if (currentQuality === 'high') composer.render()
+      if (useBloom && composer) composer.render()
       else renderer.render(scene, camera)
       return renderer.domElement.toDataURL('image/png')
     },
 
     dispose: () => {
       controls.dispose()
-      composer.dispose()
-      composerRT.dispose()
+      composer?.dispose()
+      composerRT?.dispose()
       envTarget.dispose()
       cottageRoom.dispose()
       renderer.dispose()

@@ -58,32 +58,30 @@ export function createKitchenPropsAndPlants(
   const geos: THREE.BufferGeometry[] = []
   const mats: THREE.Material[] = []
 
-  // --- SHARED PROP MATERIALS ---
-  const whiteCeramicMat = new THREE.MeshPhysicalMaterial({
+  // --- SHARED PROP MATERIALS (Unified MeshStandardMaterial for instant WebGL shader startup!) ---
+  const whiteCeramicMat = new THREE.MeshStandardMaterial({
     color: '#ece8df',
-    roughness: 0.15,
-    metalness: 0.0,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.1,
+    roughness: 0.11,
+    metalness: 0.04,
+    envMapIntensity: 1.35,
   })
-  const creamCrockMat = new THREE.MeshPhysicalMaterial({
+  const creamCrockMat = new THREE.MeshStandardMaterial({
     color: '#dcd2c0',
-    roughness: 0.22,
-    clearcoat: 0.75,
+    roughness: 0.18,
+    metalness: 0.04,
+    envMapIntensity: 1.25,
   })
-  const copperJugMat = new THREE.MeshPhysicalMaterial({
+  const copperJugMat = new THREE.MeshStandardMaterial({
     color: '#7a4526',
-    roughness: 0.16,
-    metalness: 0.28,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 1.4,
+    roughness: 0.12,
+    metalness: 0.35,
+    envMapIntensity: 1.55,
   })
-  const lemonCeramicMat = new THREE.MeshPhysicalMaterial({
+  const lemonCeramicMat = new THREE.MeshStandardMaterial({
     color: '#e5b832',
-    roughness: 0.14,
-    clearcoat: 0.95,
-    clearcoatRoughness: 0.08,
+    roughness: 0.10,
+    metalness: 0.04,
+    envMapIntensity: 1.4,
   })
   const terracottaMat = new THREE.MeshStandardMaterial({
     map: surf.terracottaColor,
@@ -111,28 +109,28 @@ export function createKitchenPropsAndPlants(
     normalScale: new THREE.Vector2(0.65, 0.65),
     roughness: 0.56,
   })
-  const jarGlassMat = new THREE.MeshPhysicalMaterial({
+  const jarGlassMat = new THREE.MeshStandardMaterial({
     color: '#eaf4f2',
-    roughness: 0.06,
-    metalness: 0.06,
+    roughness: 0.05,
+    metalness: 0.10,
     transparent: true,
     opacity: 0.32,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.55,
     depthWrite: false,
   })
   const steelMat = new THREE.MeshStandardMaterial({ color: '#c4c7ca', metalness: 0.92, roughness: 0.28 })
-  const enamelMintMat = new THREE.MeshPhysicalMaterial({ color: '#9abeb8', roughness: 0.2, clearcoat: 0.8 })
-  const enamelRoseMat = new THREE.MeshPhysicalMaterial({ color: '#d49892', roughness: 0.2, clearcoat: 0.8 })
+  const enamelMintMat = new THREE.MeshStandardMaterial({ color: '#9abeb8', roughness: 0.14, metalness: 0.06, envMapIntensity: 1.3 })
+  const enamelRoseMat = new THREE.MeshStandardMaterial({ color: '#d49892', roughness: 0.14, metalness: 0.06, envMapIntensity: 1.3 })
   const darkIronMat = new THREE.MeshStandardMaterial({ color: '#323438', metalness: 0.72, roughness: 0.45 })
   const linenMat = new THREE.MeshStandardMaterial({ color: '#e6dfd0', roughness: 0.92 })
   const bucketMat = new THREE.MeshStandardMaterial({ color: '#8ca6a8', roughness: 0.52, metalness: 0.2 })
-  const vesselWaterMat = new THREE.MeshPhysicalMaterial({
+  const vesselWaterMat = new THREE.MeshStandardMaterial({
     color: '#c2e4ee',
-    roughness: 0.08,
+    roughness: 0.06,
+    metalness: 0.08,
     transparent: true,
     opacity: 0.76,
-    clearcoat: 1.0,
+    envMapIntensity: 1.5,
   })
   const dryGoodsMat = new THREE.MeshStandardMaterial({ color: '#c49f68', roughness: 0.85 })
   const coffeeBeanMat = new THREE.MeshStandardMaterial({ color: '#4c3222', roughness: 0.72 })
@@ -171,32 +169,28 @@ export function createKitchenPropsAndPlants(
     color: '#4e6f35',
     roughness: 0.92,
   })
-  const dewMat = new THREE.MeshPhysicalMaterial({
+  const dewMat = new THREE.MeshStandardMaterial({
     color: '#e8f8ff',
-    roughness: 0.02,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
+    roughness: 0.03,
+    metalness: 0.12,
     transparent: true,
     opacity: 0.86,
-    envMapIntensity: 2.0,
+    envMapIntensity: 1.85,
   })
-  const pitcherCeramicMat = new THREE.MeshPhysicalMaterial({
+  const pitcherCeramicMat = new THREE.MeshStandardMaterial({
     color: '#c7d8d6',
-    roughness: 0.16,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.08,
+    roughness: 0.12,
+    metalness: 0.04,
+    envMapIntensity: 1.35,
   })
-  // Silky translucent-feel flower petal materials
+  // Silky translucent-feel flower petal materials (MeshStandardMaterial avoids extra clearcoat shaders!)
   const makePetalMat = (hex: string, emHex: string, emInt = 0.16) => {
-    const m = new THREE.MeshPhysicalMaterial({
+    const m = new THREE.MeshStandardMaterial({
       color: hex,
       emissive: new THREE.Color(emHex),
       emissiveIntensity: emInt,
-      roughness: 0.36,
+      roughness: 0.38,
       metalness: 0.0,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.45,
       side: THREE.DoubleSide,
     })
     mats.push(m)
@@ -256,6 +250,8 @@ export function createKitchenPropsAndPlants(
   )
 
   // --- CUSTOM SCULPTED BOTANICAL GEOMETRIES ---
+  const toNonIdx = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g.clone())
+
   // 1. Keeled (V-ribbed) gracefully weeping fountain grass blade with root-to-tip botanical color gradient!
   const buildFountainGrassGeo = (width: number, length: number, archReach: number): THREE.BufferGeometry => {
     const geo = new THREE.PlaneGeometry(width, length, 2, 9)
@@ -269,9 +265,9 @@ export function createKitchenPropsAndPlants(
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i)
       const y = pos.getY(i)
-      const t = y / length
+      const t = THREE.MathUtils.clamp(y / length, 0, 1)
       // Lush base narrowing smoothly into a delicate curved ribbon tip
-      const taper = Math.pow(1 - t, 0.65) * (0.48 + 0.52 * Math.sin(Math.min(1, t * 2.4) * Math.PI * 0.5))
+      const taper = Math.pow(Math.max(0, 1 - t), 0.65) * (0.48 + 0.52 * Math.sin(Math.min(1, t * 2.4) * Math.PI * 0.5))
       // Crisp V-keel midrib for realistic 3D light reflection
       const keel = (1 - Math.abs(x) / Math.max(0.0005, width * 0.5)) * width * 0.28 * (1 - t * 0.55)
       // Graceful weeping fountain curve: rises smoothly, arches outward, and delicately droops at tip!
@@ -297,7 +293,7 @@ export function createKitchenPropsAndPlants(
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i)
       const y = pos.getY(i)
-      const t = y / length
+      const t = THREE.MathUtils.clamp(y / length, 0, 1)
       const taper = heartShape
         ? Math.sin(Math.pow(t, 0.72) * Math.PI) * (1.08 - t * 0.25)
         : Math.sin(t * Math.PI) * (1 - t * 0.15)
@@ -317,7 +313,7 @@ export function createKitchenPropsAndPlants(
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i)
       const y = pos.getY(i)
-      const t = y / len
+      const t = THREE.MathUtils.clamp(y / len, 0, 1)
       const u = x / Math.max(0.0005, w * 0.5)
       const widthShape = Math.sin(Math.pow(t, 0.62) * Math.PI)
       const bowlZ = (1 - u * u) * -cup * Math.sin(t * Math.PI) + Math.pow(t, 2.0) * tipCurl
@@ -335,10 +331,10 @@ export function createKitchenPropsAndPlants(
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i)
       const y = pos.getY(i)
-      const t = y / len
+      const t = THREE.MathUtils.clamp(y / len, 0, 1)
       const u = x / Math.max(0.0005, w * 0.5)
       // Plump tulip silhouette: rounded wide belly tapering softly to a gentle pointed tip
-      const widthShape = Math.pow(Math.sin(Math.pow(t, 0.78) * Math.PI), 0.72)
+      const widthShape = Math.pow(Math.max(0, Math.sin(Math.pow(t, 0.78) * Math.PI)), 0.72)
       // Goblet profile: bulges OUTWARD in +Z around t=0.45, then curves gracefully INWARD toward blossom center at t=1!
       const bulgeZ = Math.sin(t * Math.PI) * 0.0115 - Math.pow(t, 2.3) * 0.0055
       const cupZ = (1 - u * u) * 0.0052 * Math.sin(t * Math.PI)
@@ -1109,7 +1105,7 @@ export function createKitchenPropsAndPlants(
       rimF.translate(0, 0.011, 0.104)
       const rimB = createBevelledBox(0.47, 0.018, 0.012, 0.002)
       rimB.translate(0, 0.011, -0.104)
-      const nonIdx = [base, rimL, rimR, rimF, rimB].map((x) => x.toNonIndexed())
+      const nonIdx = [base, rimL, rimR, rimF, rimB].map(toNonIdx)
       const merged = mergeGeometries(nonIdx, false)!
       base.dispose(); rimL.dispose(); rimR.dispose(); rimF.dispose(); rimB.dispose()
       for (const x of nonIdx) x.dispose()
@@ -1461,7 +1457,7 @@ export function createKitchenPropsAndPlants(
           feetParts.push(ft)
         }
       }
-      const nonIdx = feetParts.map((p) => p.toNonIndexed())
+      const nonIdx = feetParts.map(toNonIdx)
       const mergedBox = mergeGeometries(nonIdx, false)!
       for (const p of feetParts) p.dispose()
       for (const p of nonIdx) p.dispose()
@@ -1744,7 +1740,7 @@ export function createKitchenPropsAndPlants(
       const pan = new THREE.LatheGeometry(pProf, 28)
       const handle = createBevelledBox(0.018, 0.010, 0.115, 0.0025)
       handle.translate(0, 0.029, 0.145)
-      const nonIdx = [pan.toNonIndexed(), handle.toNonIndexed()]
+      const nonIdx = [toNonIdx(pan), toNonIdx(handle)]
       const merged = mergeGeometries(nonIdx, false)!
       pan.dispose()
       handle.dispose()
@@ -1892,7 +1888,7 @@ export function createKitchenPropsAndPlants(
         w.translate(0, 0.015, sz)
         parts.push(w)
       }
-      const nonIdx = parts.map((p) => p.toNonIndexed())
+      const nonIdx = parts.map(toNonIdx)
       const merged = mergeGeometries(nonIdx, false)!
       for (const p of parts) p.dispose()
       for (const p of nonIdx) p.dispose()

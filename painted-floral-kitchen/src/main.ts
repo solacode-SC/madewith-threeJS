@@ -61,17 +61,20 @@ async function bootstrap(): Promise<void> {
   audio.setVolume(store.get().soundVolume)
 
   const highQuality = store.get().quality === 'high'
-  const surfSize = highQuality ? 1024 : 512
+  const surfSize = highQuality ? 384 : 256
+  const t0 = performance.now()
 
-  await setProgress(18, 'Layering chalky distressed paint & stone grain…')
+  // Yield one frame so the loading overlay paints cleanly, then construct everything straight through
+  await setProgress(25, 'Painting botanical doors & cottage room…')
   const surf = generateKitchenSurfaceTextures(surfSize)
+  const tSurf = performance.now()
 
-  await setProgress(44, 'Hand-painting botanical bouquets on all doors…')
   const kitchenScene = createKitchenScene(viewport, surf, store.get().quality, store.get().cameraView)
+  const tScene = performance.now()
   const cabinetry = createKitchenCabinetry(surf, highQuality, audio, store.get().openAmounts)
   kitchenScene.scene.add(cabinetry.group)
+  const tCab = performance.now()
 
-  await setProgress(70, 'Turning ceramics, trailing ferns & plumbing…')
   const waterSys = createKitchenWaterSystem(
     cabinetry.spoutTipWorld,
     cabinetry.basinBounds,
@@ -83,6 +86,7 @@ async function bootstrap(): Promise<void> {
 
   const propsLib = createKitchenPropsAndPlants(surf, highQuality, cabinetry.upperCabinetBounds)
   kitchenScene.scene.add(propsLib.effectsGroup)
+  const tProps = performance.now()
   const placement = createItemPlacementSystem(
     kitchenScene.scene,
     cabinetry,
@@ -104,8 +108,6 @@ async function bootstrap(): Promise<void> {
   kitchenScene.cottageRoom.setPendantLight(store.get().pendantLight)
   kitchenScene.cottageRoom.setWallSwitchVisual(store.get().underCabinetLight)
   kitchenScene.setLightMood(store.get().lightMood, 10, store.get().pendantLight, store.get().underCabinetLight)
-
-  await setProgress(92, 'Wiring tactile controls & physics…')
 
   const refreshUI = () => {
     const sel = placement.getSelectedItem()
@@ -537,10 +539,21 @@ async function bootstrap(): Promise<void> {
   }
   document.addEventListener('visibilitychange', onVis)
 
-  // --- MAIN LOOP (Auto Low-Quality Fallback, Zero Per-Frame Allocations) ---
-  await setProgress(100, 'Ready')
+  // Render the very first frame immediately before revealing the viewport!
+  kitchenScene.update(0)
+  kitchenScene.render()
+  const tDone = performance.now()
+  console.info(
+    `[PaintedFloralKitchen] Boot ${(tDone - t0).toFixed(0)}ms ` +
+      `(surf=${(tSurf - t0).toFixed(0)}ms, scene=${(tScene - tSurf).toFixed(0)}ms, ` +
+      `cab=${(tCab - tScene).toFixed(0)}ms, props=${(tProps - tCab).toFixed(0)}ms, ` +
+      `firstFrame=${(tDone - tProps).toFixed(0)}ms)`
+  )
+
+  barEl.style.width = '100%'
+  stepEl.textContent = 'Ready'
   loading.classList.add('is-hidden')
-  window.setTimeout(() => loading.remove(), 450)
+  window.setTimeout(() => loading.remove(), 220)
 
   let rafId = 0
   let lastMs = performance.now()

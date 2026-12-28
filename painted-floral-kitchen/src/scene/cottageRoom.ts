@@ -286,11 +286,10 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     normalScale: new THREE.Vector2(0.2, 0.2),
     roughness: 0.92,
   })
-  const creamWoodMat = new THREE.MeshPhysicalMaterial({
+  const creamWoodMat = new THREE.MeshStandardMaterial({
     color: '#ebe5d9',
     roughness: 0.52,
     metalness: 0.0,
-    clearcoat: 0.1,
   })
   const beadboardMat = new THREE.MeshStandardMaterial({
     map: surf.beadboardColor,
@@ -298,15 +297,13 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     normalScale: new THREE.Vector2(0.75, 0.75),
     roughness: 0.62,
   })
-  const floorMat = new THREE.MeshPhysicalMaterial({
+  const floorMat = new THREE.MeshStandardMaterial({
     map: surf.floorColor,
     normalMap: surf.floorNormal,
     roughnessMap: surf.floorRough,
     normalScale: new THREE.Vector2(0.62, 0.62),
-    roughness: 1.0,
-    metalness: 0.02,
-    clearcoat: 0.24,
-    clearcoatRoughness: 0.42,
+    roughness: 0.88,
+    metalness: 0.04,
   })
   const beamOakMat = new THREE.MeshStandardMaterial({
     map: surf.woodColor,
@@ -322,12 +319,11 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     roughness: 0.82,
     envMapIntensity: 1.35,
   })
-  const copperMat = new THREE.MeshPhysicalMaterial({
+  const copperMat = new THREE.MeshStandardMaterial({
     color: '#b8683e',
-    metalness: 0.88,
-    roughness: 0.26,
-    clearcoat: 0.4,
-    envMapIntensity: 1.4,
+    metalness: 0.90,
+    roughness: 0.22,
+    envMapIntensity: 1.45,
   })
   const tileColorClone = surf.tileColor.clone()
   tileColorClone.needsUpdate = true
@@ -348,15 +344,13 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     roughness: 1.0,
     metalness: 0.02,
   })
-  const cottageConsoleMat = new THREE.MeshPhysicalMaterial({
+  const cottageConsoleMat = new THREE.MeshStandardMaterial({
     map: surf.paintUpperWhite.colorMap,
     normalMap: surf.paintUpperWhite.normalMap,
     normalScale: new THREE.Vector2(0.55, 0.55),
     roughnessMap: surf.paintUpperWhite.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.48,
   })
   const oakShelfMat = new THREE.MeshStandardMaterial({
     map: surf.woodColor,
@@ -366,22 +360,20 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     roughness: 0.60,
   })
 
-  const tileMat = new THREE.MeshPhysicalMaterial({
+  const tileMat = new THREE.MeshStandardMaterial({
     map: tileColorClone,
     normalMap: tileNormalClone,
     roughnessMap: tileRoughClone,
     normalScale: new THREE.Vector2(0.95, 0.95),
-    roughness: 1.0,
-    metalness: 0.0,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.10,
-    envMapIntensity: 1.05,
+    roughness: 0.88,
+    metalness: 0.04,
+    envMapIntensity: 1.2,
   })
-  const ceramicCreamMat = new THREE.MeshPhysicalMaterial({
+  const ceramicCreamMat = new THREE.MeshStandardMaterial({
     color: '#f1ece1',
-    roughness: 0.18,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
+    roughness: 0.14,
+    metalness: 0.04,
+    envMapIntensity: 1.3,
   })
   const linenTowelMat = new THREE.MeshStandardMaterial({
     color: '#ede5d6',
@@ -772,7 +764,7 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   const skimHead = new THREE.CylinderGeometry(0.026, 0.026, 0.004, 16)
   skimHead.rotateX(Math.PI / 2)
   skimHead.translate(-0.17, 1.025, 0.039)
-  const cuParts = [ladleStem, ladleBowl, skimStem, skimHead].map((g) => g.toNonIndexed())
+  const cuParts = [ladleStem, ladleBowl, skimStem, skimHead].map((g) => (g.index ? g.toNonIndexed() : g.clone()))
   const mergedCopperUtensils = mergeGeometries(cuParts, false)!
   ladleStem.dispose(); ladleBowl.dispose(); skimStem.dispose(); skimHead.dispose()
   for (const g of cuParts) g.dispose()
@@ -798,7 +790,7 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     const sp = new THREE.ConeGeometry(0.0055, 0.048, 6)
     sp.rotateZ(Math.PI + ang)
     sp.translate(-0.08 + Math.sin(ang) * 0.014, 1.115 - Math.abs(ang) * 0.01, 0.039)
-    lavParts.push(sp.toNonIndexed())
+    lavParts.push(sp.index ? sp.toNonIndexed() : sp.clone())
     sp.dispose()
   }
   const mergedLav = mergeGeometries(lavParts, false)!
@@ -946,11 +938,11 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   for (const [px, py, pr, accent, seed] of plateConfigs) {
     const pTex = createPaintedPlateTexture(accent, seed)
     texs.push(pTex)
-    const pFaceMat = new THREE.MeshPhysicalMaterial({
+    const pFaceMat = new THREE.MeshStandardMaterial({
       map: pTex,
-      roughness: 0.16,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.08,
+      roughness: 0.14,
+      metalness: 0.04,
+      envMapIntensity: 1.3,
     })
     mats.push(pFaceMat)
     const dpGeo = new THREE.CylinderGeometry(pr, pr * 0.72, 0.018, 32)
@@ -1023,12 +1015,13 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   shadeGeo.computeVertexNormals()
   geos.push(shadeGeo)
 
-  const pendantShadeMat = new THREE.MeshPhysicalMaterial({
+  const pendantShadeMat = new THREE.MeshStandardMaterial({
     color: '#f4eee2',
     emissive: new THREE.Color('#ffcb82'),
     emissiveIntensity: 0.0,
-    roughness: 0.22,
-    clearcoat: 0.78,
+    roughness: 0.18,
+    metalness: 0.04,
+    envMapIntensity: 1.25,
     side: THREE.DoubleSide,
   })
   const pendantBulbMat = new THREE.MeshStandardMaterial({
