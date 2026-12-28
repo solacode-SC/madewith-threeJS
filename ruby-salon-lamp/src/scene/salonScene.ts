@@ -90,7 +90,7 @@ export function createSalonScene(
   renderer.shadowMap.needsUpdate = true
   container.appendChild(renderer.domElement)
 
-  const camera = new THREE.PerspectiveCamera(38, width / height, 0.05, 30)
+  const camera = new THREE.PerspectiveCamera(38, width / height, 0.04, 30)
   const initPose = CAMERA_PRESETS[initialView] ?? CAMERA_PRESETS.lamp
   camera.position.copy(initPose.pos)
 
@@ -100,14 +100,15 @@ export function createSalonScene(
   controls.dampingFactor = 0.075
   controls.enablePan = true
   controls.screenSpacePanning = true
-  controls.panSpeed = 0.8
+  controls.panSpeed = 0.75
   controls.rotateSpeed = 0.72
+  controls.zoomSpeed = 0.9
   controls.minAzimuthAngle = -Infinity
   controls.maxAzimuthAngle = Infinity
-  controls.minPolarAngle = 0.08
-  controls.maxPolarAngle = Math.PI * 0.88
+  controls.minPolarAngle = 0.10
+  controls.maxPolarAngle = Math.PI * 0.86
   controls.minDistance = 0.28
-  controls.maxDistance = 4.6
+  controls.maxDistance = 4.2
   controls.update()
 
   // Custom Parisian studio PMREM environment matching the user's Ruby Lamp reflections (tall paned window + warm floor)!
@@ -213,15 +214,124 @@ export function createSalonScene(
   const walkForward = new THREE.Vector3()
   const walkRight = new THREE.Vector3()
   const walkDelta = new THREE.Vector3()
+  const nextWalkPos = new THREE.Vector3()
+  const rayDir = new THREE.Vector3()
   const worldUp = new THREE.Vector3(0, 1, 0)
 
+  // Safe inner room volume keeping camera strictly clear of all 4 walls, drapes, mouldings, doors & ceiling tray!
+  const SAFE_MIN_X = -ROOM_HALF_X + 0.34 // -1.96 (clear of velvet curtains & balcony mullions)
+  const SAFE_MAX_X = ROOM_HALF_X - 0.34 // +1.96 (clear of right wall, mirror frame & sconces)
+  const SAFE_MIN_Y = 0.28 // Clear of parquet floor & rug
+  const SAFE_MAX_Y = ROOM_H - 0.34 // 2.81 (clear of dropped coffered tray & crown cornice)
+  const SAFE_MIN_Z = 0.26 // Clear of back wall, oil painting frame & sconces (with breathing room behind lamp)
+  const SAFE_MAX_Z = ROOM_D - 0.34 // 4.46 (clear of rear double salon doors & pediment)
+
+  // Solid interior furniture keep-out AABBs (prevents zooming/walking inside bookcase, fireplace, console, or chair!)
+  interface AABB {
+    minX: number
+    maxX: number
+    minY: number
+    maxY: number
+    minZ: number
+    maxZ: number
+  }
+  const OBSTACLES: AABB[] = [
+    // Rear-left Parisian walnut bookcase (was catching zoom-out rays from Hero/Salon views!)
+    { minX: -2.18, maxX: -0.90, minY: 0.0, maxY: 2.28, minZ: 4.22, maxZ: 4.82 },
+    // Right-wall Carrara marble fireplace hearth, jambs, firebox & mantel
+    { minX: 1.72, maxX: 2.32, minY: 0.0, maxY: 1.32, minZ: 1.12, maxZ: 2.98 },
+    // Back-wall Louis XVI marble & walnut console table body (keeps camera out of wood apron)
+    { minX: -0.74, maxX: 0.74, minY: 0.0, maxY: 0.84, minZ: 0.0, maxZ: 0.78 },
+    // Louis XVI Bergère armchair bulk (prevents clipping inside dark velvet upholstery)
+    { minX: 0.68, maxX: 1.56, minY: 0.0, maxY: 1.32, minZ: 2.62, maxZ: 3.50 },
+  ]
+
+  const isInsideBox = (p: THREE.Vector3, b: AABB) =>
+    p.x > b.minX && p.x < b.maxX && p.y > b.minY && p.y < b.maxY && p.z > b.minZ && p.z < b.maxZ
+
+  // Exact ray-AABB entry fraction in (0, 1] along origin -> origin + dir
+  const rayBoxEntry = (origin: THREE.Vector3, dir: THREE.Vector3, b: AABB): number | null => {
+    let tMin = 0
+    let tMax = 1
+    const checkAxis = (o: number, d: number, mn: number, mx: number): boolean => {
+      if (Math.abs(d) < 1e-7) return o >= mn && o <= mx
+      let t1 = (mn - o) / d
+      let t2 = (mx - o) / d
+      if (t1 > t2) {
+        const tmp = t1
+        t1 = t2
+        t2 = tmp
+      }
+      tMin = Math.max(tMin, t1)
+      tMax = Math.min(tMax, t2)
+      return tMin <= tMax
+    }
+    if (!checkAxis(origin.x, dir.x, b.minX, b.maxX)) return null
+    if (!checkAxis(origin.y, dir.y, b.minY, b.maxY)) return null
+    if (!checkAxis(origin.z, dir.z, b.minZ, b.maxZ)) return null
+    return tMin > 0 && tMin <= 1 ? tMin : null
+  }
+
+  const pushOutOfBox = (p: THREE.Vector3, b: AABB) => {
+    if (!isInsideBox(p, b)) return
+    const dxMin = p.x - b.minX
+    const dxMax = b.maxX - p.x
+    const dyMax = b.maxY - p.y
+    const dzMin = p.z - b.minZ
+    const dzMax = b.maxZ - p.z
+    const m = Math.min(dxMin, dxMax, dyMax, dzMin, dzMax)
+    if (m === dxMin) p.x = b.minX
+    else if (m === dxMax) p.x = b.maxX
+    else if (m === dyMax) p.y = b.maxY
+    else if (m === dzMin) p.z = b.minZ
+    else p.z = b.maxZ
+  }
+
   const clampInsideRoom = () => {
-    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -ROOM_HALF_X + 0.22, ROOM_HALF_X - 0.22)
-    camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.24, ROOM_H - 0.22)
-    camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0.34, ROOM_D - 0.24)
-    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -ROOM_HALF_X + 0.04, ROOM_HALF_X - 0.04)
-    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.08, ROOM_H - 0.12)
-    controls.target.z = THREE.MathUtils.clamp(controls.target.z, 0.08, ROOM_D - 0.08)
+    // 1. Keep orbit target safely inside the room interior
+    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -ROOM_HALF_X + 0.20, ROOM_HALF_X - 0.20)
+    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.18, ROOM_H - 0.26)
+    controls.target.z = THREE.MathUtils.clamp(controls.target.z, 0.22, ROOM_D - 0.26)
+
+    // 2. Ray-clamp camera along target -> camera so zooming out smoothly stops at walls/ceiling without drifting!
+    rayDir.subVectors(camera.position, controls.target)
+    const dist = rayDir.length()
+    if (dist > 1e-5) {
+      let tLimit = 1.0
+      const clampRaySlab = (o: number, d: number, mn: number, mx: number) => {
+        if (d > 1e-6 && o + d > mx) tLimit = Math.min(tLimit, Math.max(0, (mx - o) / d))
+        else if (d < -1e-6 && o + d < mn) tLimit = Math.min(tLimit, Math.max(0, (mn - o) / d))
+      }
+      clampRaySlab(controls.target.x, rayDir.x, SAFE_MIN_X, SAFE_MAX_X)
+      clampRaySlab(controls.target.y, rayDir.y, SAFE_MIN_Y, SAFE_MAX_Y)
+      clampRaySlab(controls.target.z, rayDir.z, SAFE_MIN_Z, SAFE_MAX_Z)
+
+      // 3. Stop zoom-out ray cleanly before entering solid wall furniture (bookcase, fireplace, console, chair!)
+      for (const box of OBSTACLES) {
+        if (isInsideBox(controls.target, box)) continue
+        const hitT = rayBoxEntry(controls.target, rayDir, box)
+        if (hitT !== null) {
+          tLimit = Math.min(tLimit, Math.max(0.05, hitT - 0.015))
+        }
+      }
+
+      if (tLimit < 1.0) {
+        camera.position.copy(controls.target).addScaledVector(rayDir, tLimit)
+      }
+    }
+
+    // 4. Hard final interior safety clamp + push out of any solid furniture box
+    camera.position.x = THREE.MathUtils.clamp(camera.position.x, SAFE_MIN_X, SAFE_MAX_X)
+    camera.position.y = THREE.MathUtils.clamp(camera.position.y, SAFE_MIN_Y, SAFE_MAX_Y)
+    camera.position.z = THREE.MathUtils.clamp(camera.position.z, SAFE_MIN_Z, SAFE_MAX_Z)
+    for (const box of OBSTACLES) {
+      pushOutOfBox(camera.position, box)
+    }
+    // Re-clamp walls in case a furniture push touched a wall margin
+    camera.position.x = THREE.MathUtils.clamp(camera.position.x, SAFE_MIN_X, SAFE_MAX_X)
+    camera.position.y = THREE.MathUtils.clamp(camera.position.y, SAFE_MIN_Y, SAFE_MAX_Y)
+    camera.position.z = THREE.MathUtils.clamp(camera.position.z, SAFE_MIN_Z, SAFE_MAX_Z)
+    camera.lookAt(controls.target)
   }
 
   return {
@@ -305,12 +415,17 @@ export function createSalonScene(
         walkDelta.set(0, 0, 0).addScaledVector(walkForward, fwd).addScaledVector(walkRight, strafe)
         if (walkDelta.lengthSq() > 1e-6) {
           walkDelta.normalize().multiplyScalar(spd * dt)
-          const nx = THREE.MathUtils.clamp(camera.position.x + walkDelta.x, -ROOM_HALF_X + 0.24, ROOM_HALF_X - 0.24)
-          const nz = THREE.MathUtils.clamp(camera.position.z + walkDelta.z, 0.58, ROOM_D - 0.26)
-          const dx = nx - camera.position.x
-          const dz = nz - camera.position.z
-          camera.position.x = nx
-          camera.position.z = nz
+          nextWalkPos.copy(camera.position).add(walkDelta)
+          nextWalkPos.x = THREE.MathUtils.clamp(nextWalkPos.x, SAFE_MIN_X, SAFE_MAX_X)
+          nextWalkPos.z = THREE.MathUtils.clamp(nextWalkPos.z, 0.62, SAFE_MAX_Z)
+          for (const box of OBSTACLES) {
+            pushOutOfBox(nextWalkPos, box)
+          }
+          nextWalkPos.x = THREE.MathUtils.clamp(nextWalkPos.x, SAFE_MIN_X, SAFE_MAX_X)
+          nextWalkPos.z = THREE.MathUtils.clamp(nextWalkPos.z, 0.62, SAFE_MAX_Z)
+          const dx = nextWalkPos.x - camera.position.x
+          const dz = nextWalkPos.z - camera.position.z
+          camera.position.copy(nextWalkPos)
           controls.target.x += dx
           controls.target.z += dz
         }
@@ -337,6 +452,7 @@ export function createSalonScene(
     },
 
     render: () => {
+      clampInsideRoom()
       if (currentQuality === 'high' && composer) composer.render()
       else renderer.render(scene, camera)
     },
