@@ -331,14 +331,40 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   })
   const tileColorClone = surf.tileColor.clone()
   tileColorClone.needsUpdate = true
-  tileColorClone.repeat.set(2.4, 0.52)
+  tileColorClone.repeat.set(8.0, 0.52)
   const tileNormalClone = surf.tileNormal.clone()
   tileNormalClone.needsUpdate = true
-  tileNormalClone.repeat.set(2.4, 0.52)
+  tileNormalClone.repeat.set(8.0, 0.52)
   const tileRoughClone = surf.tileRough.clone()
   tileRoughClone.needsUpdate = true
-  tileRoughClone.repeat.set(2.4, 0.52)
+  tileRoughClone.repeat.set(8.0, 0.52)
   texs.push(tileColorClone, tileNormalClone, tileRoughClone)
+
+  const wingStoneMat = new THREE.MeshStandardMaterial({
+    map: surf.stoneColor,
+    normalMap: surf.stoneNormal,
+    roughnessMap: surf.stoneRough,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughness: 1.0,
+    metalness: 0.02,
+  })
+  const cottageConsoleMat = new THREE.MeshPhysicalMaterial({
+    map: surf.paintUpperWhite.colorMap,
+    normalMap: surf.paintUpperWhite.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: surf.paintUpperWhite.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.0,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.48,
+  })
+  const oakShelfMat = new THREE.MeshStandardMaterial({
+    map: surf.woodColor,
+    normalMap: surf.woodNormal,
+    normalScale: new THREE.Vector2(0.72, 0.72),
+    color: '#c9996b',
+    roughness: 0.60,
+  })
 
   const tileMat = new THREE.MeshPhysicalMaterial({
     map: tileColorClone,
@@ -392,7 +418,10 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     sageStripeMat,
     lavenderMat,
     rugMat,
-    hitInvisibleMat
+    hitInvisibleMat,
+    wingStoneMat,
+    cottageConsoleMat,
+    oakShelfMat
   )
 
   const ROOM_W = 4.9 // x in [-2.45, +2.45]
@@ -526,16 +555,182 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   group.add(trimMesh)
 
   // =========================================================================
-  // 2. HAND-GLAZED BACKSPLASH TILE BAND + ANTIQUE BRASS UTENSIL RAIL + WALL SWITCH
+  // 2. HAND-GLAZED WALL-TO-WALL BACKSPLASH TILE + ANTIQUE BRASS UTENSIL RAIL + WALL SWITCH
   // =========================================================================
-  const bsW = 1.44
+  const bsW = ROOM_W - 0.02
   const bsH = 0.34
   const bsGeo = createBevelledBox(bsW, bsH, 0.012, 0.0018)
-  bsGeo.translate(0.01, 1.11, 0.006)
+  bsGeo.translate(0.0, 1.11, 0.006)
   geos.push(bsGeo)
   const bsMesh = new THREE.Mesh(bsGeo, tileMat)
   bsMesh.receiveShadow = true
   group.add(bsMesh)
+
+  // Subtle cream stone pencil-liner molding capping the full wall-to-wall backsplash
+  const capTrimGeo = createBevelledBox(bsW, 0.018, 0.018, 0.003)
+  capTrimGeo.translate(0.0, 1.284, 0.009)
+  geos.push(capTrimGeo)
+  const capTrimMesh = new THREE.Mesh(capTrimGeo, creamWoodMat)
+  capTrimMesh.castShadow = true
+  capTrimMesh.receiveShadow = true
+  group.add(capTrimMesh)
+
+  // =========================================================================
+  // 2B. WALL-TO-WALL PROVENÇAL COUNTER WINGS (Left x: -2.44..-0.70, Right x: +0.72..+2.44)
+  //     Flush stone worktops at y=0.81 + matching backsplash + cottage timber consoles & lower pot racks!
+  // =========================================================================
+  const wingStoneParts: THREE.BufferGeometry[] = []
+  const wingApronParts: THREE.BufferGeometry[] = []
+  const wingOakParts: THREE.BufferGeometry[] = []
+  const wingBrassParts: THREE.BufferGeometry[] = []
+
+  const buildCounterWing = (x0: number, x1: number) => {
+    const w = x1 - x0
+    const cx = (x0 + x1) * 0.5
+    const topY = 0.81
+    const thick = 0.033
+    const depth = 0.58
+
+    // Flush bevelled stone countertop slab + 0.14 m stone backsplash (0..1 clamped UVs matching center slab!)
+    const slab = createBevelledBox(w, thick, depth, 0.0035)
+    slab.translate(cx, topY - thick * 0.5, depth * 0.5)
+    {
+      const pos = slab.attributes.position as THREE.BufferAttribute
+      const norm = slab.attributes.normal as THREE.BufferAttribute
+      const uv = slab.attributes.uv as THREE.BufferAttribute
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i)
+        const py = pos.getY(i)
+        const pz = pos.getZ(i)
+        const u = THREE.MathUtils.clamp((px - x0) / Math.max(0.01, w), 0, 1)
+        const ny = Math.abs(norm.getY(i))
+        if (ny > 0.5) {
+          uv.setXY(i, u, THREE.MathUtils.clamp(pz / depth, 0, 1))
+        } else {
+          uv.setXY(i, u, THREE.MathUtils.clamp((py - (topY - thick)) / 0.14, 0, 1))
+        }
+      }
+      uv.needsUpdate = true
+    }
+    wingStoneParts.push(slab)
+
+    const splash = createBevelledBox(w, 0.14, 0.020, 0.0025)
+    splash.translate(cx, topY + 0.068, 0.010)
+    {
+      const pos = splash.attributes.position as THREE.BufferAttribute
+      const uv = splash.attributes.uv as THREE.BufferAttribute
+      for (let i = 0; i < pos.count; i++) {
+        uv.setXY(
+          i,
+          THREE.MathUtils.clamp((pos.getX(i) - x0) / Math.max(0.01, w), 0, 1),
+          THREE.MathUtils.clamp((pos.getY(i) - topY) / 0.58, 0, 1)
+        )
+      }
+      uv.needsUpdate = true
+    }
+    wingStoneParts.push(splash)
+
+    // Painted distressed-cream apron skirt + decorative recessed cottage molding strip
+    const apronH = 0.088
+    const apronFront = createBevelledBox(w - 0.03, apronH, 0.022, 0.0025)
+    apronFront.translate(cx, topY - thick - apronH * 0.5, 0.53)
+    const apronSideL = createBevelledBox(0.022, apronH, 0.48, 0.002)
+    apronSideL.translate(x0 + 0.032, topY - thick - apronH * 0.5, 0.29)
+    const apronSideR = createBevelledBox(0.022, apronH, 0.48, 0.002)
+    apronSideR.translate(x1 - 0.032, topY - thick - apronH * 0.5, 0.29)
+    const apronBack = createBevelledBox(w - 0.04, apronH, 0.018, 0.002)
+    apronBack.translate(cx, topY - thick - apronH * 0.5, 0.05)
+    wingApronParts.push(apronFront, apronSideL, apronSideR, apronBack)
+
+    // Beadboard wainscoting back panel underneath each open wing for warm cottage depth
+    const underBack = createBevelledBox(w - 0.05, 0.74, 0.014, 0.001)
+    underBack.translate(cx, 0.39, 0.022)
+    wingApronParts.push(underBack)
+
+    // 6 turned & tapered French oak console legs (outer, center, inner × front & back)
+    const legXs = [x0 + 0.048, cx, x1 - 0.048]
+    const legZs = [0.068, 0.515]
+    for (const lx of legXs) {
+      for (const lz of legZs) {
+        const legPost = createBevelledBox(0.048, 0.774, 0.048, 0.005)
+        legPost.translate(lx, 0.387, lz)
+        wingOakParts.push(legPost)
+        // Subtle turned collar ring at shelf & top apron height
+        const collar = new THREE.CylinderGeometry(0.030, 0.030, 0.016, 14)
+        collar.translate(lx, 0.252, lz)
+        wingOakParts.push(collar)
+      }
+    }
+
+    // Generous lower oak pot-rack shelf (surfaceY = 0.254 m) with slatted planks & front stretcher rail
+    const shelfY = 0.240
+    const shelfMain = createBevelledBox(w - 0.05, 0.026, 0.46, 0.003)
+    shelfMain.translate(cx, shelfY, 0.29)
+    wingOakParts.push(shelfMain)
+
+    // Subtle brass decorative cup-pulls on the two bay aprons for cohesive Provençal craftsmanship
+    for (const bx of [x0 + w * 0.26, x0 + w * 0.74]) {
+      const knob = new THREE.SphereGeometry(0.012, 12, 10)
+      knob.translate(bx, topY - thick - apronH * 0.5, 0.552)
+      const plate = new THREE.CylinderGeometry(0.018, 0.019, 0.005, 14)
+      plate.rotateX(Math.PI / 2)
+      plate.translate(bx, topY - thick - apronH * 0.5, 0.542)
+      wingBrassParts.push(knob, plate)
+    }
+  }
+
+  buildCounterWing(-ROOM_HALF_X + 0.01, -0.70)
+  buildCounterWing(0.72, ROOM_HALF_X - 0.01)
+
+  // Floating oak wall display shelves on far-left & far-right back wall (with antique-brass brackets!)
+  const addWallShelf = (x0: number, x1: number, y: number) => {
+    const w = x1 - x0
+    const cx = (x0 + x1) * 0.5
+    const plank = createBevelledBox(w, 0.028, 0.235, 0.003)
+    plank.translate(cx, y, 0.122)
+    wingOakParts.push(plank)
+    for (const bx of [x0 + 0.10, x1 - 0.10]) {
+      const vArm = createBevelledBox(0.014, 0.13, 0.016, 0.002)
+      vArm.translate(bx, y - 0.078, 0.016)
+      const hArm = createBevelledBox(0.014, 0.014, 0.19, 0.002)
+      hArm.translate(bx, y - 0.020, 0.105)
+      const diag = new THREE.CylinderGeometry(0.0045, 0.0045, 0.165, 8)
+      diag.rotateX(Math.PI * 0.29)
+      diag.translate(bx, y - 0.072, 0.088)
+      wingBrassParts.push(vArm, hArm, diag)
+    }
+  }
+  addWallShelf(-2.35, -1.62, 1.48)
+  addWallShelf(1.68, 2.36, 1.48)
+
+  const mergeParts = (arr: THREE.BufferGeometry[]) => {
+    const ni = arr.map((g) => (g.index ? g.toNonIndexed() : g))
+    const merged = mergeGeometries(ni, false)!
+    for (const g of arr) g.dispose()
+    for (const g of ni) g.dispose()
+    geos.push(merged)
+    return merged
+  }
+
+  const wingStoneMesh = new THREE.Mesh(mergeParts(wingStoneParts), wingStoneMat)
+  wingStoneMesh.name = 'wing-stone-countertops'
+  wingStoneMesh.castShadow = true
+  wingStoneMesh.receiveShadow = true
+  group.add(wingStoneMesh)
+
+  const wingApronMesh = new THREE.Mesh(mergeParts(wingApronParts), cottageConsoleMat)
+  wingApronMesh.castShadow = true
+  wingApronMesh.receiveShadow = true
+  group.add(wingApronMesh)
+
+  const wingOakMesh = new THREE.Mesh(mergeParts(wingOakParts), oakShelfMat)
+  wingOakMesh.castShadow = true
+  wingOakMesh.receiveShadow = true
+  group.add(wingOakMesh)
+
+  const wingBrassMesh = new THREE.Mesh(mergeParts(wingBrassParts), brassMat)
+  wingBrassMesh.castShadow = true
+  group.add(wingBrassMesh)
 
   // Antique brass hanging utensil rail on left-center backsplash (clear of cutting board & tap!)
   const railBar = new THREE.CylinderGeometry(0.0055, 0.0055, 0.50, 14)

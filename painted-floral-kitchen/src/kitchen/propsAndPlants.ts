@@ -22,6 +22,7 @@ export interface KitchenPropItem {
   isPlant?: boolean
   isWiper?: boolean // Linen cloth or scrub brush wipes spilled water puddles dry!
   wetSoil: number
+  bloomLevel: number // 0.45 (fresh bud) .. 1.0 (radiant full bloom!)
   soilMat?: THREE.MeshStandardMaterial
   isTray?: boolean
   materialSound: 'ceramic' | 'wood' | 'glass' | 'metal'
@@ -34,8 +35,13 @@ export interface KitchenPropItem {
 
 export interface PropsLibraryHandle {
   items: KitchenPropItem[]
+  effectsGroup: THREE.Group
   createExtraItem: (kind: string, id: string) => KitchenPropItem
-  updatePlants: (time: number, upperOpenFactor: number) => void
+  triggerPlantInteract: (item: KitchenPropItem, worldPoint?: THREE.Vector3) => boolean
+  waterPlant: (item: KitchenPropItem, amount: number) => void
+  disturbPlantsNear: (worldPos: THREE.Vector3, radius: number, vx?: number, vz?: number) => void
+  syncPlantState: (item: KitchenPropItem) => void
+  updatePlants: (time: number, dt: number, upperOpenFactor: number) => void
   dispose: () => void
 }
 
@@ -140,11 +146,81 @@ export function createKitchenPropsAndPlants(
   const leafMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     emissive: new THREE.Color('#28461c'),
-    emissiveIntensity: 0.38,
-    roughness: 0.56,
+    emissiveIntensity: 0.34,
+    roughness: 0.54,
     metalness: 0.0,
     side: THREE.DoubleSide,
   })
+  // Vertex-colored sunlit fountain grass material (deep emerald base -> bright chartreuse tip!)
+  const grassBladeMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    emissive: new THREE.Color('#1f3b16'),
+    emissiveIntensity: 0.24,
+    roughness: 0.46,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  })
+  const greenStemMat = new THREE.MeshStandardMaterial({
+    color: '#3f6e2d',
+    emissive: new THREE.Color('#192e12'),
+    emissiveIntensity: 0.2,
+    roughness: 0.62,
+  })
+  const mossMat = new THREE.MeshStandardMaterial({
+    color: '#4e6f35',
+    roughness: 0.92,
+  })
+  const dewMat = new THREE.MeshPhysicalMaterial({
+    color: '#e8f8ff',
+    roughness: 0.02,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    transparent: true,
+    opacity: 0.86,
+    envMapIntensity: 2.0,
+  })
+  const pitcherCeramicMat = new THREE.MeshPhysicalMaterial({
+    color: '#c7d8d6',
+    roughness: 0.16,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.08,
+  })
+  // Silky translucent-feel flower petal materials
+  const makePetalMat = (hex: string, emHex: string, emInt = 0.16) => {
+    const m = new THREE.MeshPhysicalMaterial({
+      color: hex,
+      emissive: new THREE.Color(emHex),
+      emissiveIntensity: emInt,
+      roughness: 0.36,
+      metalness: 0.0,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.45,
+      side: THREE.DoubleSide,
+    })
+    mats.push(m)
+    return m
+  }
+  const whitePetalMat = makePetalMat('#fcf9f0', '#fff7e4', 0.18)
+  const blushPetalMat = makePetalMat('#f5bcc2', '#f29ea8', 0.16)
+  const coralPetalMat = makePetalMat('#e87862', '#cf5640', 0.16)
+  const butterPetalMat = makePetalMat('#f7dc84', '#e8be48', 0.18)
+  const sunflowerPetalMat = makePetalMat('#f2b629', '#d98a12', 0.22)
+  const lavenderPetalMat = makePetalMat('#8f6fc4', '#6d4fa8', 0.20)
+  const lilacPetalMat = makePetalMat('#b296dc', '#8c6ec2', 0.18)
+  const skyPetalMat = makePetalMat('#82bce8', '#5694cc', 0.20)
+  const rosePetalMat = makePetalMat('#df7288', '#bf4c64', 0.18)
+  const goldCenterMat = makePetalMat('#e5a324', '#b8720c', 0.24)
+  const darkSeedCenterMat = makePetalMat('#4a2d18', '#2a1609', 0.12)
+  const floatingPetalMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    emissive: new THREE.Color('#fff4d6'),
+    emissiveIntensity: 0.26,
+    roughness: 0.35,
+    side: THREE.DoubleSide,
+  })
+
   mats.push(
     whiteCeramicMat,
     creamCrockMat,
@@ -170,10 +246,50 @@ export function createKitchenPropsAndPlants(
     corkMat,
     brassAccentMat,
     stemWoodMat,
-    leafMat
+    leafMat,
+    grassBladeMat,
+    greenStemMat,
+    mossMat,
+    dewMat,
+    pitcherCeramicMat,
+    floatingPetalMat
   )
 
-  // Three distinct realistic botanical leaf shapes (graceful grass blade, broad heart ivy/pothos leaf, feathered fern blade)
+  // --- CUSTOM SCULPTED BOTANICAL GEOMETRIES ---
+  // 1. Keeled (V-ribbed) gracefully weeping fountain grass blade with root-to-tip botanical color gradient!
+  const buildFountainGrassGeo = (width: number, length: number, archReach: number): THREE.BufferGeometry => {
+    const geo = new THREE.PlaneGeometry(width, length, 2, 9)
+    geo.translate(0, length * 0.5, 0)
+    const pos = geo.attributes.position as THREE.BufferAttribute
+    const colors = new Float32Array(pos.count * 3)
+    const cRoot = new THREE.Color('#1d4418')
+    const cMid = new THREE.Color('#44822e')
+    const cTip = new THREE.Color('#9ec450')
+    const tmpC = new THREE.Color()
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      const t = y / length
+      // Lush base narrowing smoothly into a delicate curved ribbon tip
+      const taper = Math.pow(1 - t, 0.65) * (0.48 + 0.52 * Math.sin(Math.min(1, t * 2.4) * Math.PI * 0.5))
+      // Crisp V-keel midrib for realistic 3D light reflection
+      const keel = (1 - Math.abs(x) / Math.max(0.0005, width * 0.5)) * width * 0.28 * (1 - t * 0.55)
+      // Graceful weeping fountain curve: rises smoothly, arches outward, and delicately droops at tip!
+      const archZ = Math.pow(t, 1.65) * archReach
+      const droopY = length * (t - Math.pow(t, 2.75) * 0.26)
+      pos.setXYZ(i, x * taper, droopY, archZ + keel)
+      if (t < 0.50) tmpC.lerpColors(cRoot, cMid, t / 0.50)
+      else tmpC.lerpColors(cMid, cTip, (t - 0.50) / 0.50)
+      colors[i * 3] = tmpC.r
+      colors[i * 3 + 1] = tmpC.g
+      colors[i * 3 + 2] = tmpC.b
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    geo.computeVertexNormals()
+    return geo
+  }
+
+  // 2. Broad heart/herb leaf & feathered fern frond
   const buildCurvedLeafGeo = (width: number, length: number, curl: number, heartShape = false): THREE.BufferGeometry => {
     const geo = new THREE.PlaneGeometry(width, length, 3, 6)
     geo.translate(0, length * 0.5, 0)
@@ -192,35 +308,476 @@ export function createKitchenPropsAndPlants(
     geo.computeVertexNormals()
     return geo
   }
-  const grassLeafGeo = buildCurvedLeafGeo(0.013, 0.072, 0.022, false)
-  const broadLeafGeo = buildCurvedLeafGeo(0.032, 0.056, 0.016, true)
-  const fernLeafGeo = buildCurvedLeafGeo(0.022, 0.074, 0.024, false)
-  geos.push(grassLeafGeo, broadLeafGeo, fernLeafGeo)
 
-  // Track trailing plant instanced meshes for subtle breeze sway & door-open yielding!
-  interface AnimatedPlant {
-    inst: THREE.InstancedMesh
-    baseMatrices: THREE.Matrix4[]
-    yieldsForDoors: boolean
+  // 3. Sculpted 3D cupped flower petal (with delicate central fold & tip curl!)
+  const buildCuppedPetalGeo = (w: number, len: number, cup: number, tipCurl: number): THREE.BufferGeometry => {
+    const geo = new THREE.PlaneGeometry(w, len, 4, 6)
+    geo.translate(0, len * 0.5, 0)
+    const pos = geo.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      const t = y / len
+      const u = x / Math.max(0.0005, w * 0.5)
+      const widthShape = Math.sin(Math.pow(t, 0.62) * Math.PI)
+      const bowlZ = (1 - u * u) * -cup * Math.sin(t * Math.PI) + Math.pow(t, 2.0) * tipCurl
+      pos.setXYZ(i, x * widthShape, y, bowlZ)
+    }
+    geo.computeVertexNormals()
+    return geo
+  }
+
+  // 4. Sculpted goblet-cupped Dutch Tulip petal (bulges smoothly outward at belly, curls gracefully inward at rim!)
+  const buildTulipPetalGeo = (w: number, len: number): THREE.BufferGeometry => {
+    const geo = new THREE.PlaneGeometry(w, len, 5, 7)
+    geo.translate(0, len * 0.5, 0)
+    const pos = geo.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      const t = y / len
+      const u = x / Math.max(0.0005, w * 0.5)
+      // Plump tulip silhouette: rounded wide belly tapering softly to a gentle pointed tip
+      const widthShape = Math.pow(Math.sin(Math.pow(t, 0.78) * Math.PI), 0.72)
+      // Goblet profile: bulges OUTWARD in +Z around t=0.45, then curves gracefully INWARD toward blossom center at t=1!
+      const bulgeZ = Math.sin(t * Math.PI) * 0.0115 - Math.pow(t, 2.3) * 0.0055
+      const cupZ = (1 - u * u) * 0.0052 * Math.sin(t * Math.PI)
+      pos.setXYZ(i, x * widthShape, y, bulgeZ + cupZ)
+    }
+    geo.computeVertexNormals()
+    return geo
+  }
+
+  const fountainGrassGeo = buildFountainGrassGeo(0.0095, 0.105, 0.036)
+  const broadLeafGeo = buildCurvedLeafGeo(0.028, 0.050, 0.014, true)
+  const fernLeafGeo = buildCurvedLeafGeo(0.022, 0.072, 0.022, false)
+  const daisyPetalGeo = buildCuppedPetalGeo(0.0086, 0.0235, 0.0024, 0.0036)
+  const sunflowerPetalGeo = buildCuppedPetalGeo(0.0125, 0.036, 0.0032, 0.0055)
+  const tulipPetalGeo = buildTulipPetalGeo(0.027, 0.044)
+  const starPetalGeo = buildCuppedPetalGeo(0.0062, 0.0125, 0.0016, 0.0020)
+  const lavenderBudGeo = new THREE.SphereGeometry(0.0052, 7, 6)
+  lavenderBudGeo.scale(0.84, 1.45, 0.84)
+  const dewDropGeo = new THREE.SphereGeometry(0.0028, 7, 6)
+  const flowerDomeGeo = new THREE.SphereGeometry(0.0085, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)
+  flowerDomeGeo.scale(1, 0.62, 1)
+  const sunDomeGeo = new THREE.SphereGeometry(0.018, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)
+  sunDomeGeo.scale(1, 0.44, 1)
+  const floatPetalGeo = buildCuppedPetalGeo(0.011, 0.018, 0.0028, 0.0025)
+
+  geos.push(
+    fountainGrassGeo,
+    broadLeafGeo,
+    fernLeafGeo,
+    daisyPetalGeo,
+    sunflowerPetalGeo,
+    tulipPetalGeo,
+    starPetalGeo,
+    lavenderBudGeo,
+    dewDropGeo,
+    flowerDomeGeo,
+    sunDomeGeo,
+    floatPetalGeo
+  )
+
+  // --- WORLD-SPACE 3D FLOATING PETALS & SUNLIT POLLEN PARTICLE POOL (ZERO ALLOCATIONS!) ---
+  const effectsGroup = new THREE.Group()
+  effectsGroup.name = 'botanical-petals-effects'
+  const PETAL_POOL_SIZE = 72
+  const petalInst = new THREE.InstancedMesh(floatPetalGeo, floatingPetalMat, PETAL_POOL_SIZE)
+  petalInst.frustumCulled = false
+  petalInst.visible = false
+  effectsGroup.add(petalInst)
+
+  interface FloatingPetal {
+    active: boolean
+    x: number
+    y: number
+    z: number
+    vx: number
+    vy: number
+    vz: number
+    rx: number
+    ry: number
+    rz: number
+    vrx: number
+    vry: number
+    vrz: number
+    life: number
+    maxLife: number
+    scale: number
     phase: number
   }
-  const animatedPlants: AnimatedPlant[] = []
+  const floatingPetals: FloatingPetal[] = Array.from({ length: PETAL_POOL_SIZE }, () => ({
+    active: false,
+    x: 0, y: -10, z: 0,
+    vx: 0, vy: 0, vz: 0,
+    rx: 0, ry: 0, rz: 0,
+    vrx: 0, vry: 0, vrz: 0,
+    life: 0, maxLife: 1, scale: 1, phase: 0,
+  }))
+  let petalCursor = 0
+  const petalDummy = new THREE.Object3D()
+  const tmpPetalCol = new THREE.Color()
 
-  const addInstancedFoliage = (
-    parent: THREE.Group,
-    yBase: number,
+  const spawnPetalBurst = (worldCenter: THREE.Vector3, palette: string[], count: number, boostUp = 1.0) => {
+    for (let i = 0; i < count; i++) {
+      const p = floatingPetals[petalCursor++ % PETAL_POOL_SIZE]
+      const a = Math.random() * Math.PI * 2
+      const spd = 0.05 + Math.random() * 0.14
+      p.active = true
+      p.x = worldCenter.x + (Math.random() - 0.5) * 0.09
+      p.y = worldCenter.y + 0.02 + Math.random() * 0.08
+      p.z = worldCenter.z + (Math.random() - 0.5) * 0.09
+      p.vx = Math.cos(a) * spd
+      p.vy = (0.12 + Math.random() * 0.16) * boostUp
+      p.vz = Math.sin(a) * spd + 0.03
+      p.rx = Math.random() * Math.PI * 2
+      p.ry = Math.random() * Math.PI * 2
+      p.rz = Math.random() * Math.PI * 2
+      p.vrx = (Math.random() - 0.5) * 5.2
+      p.vry = (Math.random() - 0.5) * 5.2
+      p.vrz = (Math.random() - 0.5) * 4.5
+      p.life = 0
+      p.maxLife = 1.8 + Math.random() * 1.4
+      p.scale = 0.72 + Math.random() * 0.68
+      p.phase = Math.random() * Math.PI * 2
+      const hex = palette[i % palette.length]
+      tmpPetalCol.set(hex)
+      petalInst.setColorAt((petalCursor - 1) % PETAL_POOL_SIZE, tmpPetalCol)
+    }
+    if (petalInst.instanceColor) petalInst.instanceColor.needsUpdate = true
+    petalInst.visible = true
+  }
+
+  // --- INTERACTIVE BOTANICAL RIGS (Spring Sway, Live Bloom Unfurling, Dew Beads & Door Yield!) ---
+  interface FlowerHeadAnim {
+    group: THREE.Group
+    petals: THREE.Mesh[]
+    basePitch: number
+    baseScale: number
+    baseY: number
+    phase: number
+    isTulip?: boolean
+  }
+  interface PlantRig {
+    itemId: string
+    foliageRoot: THREE.Group
+    dewGroup?: THREE.Group
+    flowerHeads: FlowerHeadAnim[]
+    trailingInst?: THREE.InstancedMesh
+    trailingBaseMatrices?: THREE.Matrix4[]
+    yieldsForDoors: boolean
+    swayX: number
+    swayZ: number
+    velX: number
+    velZ: number
+    bloomCurrent: number
+    bloomTarget: number
+    pulseTimer: number
+    phase: number
+    petalPalette: string[]
+  }
+  const plantRigs = new Map<string, PlantRig>()
+
+  const getOrCreatePlantRig = (itemId: string, parent: THREE.Group, pivotY: number, palette: string[], seed: number, yieldsForDoors = false): PlantRig => {
+    const existing = plantRigs.get(itemId)
+    if (existing) return existing
+    const foliageRoot = new THREE.Group()
+    foliageRoot.position.y = pivotY
+    parent.add(foliageRoot)
+    const rig: PlantRig = {
+      itemId,
+      foliageRoot,
+      flowerHeads: [],
+      yieldsForDoors,
+      swayX: 0,
+      swayZ: 0,
+      velX: 0,
+      velZ: 0,
+      bloomCurrent: 0.62,
+      bloomTarget: 0.62,
+      pulseTimer: 0,
+      phase: seed * 0.13,
+      petalPalette: palette,
+    }
+    plantRigs.set(itemId, rig)
+    return rig
+  }
+
+  // Build sculpted 3D flower head (daisy / sunflower / tulip / starBlossom) + curved botanical stem!
+  const addSculptedFlower = (
+    rig: PlantRig,
+    stemBase: THREE.Vector3,
+    headPos: THREE.Vector3,
+    type: 'daisy' | 'sunflower' | 'tulip' | 'star',
+    petalMat: THREE.Material,
+    scale: number,
+    phase: number
+  ) => {
+    // Organic curved stem with subtle mid-arch strictly staying inside envelope
+    const mid = stemBase.clone().lerp(headPos, 0.52)
+    mid.x += (headPos.x - stemBase.x) * 0.18
+    mid.z += (headPos.z - stemBase.z) * 0.18
+    mid.y += 0.012 * scale
+    const curve = new THREE.CatmullRomCurve3([stemBase, mid, headPos])
+    const stemR = type === 'sunflower' ? 0.0026 : type === 'star' ? 0.0012 : 0.0017
+    const stemGeo = new THREE.TubeGeometry(curve, 10, stemR, 6, false)
+    geos.push(stemGeo)
+    rig.foliageRoot.add(new THREE.Mesh(stemGeo, greenStemMat))
+
+    // Add 1-2 paired stem leaves on taller stems (daisy, sunflower, tulip)
+    if (type !== 'star') {
+      const leafPos = curve.getPoint(0.42)
+      const leafM = new THREE.Mesh(fountainGrassGeo, grassBladeMat)
+      leafM.position.copy(leafPos)
+      const ang = Math.atan2(headPos.x - stemBase.x, headPos.z - stemBase.z)
+      leafM.rotation.set(0.38, ang + 0.9, 0.15)
+      leafM.scale.set(0.95 * scale, 0.36 * scale, 0.7 * scale)
+      rig.foliageRoot.add(leafM)
+    }
+
+    const headGroup = new THREE.Group()
+    headGroup.position.copy(headPos)
+    // Angle blooms gracefully forward toward the sunlight & viewer so petals & centers shine!
+    const outAng = Math.atan2(headPos.x, Math.max(0.02, headPos.z + 0.06))
+    if (type === 'tulip') {
+      // Tulips stand proudly upright with a gentle artistic lean
+      headGroup.rotation.set(0.14 + Math.sin(phase) * 0.08, outAng * 0.35, -(headPos.x * 1.4))
+    } else if (type === 'sunflower') {
+      // Sunflowers turn their radiant faces ~62° toward the sunny kitchen room!
+      headGroup.rotation.set(1.06 + Math.sin(phase) * 0.14, outAng * 0.45, -(headPos.x * 1.6))
+    } else {
+      // Daisies & star blossoms tilt ~44° forward so both crown and front silhouette glow!
+      headGroup.rotation.set(0.76 + Math.sin(phase) * 0.16, outAng * 0.45, -(headPos.x * 1.8))
+    }
+
+    const petals: THREE.Mesh[] = []
+    let basePitch = 1.15
+
+    if (type === 'daisy' || type === 'sunflower') {
+      const isSun = type === 'sunflower'
+      const pCount = isSun ? 22 : 14
+      const pGeo = isSun ? sunflowerPetalGeo : daisyPetalGeo
+      basePitch = isSun ? 1.30 : 1.24
+      // Sculpted green sepal calyx cup behind the flower face!
+      const calyx = new THREE.ConeGeometry((isSun ? 0.016 : 0.008) * scale, (isSun ? 0.014 : 0.008) * scale, 8)
+      calyx.rotateX(Math.PI)
+      calyx.translate(0, -(isSun ? 0.006 : 0.004) * scale, 0)
+      geos.push(calyx)
+      headGroup.add(new THREE.Mesh(calyx, greenStemMat))
+
+      // Textured dome stamen center
+      const dome = new THREE.Mesh(isSun ? sunDomeGeo : flowerDomeGeo, isSun ? darkSeedCenterMat : goldCenterMat)
+      dome.scale.setScalar(scale)
+      headGroup.add(dome)
+      if (isSun) {
+        const pollenRing = new THREE.TorusGeometry(0.0145 * scale, 0.0028 * scale, 6, 20)
+        pollenRing.rotateX(Math.PI / 2)
+        pollenRing.translate(0, 0.003 * scale, 0)
+        geos.push(pollenRing)
+        headGroup.add(new THREE.Mesh(pollenRing, goldCenterMat))
+      }
+      // Double staggered petal whorls for lush natural fullness!
+      for (let i = 0; i < pCount; i++) {
+        const a = (i / pCount) * Math.PI * 2
+        const pm = new THREE.Mesh(pGeo, petalMat)
+        const rOff = (isSun ? 0.013 : 0.0055) * scale
+        pm.position.set(Math.sin(a) * rOff, (i % 2 === 0 ? 0.0018 : -0.0012) * scale, Math.cos(a) * rOff)
+        pm.rotation.order = 'YXZ'
+        pm.rotation.y = a
+        pm.rotation.x = basePitch + (i % 2 === 0 ? -0.10 : 0.09)
+        pm.scale.setScalar(scale * (i % 2 === 0 ? 1.04 : 0.92))
+        headGroup.add(pm)
+        petals.push(pm)
+      }
+    } else if (type === 'tulip') {
+      // Silky upright cupped Dutch tulip goblet (6 plump overlapping upright petals + golden heart!)
+      basePitch = 0.08
+      const innerHeart = new THREE.Mesh(flowerDomeGeo, goldCenterMat)
+      innerHeart.scale.setScalar(scale * 0.78)
+      innerHeart.position.y = 0.010 * scale
+      headGroup.add(innerHeart)
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + (i % 2) * 0.22
+        const pm = new THREE.Mesh(tulipPetalGeo, petalMat)
+        const rOff = (i % 2 === 0 ? 0.0038 : 0.0068) * scale
+        pm.position.set(Math.sin(a) * rOff, 0, Math.cos(a) * rOff)
+        pm.rotation.order = 'YXZ'
+        pm.rotation.y = a
+        pm.rotation.x = basePitch + (i % 2) * 0.14
+        pm.scale.setScalar(scale * (i % 2 === 0 ? 0.96 : 1.08))
+        headGroup.add(pm)
+        petals.push(pm)
+      }
+    } else {
+      // Delicate 5-petal star blossom (forget-me-not / jasmine)
+      basePitch = 1.12
+      const eye = new THREE.Mesh(flowerDomeGeo, goldCenterMat)
+      eye.scale.setScalar(scale * 0.52)
+      headGroup.add(eye)
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2
+        const pm = new THREE.Mesh(starPetalGeo, petalMat)
+        pm.position.set(Math.sin(a) * 0.0022 * scale, 0, Math.cos(a) * 0.0022 * scale)
+        pm.rotation.order = 'YXZ'
+        pm.rotation.y = a
+        pm.rotation.x = basePitch
+        pm.scale.setScalar(scale)
+        headGroup.add(pm)
+        petals.push(pm)
+      }
+    }
+
+    rig.foliageRoot.add(headGroup)
+    rig.flowerHeads.push({
+      group: headGroup,
+      petals,
+      basePitch,
+      baseScale: 1.0,
+      baseY: headPos.y,
+      phase,
+      isTulip: type === 'tulip',
+    })
+  }
+
+  // Sculpted French Lavender Spike (curved aromatic stem + tiered violet & lilac calyx buds!)
+  const addLavenderSpike = (
+    rig: PlantRig,
+    base: THREE.Vector3,
+    top: THREE.Vector3,
+    seed: number
+  ) => {
+    const mid = base.clone().lerp(top, 0.55)
+    mid.x += (top.x - base.x) * 0.15
+    mid.z += (top.z - base.z) * 0.15
+    const curve = new THREE.CatmullRomCurve3([base, mid, top])
+    const sGeo = new THREE.TubeGeometry(curve, 8, 0.0014, 5, false)
+    geos.push(sGeo)
+    rig.foliageRoot.add(new THREE.Mesh(sGeo, greenStemMat))
+
+    const spikeGroup = new THREE.Group()
+    spikeGroup.position.copy(top)
+    const tipDir = top.clone().sub(mid).normalize()
+    spikeGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tipDir)
+
+    const buds: THREE.Mesh[] = []
+    const tiers = 5
+    for (let t = 0; t < tiers; t++) {
+      const ty = -0.042 + t * 0.011
+      const perTier = t === tiers - 1 ? 2 : 4
+      const ringR = 0.0052 * (1 - t * 0.14)
+      for (let k = 0; k < perTier; k++) {
+        const a = (k / perTier) * Math.PI * 2 + t * 0.7 + seed
+        const bm = new THREE.Mesh(lavenderBudGeo, (t + k) % 2 === 0 ? lavenderPetalMat : lilacPetalMat)
+        bm.position.set(Math.cos(a) * ringR, ty, Math.sin(a) * ringR)
+        bm.rotation.set(0.45, -a, 0)
+        bm.scale.setScalar(1.0 - t * 0.10)
+        spikeGroup.add(bm)
+        buds.push(bm)
+      }
+    }
+    rig.foliageRoot.add(spikeGroup)
+    rig.flowerHeads.push({
+      group: spikeGroup,
+      petals: buds,
+      basePitch: 0.45,
+      baseScale: 1.0,
+      baseY: top.y,
+      phase: seed,
+      isTulip: true,
+    })
+  }
+
+  // Strictly bounded lush arching fountain grass (ZERO clipping: every tip stays inside maxRx × maxRz!)
+  const addBoundedFountainGrass = (
+    rig: PlantRig,
     count: number,
-    style: 'trailingFern' | 'trailingVine' | 'spikyGrass' | 'woodyBranches' | 'fineHerb',
+    baseRx: number,
+    baseRz: number,
+    maxRx: number,
+    maxRz: number,
+    minHeight: number,
+    maxHeight: number,
+    seed: number
+  ) => {
+    const rng = createRng(seed)
+    const inst = new THREE.InstancedMesh(fountainGrassGeo, grassBladeMat, count)
+    inst.castShadow = false
+    inst.receiveShadow = false
+    const dummy = new THREE.Object3D()
+    const tint = new THREE.Color()
+
+    for (let i = 0; i < count; i++) {
+      // Distribute in concentric botanical tufts: tall upright heart, medium fountain mid-ring, neat rim blades
+      const ringT = Math.pow(rng(), 0.72)
+      const ang = (i / count) * Math.PI * 2 * 5.0 + (rng() - 0.5) * 0.55
+      const bx = Math.cos(ang) * baseRx * ringT
+      const bz = Math.sin(ang) * baseRz * ringT
+
+      // Desired height & graceful outward fountain tilt
+      const rawLen = THREE.MathUtils.lerp(maxHeight, minHeight, ringT * 0.72) * (0.85 + rng() * 0.30)
+      const tiltX = THREE.MathUtils.lerp(0.06, 0.36, ringT) + (rng() - 0.5) * 0.08
+
+      // Exact radial envelope clamp so blade tip NEVER exceeds (maxRx, maxRz)!
+      const dirX = Math.cos(ang)
+      const dirZ = Math.sin(ang)
+      const radialAvailX = Math.abs(dirX) > 1e-3 ? (maxRx - Math.abs(bx)) / Math.abs(dirX) : maxRx
+      const radialAvailZ = Math.abs(dirZ) > 1e-3 ? (maxRz - Math.abs(bz)) / Math.abs(dirZ) : maxRz
+      const maxReach = Math.max(0.012, Math.min(radialAvailX, radialAvailZ))
+      // Geometry horizontal reach per unit length = sin(tiltX) + 0.343 * cos(tiltX)
+      const reachFactor = Math.sin(tiltX) + 0.35 * Math.cos(tiltX)
+      const safeLen = Math.min(rawLen, maxReach / Math.max(0.26, reachFactor))
+      const scaleY = Math.max(0.32, safeLen / 0.105)
+      const scaleW = 0.78 + rng() * 0.56
+
+      dummy.position.set(bx, 0.001, bz)
+      // Orient local +Z arch strictly radially outward at `ang`!
+      dummy.rotation.set(0, Math.atan2(dirX, dirZ), 0)
+      dummy.rotateX(tiltX)
+      dummy.rotateZ((rng() - 0.5) * 0.18)
+      dummy.scale.set(scaleW, scaleY, Math.min(scaleY, 1.05))
+      dummy.updateMatrix()
+      inst.setMatrixAt(i, dummy.matrix)
+
+      // Rich subtle botanical hue/luminance variation across blades
+      tint.setHSL(0.27 + (rng() - 0.5) * 0.045, 0.22 + rng() * 0.16, 0.86 + rng() * 0.22)
+      inst.setColorAt(i, tint)
+    }
+    inst.instanceMatrix.needsUpdate = true
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true
+    rig.foliageRoot.add(inst)
+  }
+
+  // Crystal water dew beads perched on foliage (appear & glisten when plant is watered!)
+  const addDewBeads = (rig: PlantRig, rx: number, rz: number, minY: number, maxY: number, count: number, seed: number) => {
+    const rng = createRng(seed)
+    const dg = new THREE.Group()
+    dg.visible = false
+    for (let i = 0; i < count; i++) {
+      const a = rng() * Math.PI * 2
+      const r = 0.2 + rng() * 0.72
+      const dm = new THREE.Mesh(dewDropGeo, dewMat)
+      dm.position.set(Math.cos(a) * rx * r, THREE.MathUtils.lerp(minY, maxY, rng()), Math.sin(a) * rz * r)
+      dm.scale.setScalar(0.75 + rng() * 0.65)
+      dg.add(dm)
+    }
+    rig.foliageRoot.add(dg)
+    rig.dewGroup = dg
+  }
+
+  // Legacy-compatible trailing fern / vine / woody branch / fine herb foliage builder (enhanced & wired to PlantRig!)
+  const addInstancedFoliage = (
+    rig: PlantRig,
+    count: number,
+    style: 'trailingFern' | 'trailingVine' | 'woodyBranches' | 'fineHerb',
     seed: number,
-    yieldsForDoors = false
+    maxCanopyR = 0.068
   ) => {
     const rng = createRng(seed)
     const leafGeo =
       style === 'trailingVine' || style === 'woodyBranches' || style === 'fineHerb'
         ? broadLeafGeo
-        : style === 'trailingFern'
-          ? fernLeafGeo
-          : grassLeafGeo
+        : fernLeafGeo
     const inst = new THREE.InstancedMesh(leafGeo, leafMat, count)
     inst.castShadow = false
     inst.receiveShadow = false
@@ -228,7 +785,6 @@ export function createKitchenPropsAndPlants(
     const col = new THREE.Color()
     const baseMatrices: THREE.Matrix4[] = []
 
-    // Add organic curved woody stems for branch/trailing plants so foliage connects naturally to the soil!
     if (style === 'woodyBranches' || style === 'trailingVine') {
       const stemParts: THREE.BufferGeometry[] = []
       const nStems = style === 'woodyBranches' ? 5 : 4
@@ -237,21 +793,21 @@ export function createKitchenPropsAndPlants(
         const pts =
           style === 'woodyBranches'
             ? [
-                new THREE.Vector3(Math.cos(sa) * 0.015, yBase - 0.005, Math.sin(sa) * 0.015),
-                new THREE.Vector3(Math.cos(sa) * 0.05, yBase + 0.09, Math.sin(sa) * 0.04),
-                new THREE.Vector3(Math.cos(sa + 0.3) * 0.11, yBase + 0.19, Math.sin(sa + 0.3) * 0.08),
+                new THREE.Vector3(Math.cos(sa) * 0.015, -0.005, Math.sin(sa) * 0.015),
+                new THREE.Vector3(Math.cos(sa) * 0.045, 0.085, Math.sin(sa) * 0.038),
+                new THREE.Vector3(Math.cos(sa + 0.3) * 0.085, 0.165, Math.sin(sa + 0.3) * 0.068),
               ]
             : [
-                new THREE.Vector3(Math.cos(sa) * 0.02, yBase - 0.005, Math.sin(sa) * 0.02),
-                new THREE.Vector3(Math.cos(sa) * 0.08, yBase + 0.03, Math.sin(sa) * 0.07 + 0.02),
-                new THREE.Vector3(Math.cos(sa) * 0.13, yBase - 0.12, Math.sin(sa) * 0.10 + 0.04),
+                new THREE.Vector3(Math.cos(sa) * 0.02, -0.005, Math.sin(sa) * 0.02),
+                new THREE.Vector3(Math.cos(sa) * 0.07, 0.025, Math.sin(sa) * 0.065 + 0.02),
+                new THREE.Vector3(Math.cos(sa) * 0.115, -0.11, Math.sin(sa) * 0.095 + 0.035),
               ]
-        stemParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.0024, 5, false).toNonIndexed())
+        stemParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.0022, 5, false).toNonIndexed())
       }
       const mergedStems = mergeGeometries(stemParts, false)!
       for (const sp of stemParts) sp.dispose()
       geos.push(mergedStems)
-      parent.add(new THREE.Mesh(mergedStems, stemWoodMat))
+      rig.foliageRoot.add(new THREE.Mesh(mergedStems, stemWoodMat))
     }
 
     for (let i = 0; i < count; i++) {
@@ -262,49 +818,44 @@ export function createKitchenPropsAndPlants(
           const hangAng = Math.PI * 0.38 + rng() * Math.PI * 0.82
           const strand = i % 10
           const t = ((Math.floor(i / 10) + rng() * 0.4) % 13) / 12
-          const r = 0.05 + t * 0.21
-          const droopY = yBase + 0.045 - t * t * 0.34
+          const r = 0.05 + t * 0.18
+          const droopY = 0.045 - t * t * 0.32
           dummy.position.set(
-            Math.cos(hangAng + strand * 0.14) * r - 0.035,
+            Math.cos(hangAng + strand * 0.14) * r - 0.03,
             droopY,
-            Math.sin(hangAng + strand * 0.14) * r * 0.72 + 0.03
+            Math.sin(hangAng + strand * 0.14) * r * 0.72 + 0.025
           )
           dummy.rotation.set(0.95 + t * 0.95, hangAng + (rng() - 0.5) * 0.8, (rng() - 0.5) * 0.65)
-          dummy.scale.set(0.95 + rng() * 0.5, 1.05 + rng() * 0.65, 1)
+          dummy.scale.set(0.95 + rng() * 0.48, 1.05 + rng() * 0.58, 1)
         } else {
-          const r = rng() * 0.085
-          dummy.position.set(Math.cos(ang) * r, yBase + rng() * 0.035, Math.sin(ang) * r)
-          dummy.rotation.set(0.28 + rng() * 0.95, ang, (rng() - 0.5) * 0.4)
-          dummy.scale.set(1.0 + rng() * 0.5, 1.35 + rng() * 0.75, 1)
+          const r = rng() * 0.075
+          dummy.position.set(Math.cos(ang) * r, rng() * 0.03, Math.sin(ang) * r)
+          dummy.rotation.set(0.28 + rng() * 0.85, ang, (rng() - 0.5) * 0.4)
+          dummy.scale.set(0.95 + rng() * 0.42, 1.25 + rng() * 0.65, 1)
         }
         col.setHSL(0.27 + rng() * 0.05, 0.44 + rng() * 0.12, 0.32 + rng() * 0.16)
       } else if (style === 'trailingVine') {
         const t = rng()
-        const r = 0.02 + t * 0.16
-        const droop = t > 0.40 ? -(t - 0.40) * 0.30 : t * 0.11
-        dummy.position.set(Math.cos(ang) * r, yBase + droop + 0.02, Math.sin(ang) * r * 0.75 + 0.025)
-        dummy.rotation.set(0.45 + t * 1.35, ang, (rng() - 0.5) * 0.6)
-        dummy.scale.set(0.82 + rng() * 0.45, 0.85 + rng() * 0.5, 1)
+        const r = 0.02 + t * 0.14
+        const droop = t > 0.40 ? -(t - 0.40) * 0.28 : t * 0.095
+        dummy.position.set(Math.cos(ang) * r, droop + 0.018, Math.sin(ang) * r * 0.72 + 0.022)
+        dummy.rotation.set(0.45 + t * 1.32, ang, (rng() - 0.5) * 0.6)
+        dummy.scale.set(0.80 + rng() * 0.42, 0.82 + rng() * 0.46, 1)
         col.setHSL(0.28 + rng() * 0.05, 0.42 + rng() * 0.12, 0.31 + rng() * 0.15)
-      } else if (style === 'spikyGrass') {
-        const r = rng() * 0.036
-        dummy.position.set(Math.cos(ang) * r, yBase + 0.004, Math.sin(ang) * r)
-        dummy.rotation.set(0.18 + rng() * 0.62, ang, (rng() - 0.5) * 0.25)
-        dummy.scale.set(0.75 + rng() * 0.35, 1.45 + rng() * 0.95, 1)
-        col.setHSL(0.26 + rng() * 0.05, 0.38 + rng() * 0.12, 0.35 + rng() * 0.15)
       } else if (style === 'woodyBranches') {
-        const hOff = rng() * 0.20
-        const spread = 0.045 + hOff * 0.88
-        dummy.position.set(Math.cos(ang) * spread, yBase + 0.03 + hOff, Math.sin(ang) * spread * 0.7)
-        dummy.rotation.set(0.35 + rng() * 1.05, ang, rng() * Math.PI)
-        dummy.scale.set(0.70 + rng() * 0.38, 0.65 + rng() * 0.42, 1)
+        const hOff = rng() * 0.17
+        const spread = 0.035 + hOff * 0.68
+        dummy.position.set(Math.cos(ang) * spread, 0.025 + hOff, Math.sin(ang) * spread * 0.68)
+        dummy.rotation.set(0.35 + rng() * 0.95, ang, rng() * Math.PI)
+        dummy.scale.set(0.68 + rng() * 0.34, 0.64 + rng() * 0.38, 1)
         col.setHSL(0.26 + rng() * 0.05, 0.36 + rng() * 0.12, 0.32 + rng() * 0.15)
       } else {
-        const r = rng() * 0.044
-        dummy.position.set(Math.cos(ang) * r, yBase + 0.008 + rng() * 0.032, Math.sin(ang) * r)
-        dummy.rotation.set(0.25 + rng() * 0.82, ang, (rng() - 0.5) * 0.45)
-        dummy.scale.set(0.58 + rng() * 0.32, 0.62 + rng() * 0.38, 1)
-        col.setHSL(0.27 + rng() * 0.05, 0.46 + rng() * 0.12, 0.36 + rng() * 0.15)
+        // Strictly bounded lush culinary herb leaves inside maxCanopyR!
+        const r = rng() * Math.max(0.018, maxCanopyR - 0.032)
+        dummy.position.set(Math.cos(ang) * r, 0.005 + rng() * 0.026, Math.sin(ang) * r)
+        dummy.rotation.set(0.22 + rng() * 0.58, ang, (rng() - 0.5) * 0.4)
+        dummy.scale.set(0.54 + rng() * 0.28, 0.56 + rng() * 0.32, 1)
+        col.setHSL(0.27 + rng() * 0.05, 0.48 + rng() * 0.12, 0.36 + rng() * 0.15)
       }
 
       dummy.updateMatrix()
@@ -314,18 +865,28 @@ export function createKitchenPropsAndPlants(
     }
     inst.instanceMatrix.needsUpdate = true
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true
-    parent.add(inst)
-    animatedPlants.push({ inst, baseMatrices, yieldsForDoors, phase: seed * 0.01 })
+    rig.foliageRoot.add(inst)
+    if (rig.yieldsForDoors) {
+      rig.trailingInst = inst
+      rig.trailingBaseMatrices = baseMatrices
+    }
   }
 
   const addSoilDisc = (parent: THREE.Group, r: number, y: number): THREE.MeshStandardMaterial => {
     const sm = new THREE.MeshStandardMaterial({ color: '#5b4331', roughness: 0.95 })
     mats.push(sm)
-    const g = new THREE.CircleGeometry(r, 20)
-    g.rotateX(-Math.PI / 2)
-    g.translate(0, y, 0)
+    // Slightly mounded organic topsoil + subtle velvety moss cushion rim
+    const g = new THREE.SphereGeometry(r, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42)
+    g.scale(1, 0.24, 1)
+    g.translate(0, y - r * 0.06, 0)
     geos.push(g)
     parent.add(new THREE.Mesh(g, sm))
+    const mossRim = new THREE.TorusGeometry(r * 0.72, r * 0.13, 6, 18)
+    mossRim.rotateX(Math.PI / 2)
+    mossRim.scale(1, 1, 0.45)
+    mossRim.translate(0, y + 0.003, 0)
+    geos.push(mossRim)
+    parent.add(new THREE.Mesh(mossRim, mossMat))
     return sm
   }
 
@@ -396,8 +957,10 @@ export function createKitchenPropsAndPlants(
       m.receiveShadow = true
       g.add(m)
       soilMat = addSoilDisc(g, 0.060, 0.132)
-      addInstancedFoliage(g, 0.132, highQuality ? 210 : 110, 'trailingFern', 101, true)
-      radius = 0.08
+      const fernRig = getOrCreatePlantRig(id, g, 0.132, ['#dff0c8', '#ffffff', '#f5e7a6'], 101, true)
+      addInstancedFoliage(fernRig, highQuality ? 210 : 110, 'trailingFern', 101, 0.08)
+      addDewBeads(fernRig, 0.068, 0.068, 0.02, 0.08, 10, 111)
+      radius = 0.085
       height = 0.25
       isPlant = true
     } else if (kind === 'whiteTureen') {
@@ -448,13 +1011,45 @@ export function createKitchenPropsAndPlants(
       g.add(m)
       soilMat = addSoilDisc(g, 0.066, 0.125)
       if (kind === 'terracottaTrailing') {
-        addInstancedFoliage(g, 0.125, highQuality ? 165 : 90, 'trailingVine', 202, true)
+        const vineRig = getOrCreatePlantRig(id, g, 0.125, ['#fcf9f0', '#f7e6b6', '#e8f2dc'], 202, true)
+        addInstancedFoliage(vineRig, highQuality ? 165 : 90, 'trailingVine', 202, 0.08)
+        // Delicate white jasmine star blossoms perched along the trailing vines!
+        for (let f = 0; f < 6; f++) {
+          const fa = (f / 6) * Math.PI * 2 + 0.4
+          const r = 0.045 + (f % 2) * 0.035
+          addSculptedFlower(
+            vineRig,
+            new THREE.Vector3(Math.cos(fa) * 0.022, 0.005, Math.sin(fa) * 0.022),
+            new THREE.Vector3(Math.cos(fa) * r, 0.042 + (f % 3) * 0.022, Math.sin(fa) * r * 0.78),
+            'star',
+            whitePetalMat,
+            1.15,
+            f * 1.1
+          )
+        }
+        addDewBeads(vineRig, 0.072, 0.072, 0.02, 0.08, 10, 212)
         height = 0.24
       } else {
-        addInstancedFoliage(g, 0.125, highQuality ? 165 : 85, 'woodyBranches', 303, false)
+        const woodyRig = getOrCreatePlantRig(id, g, 0.125, ['#f5bcc2', '#fcf9f0', '#f7dc84'], 303, false)
+        addInstancedFoliage(woodyRig, highQuality ? 165 : 85, 'woodyBranches', 303, 0.08)
+        // Delicate blush & ivory cottage orchard blossoms nestled on upper branches!
+        for (let f = 0; f < 6; f++) {
+          const fa = (f / 6) * Math.PI * 2 + 0.2
+          const r = 0.042 + (f % 2) * 0.028
+          addSculptedFlower(
+            woodyRig,
+            new THREE.Vector3(Math.cos(fa) * 0.018, 0.03, Math.sin(fa) * 0.018),
+            new THREE.Vector3(Math.cos(fa) * r, 0.105 + (f % 3) * 0.032, Math.sin(fa) * r * 0.72),
+            'star',
+            f % 2 === 0 ? blushPetalMat : whitePetalMat,
+            1.25,
+            f * 0.9
+          )
+        }
+        addDewBeads(woodyRig, 0.070, 0.070, 0.04, 0.14, 10, 313)
         height = 0.30
       }
-      radius = 0.082
+      radius = 0.086
       isPlant = true
     } else if (kind === 'lemonCeramic') {
       const lg = new THREE.SphereGeometry(0.052, 24, 18)
@@ -552,9 +1147,26 @@ export function createKitchenPropsAndPlants(
       m.castShadow = true
       g.add(m)
       soilMat = addSoilDisc(g, 0.055, 0.062)
-      addInstancedFoliage(g, 0.062, 55, 'fineHerb', 404, false)
-      radius = 0.065
-      height = 0.135
+      const herbRig = getOrCreatePlantRig(id, g, 0.062, ['#82bce8', '#fcf9f0', '#b8dcf5'], 404, false)
+      addInstancedFoliage(herbRig, 48, 'fineHerb', 404, 0.066)
+      addBoundedFountainGrass(herbRig, 42, 0.036, 0.036, 0.064, 0.064, 0.042, 0.072, 405)
+      // Delicate sky-blue forget-me-not / borage star blossoms strictly inside bowl canopy!
+      for (let f = 0; f < 6; f++) {
+        const fa = (f / 6) * Math.PI * 2 + 0.3
+        const r = 0.016 + (f % 2) * 0.022
+        addSculptedFlower(
+          herbRig,
+          new THREE.Vector3(Math.cos(fa) * r * 0.45, 0.002, Math.sin(fa) * r * 0.45),
+          new THREE.Vector3(Math.cos(fa) * r, 0.046 + (f % 3) * 0.012, Math.sin(fa) * r),
+          'star',
+          f % 3 === 0 ? whitePetalMat : skyPetalMat,
+          1.15,
+          f * 1.2
+        )
+      }
+      addDewBeads(herbRig, 0.048, 0.048, 0.015, 0.058, 9, 414)
+      radius = 0.072
+      height = 0.145
       isPlant = true
     } else if (kind === 'copperJug' || kind === 'whiteJug') {
       const hJ = kind === 'copperJug' ? 0.18 : 0.135
@@ -610,32 +1222,315 @@ export function createKitchenPropsAndPlants(
       height = hJ
     } else if (kind === 'whiteGrassPot' || kind === 'ropeGrassPot' || kind === 'basketGrass') {
       const isBasket = kind === 'basketGrass'
+      const isWhite = kind === 'whiteGrassPot'
       const prof = isBasket
         ? [
             new THREE.Vector2(0, 0),
             new THREE.Vector2(0.055, 0),
             new THREE.Vector2(0.072, 0.048),
-            new THREE.Vector2(0.068, 0.065),
+            new THREE.Vector2(0.068, 0.066),
+            new THREE.Vector2(0.062, 0.066),
           ]
         : [
             new THREE.Vector2(0, 0),
-            new THREE.Vector2(0.036, 0),
-            new THREE.Vector2(0.052, 0.105),
-            new THREE.Vector2(0.048, 0.105),
+            new THREE.Vector2(0.038, 0),
+            new THREE.Vector2(0.056, 0.052),
+            new THREE.Vector2(0.054, 0.104),
+            new THREE.Vector2(0.058, 0.110),
+            new THREE.Vector2(0.049, 0.110),
           ]
-      const pg = new THREE.LatheGeometry(prof, 26)
+      const pg = new THREE.LatheGeometry(prof, 34)
+      if (isWhite) {
+        // Subtle artisan vertical ceramic fluting!
+        const pA = pg.attributes.position as THREE.BufferAttribute
+        for (let i = 0; i < pA.count; i++) {
+          const x = pA.getX(i)
+          const y = pA.getY(i)
+          const z = pA.getZ(i)
+          if (y > 0.012 && y < 0.102) {
+            const rib = 1 + Math.sin(Math.atan2(z, x) * 20) * 0.022
+            pA.setXYZ(i, x * rib, y, z * rib)
+          }
+        }
+        pg.computeVertexNormals()
+      }
       geos.push(pg)
-      const mat = kind === 'whiteGrassPot' ? whiteCeramicMat : ropeMat
+      const mat = isWhite ? whiteCeramicMat : ropeMat
       const m = new THREE.Mesh(pg, mat)
       m.castShadow = true
+      m.receiveShadow = true
       g.add(m)
-      const sY = isBasket ? 0.058 : 0.096
-      soilMat = addSoilDisc(g, isBasket ? 0.062 : 0.046, sY)
-      addInstancedFoliage(g, sY, 64, 'spikyGrass', kind === 'whiteGrassPot' ? 505 : 606, false)
-      radius = isBasket ? 0.074 : 0.056
-      height = isBasket ? 0.14 : 0.21
+      if (isWhite) {
+        const sageBand = new THREE.TorusGeometry(0.0545, 0.0022, 6, 28)
+        sageBand.rotateX(Math.PI / 2)
+        sageBand.translate(0, 0.098, 0)
+        geos.push(sageBand)
+        g.add(new THREE.Mesh(sageBand, sageStripeMat))
+      }
+
+      const sY = isBasket ? 0.058 : 0.098
+      soilMat = addSoilDisc(g, isBasket ? 0.060 : 0.048, sY)
+
+      if (isWhite) {
+        // Meadow Daisy & Lush Fountain Grass Pot (strictly bounded inside r <= 0.080 -> ZERO clipping!)
+        const rig = getOrCreatePlantRig(id, g, sY, ['#fcf9f0', '#f5bcc2', '#f7dc84'], 505, false)
+        addBoundedFountainGrass(rig, highQuality ? 135 : 85, 0.042, 0.042, 0.078, 0.078, 0.060, 0.118, 505)
+        const daisySpecs: Array<[number, number, number, number, THREE.Material, number]> = [
+          [0.0, 0.004, 0.125, 0.008, whitePetalMat, 1.08],
+          [-0.036, 0.018, 0.108, 0.022, blushPetalMat, 0.96],
+          [0.038, 0.014, 0.112, -0.014, whitePetalMat, 1.00],
+          [-0.014, -0.034, 0.104, -0.024, butterPetalMat, 0.88],
+          [0.022, 0.034, 0.096, 0.030, whitePetalMat, 0.90],
+        ]
+        daisySpecs.forEach(([fx, fz, fy, _z, pMat, sc], idx) => {
+          addSculptedFlower(
+            rig,
+            new THREE.Vector3(fx * 0.35, 0.002, fz * 0.35),
+            new THREE.Vector3(fx, fy, fz),
+            'daisy',
+            pMat,
+            sc,
+            idx * 1.3
+          )
+        })
+        addDewBeads(rig, 0.058, 0.058, 0.03, 0.11, 12, 515)
+        radius = 0.088
+        height = 0.235
+      } else if (kind === 'ropeGrassPot') {
+        // French Lavender & Wildflower Rope Planter (bounded inside r <= 0.082 -> ZERO clipping!)
+        const rig = getOrCreatePlantRig(id, g, sY, ['#8f6fc4', '#b296dc', '#e87862', '#f7dc84'], 606, false)
+        addBoundedFountainGrass(rig, highQuality ? 130 : 80, 0.042, 0.042, 0.080, 0.080, 0.058, 0.112, 606)
+        // 6 graceful French lavender spikes!
+        for (let s = 0; s < 6; s++) {
+          const sa = (s / 6) * Math.PI * 2 + 0.25
+          const r = 0.022 + (s % 2) * 0.024
+          addLavenderSpike(
+            rig,
+            new THREE.Vector3(Math.cos(sa) * 0.014, 0.002, Math.sin(sa) * 0.014),
+            new THREE.Vector3(Math.cos(sa) * r, 0.125 + (s % 3) * 0.018, Math.sin(sa) * r),
+            s * 1.4
+          )
+        }
+        // 4 warm coral & buttercream wildflowers tucked among the lavender!
+        const wildSpecs: Array<[number, number, number, THREE.Material, number]> = [
+          [-0.034, 0.026, 0.095, coralPetalMat, 0.92],
+          [0.036, 0.020, 0.102, butterPetalMat, 0.88],
+          [0.006, -0.036, 0.098, coralPetalMat, 0.90],
+          [-0.024, -0.024, 0.088, whitePetalMat, 0.84],
+        ]
+        wildSpecs.forEach(([fx, fz, fy, pMat, sc], idx) => {
+          addSculptedFlower(
+            rig,
+            new THREE.Vector3(fx * 0.35, 0.002, fz * 0.35),
+            new THREE.Vector3(fx, fy, fz),
+            'daisy',
+            pMat,
+            sc,
+            idx * 1.7
+          )
+        })
+        addDewBeads(rig, 0.060, 0.060, 0.03, 0.12, 12, 616)
+        radius = 0.090
+        height = 0.255
+      } else {
+        // Woven Meadow Flower Basket (fits cleanly inside upper shelf clearHeight = 0.20 m!)
+        const rig = getOrCreatePlantRig(id, g, sY, ['#f5bcc2', '#df7288', '#fcf9f0'], 707, false)
+        addBoundedFountainGrass(rig, highQuality ? 105 : 65, 0.052, 0.052, 0.068, 0.068, 0.042, 0.074, 707)
+        for (let f = 0; f < 5; f++) {
+          const fa = (f / 5) * Math.PI * 2 + 0.15
+          const r = f === 0 ? 0.006 : 0.032
+          addSculptedFlower(
+            rig,
+            new THREE.Vector3(Math.cos(fa) * r * 0.4, 0.002, Math.sin(fa) * r * 0.4),
+            new THREE.Vector3(Math.cos(fa) * r, 0.064 + (f % 2) * 0.016, Math.sin(fa) * r),
+            'daisy',
+            f % 2 === 0 ? blushPetalMat : rosePetalMat,
+            0.84,
+            f * 1.5
+          )
+        }
+        addDewBeads(rig, 0.052, 0.052, 0.02, 0.072, 9, 717)
+        radius = 0.076
+        height = 0.148
+      }
       isPlant = true
-      materialSound = kind === 'whiteGrassPot' ? 'ceramic' : 'wood'
+      materialSound = isWhite ? 'ceramic' : 'wood'
+    } else if (kind === 'floralPitcher') {
+      // NEW HERO ARRANGEMENT: Provençal Duck-Egg Ceramic Pitcher overflowing with Sunflowers, Lavender & Grass!
+      const pProf = [
+        new THREE.Vector2(0, 0),
+        new THREE.Vector2(0.052, 0),
+        new THREE.Vector2(0.076, 0.058),
+        new THREE.Vector2(0.066, 0.118),
+        new THREE.Vector2(0.044, 0.155),
+        new THREE.Vector2(0.054, 0.188),
+        new THREE.Vector2(0.047, 0.188),
+        new THREE.Vector2(0.038, 0.150),
+        new THREE.Vector2(0.054, 0.062),
+        new THREE.Vector2(0, 0.015),
+      ]
+      const jg = new THREE.LatheGeometry(pProf, 34)
+      const hCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.044, 0.165, 0),
+        new THREE.Vector3(0.088, 0.152, 0),
+        new THREE.Vector3(0.090, 0.096, 0),
+        new THREE.Vector3(0.066, 0.062, 0),
+      ])
+      const hg = new THREE.TubeGeometry(hCurve, 18, 0.0068, 8, false)
+      const nonIdx = [jg.toNonIndexed(), hg.toNonIndexed()]
+      const merged = mergeGeometries(nonIdx, false)!
+      jg.dispose(); hg.dispose()
+      for (const x of nonIdx) x.dispose()
+      const rimLine = new THREE.TorusGeometry(0.052, 0.0022, 6, 28)
+      rimLine.rotateX(Math.PI / 2)
+      rimLine.translate(0, 0.175, 0)
+      geos.push(merged, rimLine)
+      const pm = new THREE.Mesh(merged, pitcherCeramicMat)
+      pm.castShadow = true
+      pm.receiveShadow = true
+      g.add(pm, new THREE.Mesh(rimLine, whiteCeramicMat))
+
+      const sY = 0.172
+      soilMat = addSoilDisc(g, 0.044, sY)
+      const rig = getOrCreatePlantRig(id, g, sY, ['#f2b629', '#f7dc84', '#8f6fc4', '#fcf9f0'], 808, false)
+      // Lush fountain meadow grass strictly within r <= 0.118!
+      addBoundedFountainGrass(rig, highQuality ? 155 : 95, 0.040, 0.040, 0.116, 0.116, 0.075, 0.155, 808)
+
+      // 3 Radiant Golden Sunflowers!
+      const sunSpecs: Array<[number, number, number, number]> = [
+        [-0.018, 0.014, 0.175, 1.10],
+        [0.048, 0.028, 0.145, 0.96],
+        [-0.052, -0.018, 0.138, 0.92],
+      ]
+      sunSpecs.forEach(([fx, fz, fy, sc], idx) => {
+        addSculptedFlower(
+          rig,
+          new THREE.Vector3(fx * 0.25, 0.002, fz * 0.25),
+          new THREE.Vector3(fx, fy, fz),
+          'sunflower',
+          sunflowerPetalMat,
+          sc,
+          idx * 1.6
+        )
+      })
+      // 5 French Lavender Spikes framing the sunflowers!
+      for (let s = 0; s < 5; s++) {
+        const sa = (s / 5) * Math.PI * 2 + 0.55
+        const r = 0.048 + (s % 2) * 0.022
+        addLavenderSpike(
+          rig,
+          new THREE.Vector3(Math.cos(sa) * 0.015, 0.002, Math.sin(sa) * 0.015),
+          new THREE.Vector3(Math.cos(sa) * r, 0.145 + (s % 3) * 0.022, Math.sin(sa) * r),
+          s * 1.9
+        )
+      }
+      // 4 Crisp White & Blush Chamomile Daisies!
+      const chSpecs: Array<[number, number, number, THREE.Material]> = [
+        [0.014, 0.056, 0.108, whitePetalMat],
+        [-0.056, 0.036, 0.104, blushPetalMat],
+        [0.056, -0.032, 0.112, whitePetalMat],
+        [0.002, -0.056, 0.118, blushPetalMat],
+      ]
+      chSpecs.forEach(([fx, fz, fy, pMat], idx) => {
+        addSculptedFlower(
+          rig,
+          new THREE.Vector3(fx * 0.3, 0.002, fz * 0.3),
+          new THREE.Vector3(fx, fy, fz),
+          'daisy',
+          pMat,
+          0.95,
+          idx * 1.2 + 0.4
+        )
+      })
+      addDewBeads(rig, 0.088, 0.088, 0.04, 0.16, 16, 818)
+      radius = 0.130
+      height = 0.375
+      isPlant = true
+      materialSound = 'ceramic'
+    } else if (kind === 'terracottaFlowerBox') {
+      // NEW HERO ARRANGEMENT: Footed Terracotta Cottage Planter Box overflowing with Tulips, Daisies & Lush Grass!
+      const boxBody = createBevelledBox(0.28, 0.095, 0.138, 0.006)
+      boxBody.translate(0, 0.058, 0)
+      const boxRim = createBevelledBox(0.30, 0.018, 0.154, 0.004)
+      boxRim.translate(0, 0.104, 0)
+      const feetParts: THREE.BufferGeometry[] = [boxBody, boxRim]
+      for (const fx of [-0.11, 0.11]) {
+        for (const fz of [-0.048, 0.048]) {
+          const ft = createBevelledBox(0.032, 0.016, 0.028, 0.003)
+          ft.translate(fx, 0.008, fz)
+          feetParts.push(ft)
+        }
+      }
+      const nonIdx = feetParts.map((p) => p.toNonIndexed())
+      const mergedBox = mergeGeometries(nonIdx, false)!
+      for (const p of feetParts) p.dispose()
+      for (const p of nonIdx) p.dispose()
+      geos.push(mergedBox)
+      const bm = new THREE.Mesh(mergedBox, terracottaMat)
+      bm.castShadow = true
+      bm.receiveShadow = true
+      g.add(bm)
+
+      const sY = 0.104
+      // Rectangular organic soil & mossy bed
+      soilMat = new THREE.MeshStandardMaterial({ color: '#5b4331', roughness: 0.95 })
+      mats.push(soilMat)
+      const soilBox = createBevelledBox(0.258, 0.016, 0.118, 0.006)
+      soilBox.translate(0, sY - 0.004, 0)
+      const mossPatch = createBevelledBox(0.242, 0.012, 0.102, 0.005)
+      mossPatch.translate(0, sY + 0.002, 0)
+      geos.push(soilBox, mossPatch)
+      g.add(new THREE.Mesh(soilBox, soilMat), new THREE.Mesh(mossPatch, mossMat))
+
+      const rig = getOrCreatePlantRig(id, g, sY, ['#e87862', '#df7288', '#f7dc84', '#fcf9f0'], 909, false)
+      // Lush emerald arching meadow grass strictly inside rectangular box halfX=0.155, halfZ=0.084 -> ZERO clipping!
+      addBoundedFountainGrass(rig, highQuality ? 185 : 110, 0.118, 0.046, 0.152, 0.082, 0.056, 0.125, 909)
+
+      // 5 Sculpted Silky Cottage Tulips across the planter!
+      const tulipSpecs: Array<[number, number, number, THREE.Material, number]> = [
+        [-0.092, 0.008, 0.128, coralPetalMat, 1.04],
+        [-0.038, -0.014, 0.145, butterPetalMat, 1.08],
+        [0.012, 0.018, 0.136, rosePetalMat, 1.06],
+        [0.064, -0.012, 0.142, coralPetalMat, 1.02],
+        [0.106, 0.010, 0.122, butterPetalMat, 0.96],
+      ]
+      tulipSpecs.forEach(([fx, fz, fy, pMat, sc], idx) => {
+        addSculptedFlower(
+          rig,
+          new THREE.Vector3(fx * 0.85, 0.002, fz * 0.5),
+          new THREE.Vector3(fx, fy, fz),
+          'tulip',
+          pMat,
+          sc,
+          idx * 1.1
+        )
+      })
+      // 5 Chamomile & Blush Daisies tucked gracefully in front & between tulips!
+      const boxDaisies: Array<[number, number, number, THREE.Material]> = [
+        [-0.112, 0.032, 0.088, whitePetalMat],
+        [-0.058, 0.034, 0.096, blushPetalMat],
+        [-0.006, -0.026, 0.104, whitePetalMat],
+        [0.046, 0.036, 0.094, whitePetalMat],
+        [0.092, -0.028, 0.092, blushPetalMat],
+      ]
+      boxDaisies.forEach(([fx, fz, fy, pMat], idx) => {
+        addSculptedFlower(
+          rig,
+          new THREE.Vector3(fx * 0.85, 0.002, fz * 0.5),
+          new THREE.Vector3(fx, fy, fz),
+          'daisy',
+          pMat,
+          0.90,
+          idx * 1.4
+        )
+      })
+      addDewBeads(rig, 0.125, 0.058, 0.03, 0.13, 16, 919)
+      radius = 0.145
+      halfX = 0.162
+      halfZ = 0.090
+      height = 0.275
+      isPlant = true
+      materialSound = 'ceramic'
     } else if (kind === 'glassJar' || kind === 'spiceJar') {
       const sc = kind === 'spiceJar' ? 0.68 : 1.0
       // Sculpted shouldered glass apothecary jar profile + chamfered cork + parchment belly label
@@ -1044,6 +1939,7 @@ export function createKitchenPropsAndPlants(
       isPlant,
       isWiper,
       wetSoil: 0,
+      bloomLevel: 0.62,
       soilMat,
       isTray,
       materialSound,
@@ -1054,7 +1950,7 @@ export function createKitchenPropsAndPlants(
     }
   }
 
-  // --- PLACE ALL PHOTO & SPEC ITEMS IN EXACT POSITIONS ---
+  // --- PLACE ALL PHOTO & SPEC ITEMS IN EXACT POSITIONS (Generous zero-overlap clearances across full room!) ---
   const items: KitchenPropItem[] = []
   const topY = upperBounds.maxY + 0.018
   const shelfBotY = upperBounds.minY + 0.018
@@ -1069,17 +1965,19 @@ export function createKitchenPropsAndPlants(
   // 1. ON TOP OF UPPER CABINET (Left to Right matching photo!)
   add('ribbedFernPot', 'top-fern-pot', 'Ribbed Fern Pot', 'cabinetTop', -0.49, topY, 0.16)
   add('whiteTureen', 'top-tureen', 'White Lidded Tureen', 'cabinetTop', -0.27, topY, 0.16)
-  add('terracottaTrailing', 'top-terra-vine', 'Terracotta Vine Pot', 'cabinetTop', 0.00, topY, 0.16)
+  add('terracottaTrailing', 'top-terra-vine', 'Jasmine Vine Pot', 'cabinetTop', 0.00, topY, 0.16)
   add('lemonCeramic', 'top-lemon', 'Yellow Ceramic Lemon', 'cabinetTop', 0.25, topY, 0.18, 0.25)
-  add('terracottaWoody', 'top-terra-woody', 'Terracotta Branch Pot', 'cabinetTop', 0.45, topY, 0.16)
+  add('terracottaWoody', 'top-terra-woody', 'Blossom Branch Pot', 'cabinetTop', 0.45, topY, 0.16)
 
-  // 2. ON THE STONE COUNTER (Strict zero-overlap clearances: rope pot solidly on stone right of sink x=0.635!)
+  // 2. WALL-TO-WALL STONE COUNTER (Left wall x=-2.44 to Right wall x=+2.44 — tons of clean open space!)
+  add('floralPitcher', 'counter-sunflower-vase', 'Sunflower & Lavender Vase', 'counter', -1.36, counterY, 0.27, 0.18)
   add('cuttingBoard', 'counter-board', 'Wooden Cutting Board', 'counter', -0.43, counterY, 0.052, 0.02)
-  add('woodenTray', 'counter-tray', 'Carved Wooden Tray', 'counter', -0.36, counterY, 0.27)
-  add('herbBowl', 'tray-herb-bowl', 'White Herb Bowl', 'tray', -0.48, counterY + 0.014, 0.27)
-  add('copperJug', 'tray-copper-jug', 'Copper Glazed Jug', 'tray', -0.24, counterY + 0.014, 0.26, -0.3)
-  add('whiteGrassPot', 'counter-white-pot', 'White Grass Pot', 'counter', -0.02, counterY, 0.22)
-  add('ropeGrassPot', 'counter-rope-pot', 'Woven-Rope Grass Pot', 'counter', 0.635, counterY, 0.23)
+  add('woodenTray', 'counter-tray', 'Carved Wooden Tray', 'counter', -0.40, counterY, 0.28)
+  add('herbBowl', 'tray-herb-bowl', 'Herb & Star-Blossom Bowl', 'tray', -0.52, counterY + 0.014, 0.28)
+  add('copperJug', 'tray-copper-jug', 'Copper Glazed Jug', 'tray', -0.27, counterY + 0.014, 0.27, -0.3)
+  add('whiteGrassPot', 'counter-white-pot', 'Meadow Daisy & Grass Pot', 'counter', -0.02, counterY, 0.24)
+  add('ropeGrassPot', 'counter-rope-pot', 'Lavender & Wildflower Pot', 'counter', 0.88, counterY, 0.26)
+  add('terracottaFlowerBox', 'counter-tulip-box', 'Tulip & Meadow Planter', 'counter', 1.48, counterY, 0.27, -0.08)
 
   // 3. BEHIND UPPER DOOR 1 (Mustard glass frame: top jars, middle crock & white jug, bottom plate stack)
   const bay1X = -0.475
@@ -1135,37 +2033,193 @@ export function createKitchenPropsAndPlants(
   add('cleanerBottle', 'sink-bottle-1', 'Soap Bottle 1', 'undersink', 0.49, 0.107, 0.24)
   add('cleanerBottle', 'sink-bottle-2', 'Soap Bottle 2', 'undersink', 0.57, 0.107, 0.36)
 
-  // Scratch matrices for gentle botanical sway + fern-frond yielding when upper doors open!
+  // Scratch matrices & vectors for zero-allocation spring physics, live blooming & drifting petals!
   const tmpM = new THREE.Matrix4()
   const rotM = new THREE.Matrix4()
+  const tmpWorld = new THREE.Vector3()
+
+  const syncPlantState = (item: KitchenPropItem) => {
+    const rig = plantRigs.get(item.id)
+    if (!rig) return
+    item.bloomLevel = THREE.MathUtils.clamp(0.62 + item.wetSoil * 0.38, 0.45, 1.0)
+    rig.bloomTarget = item.bloomLevel
+    rig.bloomCurrent = item.bloomLevel
+    if (rig.dewGroup) rig.dewGroup.visible = item.wetSoil > 0.15
+  }
+
+  const triggerPlantInteract = (item: KitchenPropItem, worldPoint?: THREE.Vector3): boolean => {
+    const rig = plantRigs.get(item.id)
+    if (!rig) return false
+    item.group.getWorldPosition(tmpWorld)
+    const dirX = worldPoint ? THREE.MathUtils.clamp((tmpWorld.x - worldPoint.x) * 24, -1.6, 1.6) : (Math.random() - 0.5) * 1.4
+    const dirZ = worldPoint ? THREE.MathUtils.clamp((tmpWorld.z - worldPoint.z) * 24, -1.6, 1.6) : 1.1
+    rig.velZ += dirX * 1.55 + (Math.random() - 0.5) * 0.9
+    rig.velX += dirZ * 1.55 + 0.65
+    rig.pulseTimer = 1.0
+    // Clicking gently coaxes blooms a bit fuller (up to 1.0) and releases floating petals!
+    item.bloomLevel = Math.min(1.0, Math.max(item.bloomLevel, rig.bloomTarget) + 0.12)
+    rig.bloomTarget = item.bloomLevel
+    const burstPos = tmpWorld.clone()
+    burstPos.y += item.height * 0.78
+    spawnPetalBurst(burstPos, rig.petalPalette, 12, 1.0)
+    return true
+  }
+
+  const waterPlant = (item: KitchenPropItem, amount: number) => {
+    const rig = plantRigs.get(item.id)
+    if (!rig) return
+    item.wetSoil = Math.min(1.0, item.wetSoil + amount)
+    if (item.soilMat) {
+      item.soilMat.color.setRGB(
+        THREE.MathUtils.lerp(0.357, 0.145, item.wetSoil),
+        THREE.MathUtils.lerp(0.263, 0.100, item.wetSoil),
+        THREE.MathUtils.lerp(0.192, 0.065, item.wetSoil)
+      )
+    }
+    item.bloomLevel = Math.min(1.0, 0.62 + item.wetSoil * 0.38)
+    rig.bloomTarget = item.bloomLevel
+    rig.pulseTimer = 1.15
+    rig.velX += 0.95
+    rig.velZ += (Math.random() - 0.5) * 1.1
+    if (rig.dewGroup) rig.dewGroup.visible = item.wetSoil > 0.12
+    item.group.getWorldPosition(tmpWorld)
+    tmpWorld.y += item.height * 0.80
+    spawnPetalBurst(tmpWorld, [...rig.petalPalette, '#d8f4ff'], 14, 1.25)
+  }
+
+  const disturbPlantsNear = (worldPos: THREE.Vector3, radius: number, vx = 0, vz = 0) => {
+    for (const it of items) {
+      if (!it.isPlant || it.removed) continue
+      const rig = plantRigs.get(it.id)
+      if (!rig) continue
+      it.group.getWorldPosition(tmpWorld)
+      const dx = tmpWorld.x - worldPos.x
+      const dz = tmpWorld.z - worldPos.z
+      const dist = Math.hypot(dx, dz)
+      const reach = it.radius + radius + 0.05
+      if (dist < reach && Math.abs(tmpWorld.y - worldPos.y) < it.height + 0.22) {
+        const strength = (1 - dist / reach) * 0.45
+        rig.velZ += (vx * 0.35 + (dx / Math.max(0.02, dist)) * 0.65) * strength
+        rig.velX += (vz * 0.35 + (dz / Math.max(0.02, dist)) * 0.65) * strength
+      }
+    }
+  }
 
   return {
     items,
+    effectsGroup,
     createExtraItem: (kind, id) => {
       const labelMap: Record<string, string> = {
         plate: 'Extra Plate',
         mug: 'Extra Mug',
         glassJar: 'Extra Dry Jar',
         lemonCeramic: 'Ceramic Lemon',
-        whiteGrassPot: 'Potted Grass',
+        whiteGrassPot: 'Meadow Daisy & Grass Pot',
+        floralPitcher: 'Sunflower & Lavender Vase',
+        terracottaFlowerBox: 'Tulip & Meadow Planter',
         woodenSpoon: 'Wooden Spoon',
       }
       const item = buildProp(kind, id, labelMap[kind] ?? kind, 'counter', new THREE.Vector3(-0.08, counterY, 0.36))
       items.push(item)
       return item
     },
-    updatePlants: (time, upperOpenFactor) => {
-      for (const ap of animatedPlants) {
-        const sway = Math.sin(time * 1.45 + ap.phase) * 0.025
-        // Hanging fern fronds gently lift/yield out of the way when upper cabinet doors swing open!
-        const lift = ap.yieldsForDoors ? -upperOpenFactor * 0.34 : 0
-        rotM.makeRotationX(lift + sway)
-        for (let i = 0; i < ap.baseMatrices.length; i++) {
-          tmpM.copy(ap.baseMatrices[i]).multiply(rotM)
-          ap.inst.setMatrixAt(i, tmpM)
+    triggerPlantInteract,
+    waterPlant,
+    disturbPlantsNear,
+    syncPlantState,
+    updatePlants: (time, dt, upperOpenFactor) => {
+      const safeDt = Math.min(0.05, Math.max(0.001, dt))
+      const springK = 34.0
+      const damp = 6.2
+
+      for (const rig of plantRigs.values()) {
+        // Damped harmonic spring physics for tactile rustle & bounce-back!
+        const ax = -springK * rig.swayX - damp * rig.velX
+        const az = -springK * rig.swayZ - damp * rig.velZ
+        rig.velX += ax * safeDt
+        rig.velZ += az * safeDt
+        rig.swayX = THREE.MathUtils.clamp(rig.swayX + rig.velX * safeDt, -0.32, 0.32)
+        rig.swayZ = THREE.MathUtils.clamp(rig.swayZ + rig.velZ * safeDt, -0.32, 0.32)
+
+        // Smooth live bloom unfurling + joy bounce pulse when clicked or watered!
+        rig.bloomCurrent += (rig.bloomTarget - rig.bloomCurrent) * Math.min(1, safeDt * 3.2)
+        if (rig.pulseTimer > 0) rig.pulseTimer = Math.max(0, rig.pulseTimer - safeDt * 1.4)
+        const pulse = Math.sin(rig.pulseTimer * Math.PI) * 0.10
+
+        const breezeX = Math.sin(time * 1.45 + rig.phase) * 0.022
+        const breezeZ = Math.cos(time * 1.15 + rig.phase * 1.3) * 0.018
+        rig.foliageRoot.rotation.x = breezeX + rig.swayX
+        rig.foliageRoot.rotation.z = breezeZ - rig.swayZ
+        const perkY = 0.90 + rig.bloomCurrent * 0.16 + pulse * 0.55
+        rig.foliageRoot.scale.set(0.95 + rig.bloomCurrent * 0.08, perkY, 0.95 + rig.bloomCurrent * 0.08)
+
+        // Animate every individual flower head unfurling & bobbing delicately!
+        for (const fh of rig.flowerHeads) {
+          const bloomScale = (0.76 + rig.bloomCurrent * 0.34) + pulse
+          fh.group.scale.setScalar(fh.baseScale * bloomScale)
+          fh.group.position.y = fh.baseY + (rig.bloomCurrent - 0.62) * 0.018 + pulse * 0.012
+          const openDelta = fh.isTulip
+            ? (rig.bloomCurrent - 0.55) * 0.42 + pulse * 0.35
+            : (rig.bloomCurrent - 0.55) * 0.34 + pulse * 0.25
+          for (let p = 0; p < fh.petals.length; p++) {
+            const pm = fh.petals[p]
+            pm.rotation.x = fh.basePitch + openDelta + Math.sin(time * 2.2 + fh.phase + p * 0.6) * 0.025
+          }
         }
-        ap.inst.instanceMatrix.needsUpdate = true
+
+        // Hanging upper-cabinet fronds gently yield upward when upper doors open!
+        if (rig.yieldsForDoors && rig.trailingInst && rig.trailingBaseMatrices) {
+          const lift = -upperOpenFactor * 0.34
+          rotM.makeRotationX(lift)
+          for (let i = 0; i < rig.trailingBaseMatrices.length; i++) {
+            tmpM.copy(rig.trailingBaseMatrices[i]).multiply(rotM)
+            rig.trailingInst.setMatrixAt(i, tmpM)
+          }
+          rig.trailingInst.instanceMatrix.needsUpdate = true
+        }
       }
+
+      // Animate world-space 3D floating petals & sunlit pollen motes!
+      let anyPetal = false
+      for (let i = 0; i < PETAL_POOL_SIZE; i++) {
+        const p = floatingPetals[i]
+        if (!p.active) {
+          petalDummy.position.set(0, -10, 0)
+          petalDummy.scale.setScalar(0.0001)
+          petalDummy.updateMatrix()
+          petalInst.setMatrixAt(i, petalDummy.matrix)
+          continue
+        }
+        p.life += safeDt
+        if (p.life >= p.maxLife) {
+          p.active = false
+          petalDummy.position.set(0, -10, 0)
+          petalDummy.scale.setScalar(0.0001)
+          petalDummy.updateMatrix()
+          petalInst.setMatrixAt(i, petalDummy.matrix)
+          continue
+        }
+        anyPetal = true
+        const u = p.life / p.maxLife
+        // Gentle buoyant cottage draft + flutter swirl
+        p.vx += Math.sin(time * 2.6 + p.phase) * 0.08 * safeDt
+        p.vz += Math.cos(time * 2.1 + p.phase) * 0.06 * safeDt
+        p.vy = THREE.MathUtils.lerp(p.vy, -0.055, safeDt * 1.45)
+        p.x += p.vx * safeDt
+        p.y += p.vy * safeDt
+        p.z += p.vz * safeDt
+        p.rx += p.vrx * safeDt
+        p.ry += p.vry * safeDt
+        p.rz += p.vrz * safeDt
+        const fade = u < 0.12 ? u / 0.12 : u > 0.72 ? Math.max(0, (1 - u) / 0.28) : 1
+        petalDummy.position.set(p.x, p.y, p.z)
+        petalDummy.rotation.set(p.rx, p.ry, p.rz)
+        petalDummy.scale.setScalar(Math.max(0.0001, p.scale * fade))
+        petalDummy.updateMatrix()
+        petalInst.setMatrixAt(i, petalDummy.matrix)
+      }
+      petalInst.visible = anyPetal
+      if (anyPetal) petalInst.instanceMatrix.needsUpdate = true
     },
     dispose: () => {
       for (const g of geos) g.dispose()

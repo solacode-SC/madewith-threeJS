@@ -99,10 +99,16 @@ export function createItemPlacementSystem(
   ]
 
   const zones: SupportZone[] = [
-    { id: 'counter', minX: -0.69, maxX: 0.71, minZ: 0.026, maxZ: 0.56, surfaceY: 0.81, clearHeight: 0.42, parentGroup: worldContainer },
+    // Continuous wall-to-wall countertop from left wall (-2.42) to right wall (+2.42)!
+    { id: 'counter', minX: -2.42, maxX: 2.42, minZ: 0.026, maxZ: 0.562, surfaceY: 0.81, clearHeight: 0.68, parentGroup: worldContainer },
     { id: 'basin', minX: bb.minX + 0.006, maxX: bb.maxX - 0.006, minZ: bb.minZ + 0.006, maxZ: bb.maxZ - 0.006, surfaceY: bb.floorY + 0.002, clearHeight: 0.36, parentGroup: worldContainer },
     { id: 'cabinetTop', minX: ub.minX + 0.025, maxX: ub.maxX - 0.025, minZ: 0.025, maxZ: ub.depth - 0.01, surfaceY: ub.maxY + 0.018, clearHeight: 0.58, parentGroup: worldContainer },
-    { id: 'floor', minX: -1.65, maxX: 1.65, minZ: 0.64, maxZ: 2.05, surfaceY: 0.0, clearHeight: 1.8, parentGroup: worldContainer },
+    // Left & right wall-to-wall cottage lower oak pot-rack shelves + floating oak wall shelves!
+    { id: 'leftLowerShelf', minX: -2.35, maxX: -0.76, minZ: 0.085, maxZ: 0.495, surfaceY: 0.253, clearHeight: 0.43, parentGroup: worldContainer },
+    { id: 'rightLowerShelf', minX: 0.78, maxX: 2.35, minZ: 0.085, maxZ: 0.495, surfaceY: 0.253, clearHeight: 0.43, parentGroup: worldContainer },
+    { id: 'leftWallShelf', minX: -2.33, maxX: -1.64, minZ: 0.025, maxZ: 0.228, surfaceY: 1.494, clearHeight: 0.52, parentGroup: worldContainer },
+    { id: 'rightWallShelf', minX: 1.70, maxX: 2.34, minZ: 0.025, maxZ: 0.228, surfaceY: 1.494, clearHeight: 0.52, parentGroup: worldContainer },
+    { id: 'floor', minX: -2.34, maxX: 2.34, minZ: 0.64, maxZ: 2.05, surfaceY: 0.0, clearHeight: 1.8, parentGroup: worldContainer },
 
     // Upper cabinet shelves (4 bays × 3 levels)
     { id: 'upper1_bot', minX: -0.61, maxX: -0.34, minZ: 0.025, maxZ: 0.275, surfaceY: shelfBotY, clearHeight: 0.21, requiredOpenId: 'upper1', parentGroup: worldContainer },
@@ -352,7 +358,11 @@ export function createItemPlacementSystem(
     const minValidZ = z.minZ + hz
     const maxValidZ = z.maxZ - hz
 
-    const fitsInZoneBox = minValidX <= maxValidX && minValidZ <= maxValidZ && item.height <= z.clearHeight
+    const effectiveClearH =
+      z.id === 'counter' && rawX + hx > ub.minX && rawX - hx < ub.maxX && rawZ - hz < ub.depth + 0.02
+        ? 0.42
+        : z.clearHeight
+    const fitsInZoneBox = minValidX <= maxValidX && minValidZ <= maxValidZ && item.height <= effectiveClearH
     const lx = fitsInZoneBox ? THREE.MathUtils.clamp(rawX, minValidX, maxValidX) : THREE.MathUtils.clamp(rawX, z.minX, z.maxX)
     const lz = fitsInZoneBox ? THREE.MathUtils.clamp(rawZ, minValidZ, maxValidZ) : THREE.MathUtils.clamp(rawZ, z.minZ, z.maxZ)
 
@@ -528,8 +538,10 @@ export function createItemPlacementSystem(
       }
     }
 
-    // 3. Upper cabinet top (ONLY when cursor aims up at the cabinet crown y in [1.96, 2.38]!)
+    // 3. Upper cabinet top (y in [1.96, 2.38]) & Left/Right Floating Wall Shelves (y in [1.45, 1.94])!
     const capTopZ = zoneById.get('cabinetTop')!
+    const leftWallZ = zoneById.get('leftWallShelf')!
+    const rightWallZ = zoneById.get('rightWallShelf')!
     tmpPlane.set(zVec, -0.16)
     if (ray.intersectPlane(tmpPlane, tmpHit)) {
       if (tmpHit.x >= capTopZ.minX && tmpHit.x <= capTopZ.maxX && tmpHit.y >= 1.96 && tmpHit.y <= 2.38) {
@@ -540,13 +552,31 @@ export function createItemPlacementSystem(
           waterTarget: null,
         }
       }
+      if (tmpHit.x >= leftWallZ.minX && tmpHit.x <= leftWallZ.maxX && tmpHit.y >= 1.44 && tmpHit.y <= 1.92) {
+        const checked = checkPlacementAt(item, leftWallZ, tmpHit.x, 0.125)
+        return {
+          ...checked,
+          carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+          waterTarget: null,
+        }
+      }
+      if (tmpHit.x >= rightWallZ.minX && tmpHit.x <= rightWallZ.maxX && tmpHit.y >= 1.44 && tmpHit.y <= 1.92) {
+        const checked = checkPlacementAt(item, rightWallZ, tmpHit.x, 0.125)
+        return {
+          ...checked,
+          carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+          waterTarget: null,
+        }
+      }
     }
 
     // 4. Countertop & Sink Basin:
     //    Check BOTH downward horizontal hit (for high/angled camera views) AND counter-depth vertical band (z = 0.28)
-    //    so shallow eye-level front camera views track the mouse 1:1 across the entire counter & straight into the sink!
+    //    so shallow eye-level front camera views track the mouse 1:1 across the entire wall-to-wall counter & into the sink!
     const counterZ = zoneById.get('counter')!
     const basinZ = zoneById.get('basin')!
+    const leftLowZ = zoneById.get('leftLowerShelf')!
+    const rightLowZ = zoneById.get('rightLowerShelf')!
 
     // 4a. Horizontal plane hit (exact depth when looking down from Sink/Room/angled views)
     if (ray.direction.y < -0.01) {
@@ -573,7 +603,7 @@ export function createItemPlacementSystem(
       }
     }
 
-    // 4b. Front-view counter & sink corridor (z = 0.28 m): tracks mouse 1:1 when looking nearly horizontally!
+    // 4b. Front-view counter, sink & open lower pot-rack shelves corridor (z = 0.28 m): tracks mouse 1:1!
     tmpPlane.set(zVec, -0.28)
     if (ray.intersectPlane(tmpPlane, tmpHit)) {
       const vx = tmpHit.x - grabOffsetX
@@ -588,10 +618,27 @@ export function createItemPlacementSystem(
           waterTarget: null,
         }
       }
-      // Across stone countertop left/right of sink -> glide smoothly across counter & up/over dishes!
-      if (vx >= counterZ.minX && vx <= counterZ.maxX && vy >= 0.76 && vy <= 1.08) {
-        const targetZ = THREE.MathUtils.clamp(0.28 + (0.90 - vy) * 0.9, counterZ.minZ + 0.02, counterZ.maxZ - 0.02)
+      // Across full wall-to-wall stone countertop (-2.42 .. +2.42) -> glide smoothly & up/over dishes!
+      if (vx >= counterZ.minX && vx <= counterZ.maxX && vy >= 0.76 && vy <= 1.24) {
+        const targetZ = THREE.MathUtils.clamp(0.28 + (0.92 - vy) * 0.85, counterZ.minZ + 0.02, counterZ.maxZ - 0.02)
         const checked = checkPlacementAt(item, counterZ, vx, targetZ)
+        return {
+          ...checked,
+          carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+          waterTarget: null,
+        }
+      }
+      // Open left & right lower oak pot-rack shelves underneath the counter wings (y in [0.22, 0.66])!
+      if (vx >= leftLowZ.minX && vx <= leftLowZ.maxX && vy >= 0.22 && vy <= 0.66) {
+        const checked = checkPlacementAt(item, leftLowZ, vx, 0.29)
+        return {
+          ...checked,
+          carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+          waterTarget: null,
+        }
+      }
+      if (vx >= rightLowZ.minX && vx <= rightLowZ.maxX && vy >= 0.22 && vy <= 0.66) {
+        const checked = checkPlacementAt(item, rightLowZ, vx, 0.29)
         return {
           ...checked,
           carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
@@ -619,13 +666,13 @@ export function createItemPlacementSystem(
     }
 
     // 6. Mid-air free carry plane (z = 0.64, cleanly in front of closed doors & counter!)
-    //    Guarantees the item ALWAYS sticks smoothly to your mouse cursor everywhere on screen!
+    //    Guarantees the item ALWAYS sticks smoothly to your mouse cursor everywhere across the entire room!
     const carryPlaneZ = 0.64
     tmpPlane.set(zVec, -carryPlaneZ)
     const airPos = new THREE.Vector3(0, 1.1, carryPlaneZ)
     if (ray.intersectPlane(tmpPlane, tmpHit)) {
       airPos.set(
-        THREE.MathUtils.clamp(tmpHit.x - grabOffsetX, -1.65, 1.65),
+        THREE.MathUtils.clamp(tmpHit.x - grabOffsetX, -2.38, 2.38),
         THREE.MathUtils.clamp(tmpHit.y - grabOffsetY, 0.08, 2.38),
         carryPlaneZ
       )
@@ -676,6 +723,7 @@ export function createItemPlacementSystem(
         item.wetSoil = s.wetSoil ?? 0
         updateWaterVisual(item)
         updateSoilVisual(item)
+        if (item.isPlant) propsLib.syncPlantState(item)
       }
     }
     syncSelectionRing()
@@ -785,6 +833,10 @@ export function createItemPlacementSystem(
         // Wiping spilled puddles with linen cloth or scrub brush
         if (dragItem.isWiper) {
           waterSys.wipePuddlesNear(res.carryPos.x, res.worldPos.y, res.carryPos.z, Math.max(dragItem.halfX, dragItem.halfZ) + 0.05)
+        }
+        // Gently brush & rustle nearby grass and flower pots as you carry items past them!
+        if (horizSpeed > 0.15) {
+          propsLib.disturbPlantsNear(res.carryPos, Math.max(dragItem.halfX, dragItem.halfZ), vx * 0.25, vz * 0.25)
         }
       }
       prevDragWorld.copy(res.carryPos)
@@ -897,8 +949,8 @@ export function createItemPlacementSystem(
         pushUndo()
         waterPlantTarget.group.getWorldPosition(tmpOtherWorld)
         spillFromVessel(dragItem, 0.50, tmpOtherWorld.y + waterPlantTarget.height * 0.55, 'plant')
-        waterPlantTarget.wetSoil = Math.min(1, waterPlantTarget.wetSoil + 0.65)
-        updateSoilVisual(waterPlantTarget)
+        propsLib.waterPlant(waterPlantTarget, 0.65)
+        audio.playLeafRustle(true)
         attachItemToZone(dragItem, dragOrigZone === 'tray' ? 'counter' : dragOrigZone)
         dragItem.zoneId = dragOrigZone
         dragItem.group.position.copy(dragOrigPos)
@@ -1012,8 +1064,7 @@ export function createItemPlacementSystem(
         tmpRimWorld.x -= 0.045
         waterSys.spawnSpill(tmpRimWorld, dropFrac * 1.8, pourAnim.surfaceY, pourAnim.landingKind, -0.06, 0.04)
         if (pourAnim.plantTarget) {
-          pourAnim.plantTarget.wetSoil = Math.min(1, pourAnim.plantTarget.wetSoil + dt * 1.4)
-          updateSoilVisual(pourAnim.plantTarget)
+          propsLib.waterPlant(pourAnim.plantTarget, dt * 1.4)
         }
       }
       if (u >= 1) {
@@ -1029,13 +1080,19 @@ export function createItemPlacementSystem(
       const item = propsLib.createExtraItem(kind, id)
       const counterZ = zoneById.get('counter')!
       const candidateSpots: Array<[number, number]> = [
+        [-1.02, 0.32],
+        [-1.78, 0.30],
+        [1.16, 0.30],
+        [1.92, 0.30],
+        [-2.08, 0.30],
+        [2.12, 0.30],
+        [-0.82, 0.34],
         [-0.02, 0.45],
         [-0.14, 0.46],
-        [0.04, 0.46],
-        [0.63, 0.44],
+        [0.68, 0.42],
         [-0.56, 0.46],
-        [0.62, 0.36],
-        [-0.28, 0.46],
+        [-1.55, 0.42],
+        [1.70, 0.42],
       ]
       let placed = false
       for (const [cx, cz] of candidateSpots) {
@@ -1095,10 +1152,19 @@ export function createItemPlacementSystem(
 
     getVesselUnderSpout: (spoutWorld) => {
       for (const it of propsLib.items) {
-        if (!it.fillable || it.removed) continue
+        if ((!it.fillable && !it.isPlant) || it.removed) continue
         it.group.getWorldPosition(tmpWorldPos)
         const d = Math.hypot(tmpWorldPos.x - spoutWorld.x, tmpWorldPos.z - spoutWorld.z)
-        if (d < Math.max(0.055, it.radius) && tmpWorldPos.y < spoutWorld.y - 0.02) {
+        if (d < Math.max(0.062, it.radius) && tmpWorldPos.y < spoutWorld.y - 0.02) {
+          if (it.isPlant) {
+            return {
+              rimY: tmpWorldPos.y + it.height * 0.55,
+              fillLevel: it.wetSoil,
+              addFill: (delta) => {
+                propsLib.waterPlant(it, delta * 0.75)
+              },
+            }
+          }
           return {
             rimY: tmpWorldPos.y + it.height,
             fillLevel: it.fillLevel,
@@ -1134,6 +1200,7 @@ export function createItemPlacementSystem(
           it.wetSoil = 0
           updateWaterVisual(it)
           updateSoilVisual(it)
+          if (it.isPlant) propsLib.syncPlantState(it)
         }
       }
       selectedId = null

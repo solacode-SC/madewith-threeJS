@@ -16,12 +16,12 @@ export interface CameraPreset {
 
 export const CAMERA_PRESETS: Record<CameraViewId, CameraPreset> = {
   photo: {
-    pos: new THREE.Vector3(0.0, 1.24, 4.68),
-    target: new THREE.Vector3(0.0, 1.18, 0.15),
+    pos: new THREE.Vector3(0.0, 1.28, 4.98),
+    target: new THREE.Vector3(0.0, 1.15, 0.16),
   },
   room: {
-    pos: new THREE.Vector3(1.62, 1.46, 3.88),
-    target: new THREE.Vector3(-0.22, 1.18, 0.35),
+    pos: new THREE.Vector3(1.85, 1.48, 4.35),
+    target: new THREE.Vector3(-0.22, 1.12, 0.30),
   },
   sink: {
     pos: new THREE.Vector3(0.36, 1.15, 1.42),
@@ -89,7 +89,7 @@ export function createKitchenScene(
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   container.appendChild(renderer.domElement)
 
-  const camera = new THREE.PerspectiveCamera(32, width / height, 0.05, 30)
+  const camera = new THREE.PerspectiveCamera(35, width / height, 0.05, 30)
   const initPose = CAMERA_PRESETS[initialView] ?? CAMERA_PRESETS.photo
   camera.position.copy(initPose.pos)
 
@@ -105,7 +105,7 @@ export function createKitchenScene(
   controls.minPolarAngle = 0.18
   controls.maxPolarAngle = Math.PI * 0.62
   controls.minDistance = 0.68
-  controls.maxDistance = 4.95
+  controls.maxDistance = 5.25
   controls.update()
 
   // Moderate PMREM RoomEnvironment for crisp porcelain, glazed tile, glass & brass reflections
@@ -129,9 +129,9 @@ export function createKitchenScene(
   keyLight.shadow.mapSize.set(sRes, sRes)
   keyLight.shadow.camera.near = 0.5
   keyLight.shadow.camera.far = 11.5
-  keyLight.shadow.camera.left = -2.2
-  keyLight.shadow.camera.right = 2.2
-  keyLight.shadow.camera.top = 2.8
+  keyLight.shadow.camera.left = -2.85
+  keyLight.shadow.camera.right = 2.85
+  keyLight.shadow.camera.top = 2.9
   keyLight.shadow.camera.bottom = -0.4
   keyLight.shadow.bias = -0.00045
   keyLight.shadow.normalBias = 0.018
@@ -193,10 +193,10 @@ export function createKitchenScene(
   const worldUp = new THREE.Vector3(0, 1, 0)
 
   const clampInsideRoom = () => {
-    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -2.18, 2.18)
+    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -2.26, 2.26)
     camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.16, 2.52)
-    camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0.64, 5.05)
-    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -1.8, 1.8)
+    camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0.64, 5.18)
+    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -2.18, 2.18)
     controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.12, 2.35)
     controls.target.z = THREE.MathUtils.clamp(controls.target.z, 0.05, 4.2)
   }

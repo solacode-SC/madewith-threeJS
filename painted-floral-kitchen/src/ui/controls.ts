@@ -41,9 +41,9 @@ const EXTRA_ITEMS: Array<{ kind: string; label: string }> = [
   { kind: 'plate', label: '+ Plate' },
   { kind: 'mug', label: '+ Mug' },
   { kind: 'glassJar', label: '+ Jar' },
-  { kind: 'lemonCeramic', label: '+ Lemon' },
-  { kind: 'whiteGrassPot', label: '+ Plant' },
-  { kind: 'woodenSpoon', label: '+ Spoon' },
+  { kind: 'whiteGrassPot', label: '+ Daisy Pot' },
+  { kind: 'floralPitcher', label: '+ Sunflowers' },
+  { kind: 'terracottaFlowerBox', label: '+ Tulip Box' },
 ]
 
 export function createKitchenControls(
@@ -55,7 +55,7 @@ export function createKitchenControls(
   const hint = document.createElement('button')
   hint.type = 'button'
   hint.className = isCleanCapture ? 'hint-pill is-hidden' : 'hint-pill'
-  hint.textContent = 'Click/drag doors, drawers, tap, lamp or items · WASD walk · L lamp · W water'
+  hint.textContent = 'Drag items wall-to-wall · Click or water flowers to bloom · WASD walk · L lamp · W water'
   mount.appendChild(hint)
   const dismissHint = () => hint.classList.add('is-hidden')
   hint.addEventListener('click', dismissHint)

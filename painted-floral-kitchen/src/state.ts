@@ -65,7 +65,7 @@ export function projectCoordToDepth(xRef: number, yRef: number, targetZ: number)
   return [xRef * s, camY + (yRef - camY) * s]
 }
 
-const STORAGE_KEY = 'painted-floral-kitchen-v1'
+const STORAGE_KEY = 'painted-floral-kitchen-v2'
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return false

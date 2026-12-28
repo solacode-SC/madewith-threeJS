@@ -82,6 +82,7 @@ async function bootstrap(): Promise<void> {
   kitchenScene.scene.add(waterSys.group)
 
   const propsLib = createKitchenPropsAndPlants(surf, highQuality, cabinetry.upperCabinetBounds)
+  kitchenScene.scene.add(propsLib.effectsGroup)
   const placement = createItemPlacementSystem(
     kitchenScene.scene,
     cabinetry,
@@ -112,7 +113,9 @@ async function bootstrap(): Promise<void> {
     const label = sel
       ? sel.fillable && sel.fillLevel > 0.03
         ? `${sel.label} (${Math.round(sel.fillLevel * 100)}% water)`
-        : sel.label
+        : sel.isPlant
+          ? `${sel.label} (${sel.bloomLevel >= 0.96 ? 'Full Bloom ✿' : `${Math.round(sel.bloomLevel * 100)}% bloom`})`
+          : sel.label
       : null
     controlsUI.sync(store.get(), label, placement.canUndo(), placement.canRedo(), canPour)
   }
@@ -348,8 +351,20 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Hover cursor feedback
+    // Hover cursor feedback + gentle live leaf rustling when brushing mouse over flowers/grass!
     if (ev.pointerType === 'mouse' && mode === 'none') {
+      const propHover = raycaster.intersectObjects(getAllPropMeshes(), true)
+      if (propHover.length > 0) {
+        const pid = propHover[0].object.userData.propId as string | undefined
+        if (pid) {
+          const hoveredItem = propsLib.items.find((x) => x.id === pid && x.isPlant && !x.removed)
+          if (hoveredItem) {
+            propsLib.disturbPlantsNear(propHover[0].point, 0.035, (ev.movementX || 0) * 0.06, (ev.movementY || 0) * 0.04)
+          }
+        }
+        dom.style.cursor = 'pointer'
+        return
+      }
       const hoverInteractive =
         raycaster.intersectObjects(
           [
@@ -362,7 +377,7 @@ async function bootstrap(): Promise<void> {
             ...cabinetry.doorHitMeshes,
           ],
           false
-        ).length > 0 || raycaster.intersectObjects(getAllPropMeshes(), true).length > 0
+        ).length > 0
       dom.style.cursor = hoverInteractive ? 'pointer' : ''
     }
   }
@@ -379,6 +394,13 @@ async function bootstrap(): Promise<void> {
     } else if (mode === 'prop' && placement.isDragging()) {
       placement.endDrag()
       refreshUI()
+    } else if (mode === 'prop' && !movedFar && pendingPropId) {
+      // Short click on any flower or grass pot rustles it, blooms it fuller & releases floating petals!
+      const clickedItem = propsLib.items.find((x) => x.id === pendingPropId && x.isPlant && !x.removed)
+      if (clickedItem && propsLib.triggerPlantInteract(clickedItem, pendingGrabPoint)) {
+        audio.playLeafRustle(true)
+        refreshUI()
+      }
     }
 
     mode = 'none'
@@ -549,7 +571,7 @@ async function bootstrap(): Promise<void> {
     const s = store.get()
     kitchenScene.setLightMood(s.lightMood, dt, s.pendantLight, s.underCabinetLight)
     cabinetry.update(dt, (id, val) => store.setOpenAmount(id, val))
-    propsLib.updatePlants(elapsed, cabinetry.getUpperOpenFactor())
+    propsLib.updatePlants(elapsed, dt, cabinetry.getUpperOpenFactor())
     placement.update(dt)
 
     // Smooth room walking when no item is selected

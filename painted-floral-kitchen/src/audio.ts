@@ -193,6 +193,44 @@ export class KitchenAudio {
     src.start(now, 0, 0.5)
   }
 
+  /** Soft airy leaf rustle + optional delicate botanical bloom chime when clicking/watering flowers! */
+  playLeafRustle(bloomChime = false): void {
+    const ctx = this.ensure()
+    if (!ctx || !this.noiseBuf) return
+    const now = ctx.currentTime
+
+    const src = ctx.createBufferSource()
+    src.buffer = this.noiseBuf
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.setValueAtTime(2900, now)
+    bp.frequency.exponentialRampToValueAtTime(4200, now + 0.16)
+    bp.Q.setValueAtTime(2.2, now)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, now)
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.055 * this.volume), now + 0.025)
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
+    src.connect(bp).connect(g).connect(ctx.destination)
+    src.start(now, Math.random() * 1.1, 0.24)
+
+    if (bloomChime) {
+      const notes = [587.33, 739.99, 880.0]
+      notes.forEach((freq, idx) => {
+        const t = now + idx * 0.055
+        const osc = ctx.createOscillator()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(freq, t)
+        const cg = ctx.createGain()
+        cg.gain.setValueAtTime(0.0001, t)
+        cg.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.045 * this.volume), t + 0.015)
+        cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.36)
+        osc.connect(cg).connect(ctx.destination)
+        osc.start(t)
+        osc.stop(t + 0.38)
+      })
+    }
+  }
+
   /**
    * Updates continuous running water acoustics according to flow (0..1) and impact target:
    * - 'stone': crisp high-mid splash in dry stone basin
