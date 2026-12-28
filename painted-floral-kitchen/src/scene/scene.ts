@@ -23,6 +23,10 @@ export const CAMERA_PRESETS: Record<CameraViewId, CameraPreset> = {
     pos: new THREE.Vector3(1.85, 1.48, 4.35),
     target: new THREE.Vector3(-0.22, 1.12, 0.30),
   },
+  stove: {
+    pos: new THREE.Vector3(-1.32, 1.32, 1.48),
+    target: new THREE.Vector3(-1.86, 0.90, 0.30),
+  },
   sink: {
     pos: new THREE.Vector3(0.36, 1.15, 1.42),
     target: new THREE.Vector3(0.32, 0.87, 0.24),

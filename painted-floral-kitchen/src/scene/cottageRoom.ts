@@ -24,31 +24,31 @@ function createWindowVistaTexture(): THREE.CanvasTexture {
   const ctx = c.getContext('2d')!
   const rng = createRng(7331)
 
-  // Soft sunlit Provençal morning sky gradient
+  // Luminous Provençal morning sky gradient
   const sky = ctx.createLinearGradient(0, 0, 0, h)
-  sky.addColorStop(0, '#a6cde2')
-  sky.addColorStop(0.45, '#d8e9ef')
-  sky.addColorStop(0.75, '#f6eedc')
-  sky.addColorStop(1, '#c8d6b2')
+  sky.addColorStop(0, '#89b8d8')
+  sky.addColorStop(0.36, '#cde3ec')
+  sky.addColorStop(0.64, '#f8efda')
+  sky.addColorStop(1, '#b8c89a')
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, w, h)
 
-  // Soft sun halo upper-center
-  const sun = ctx.createRadialGradient(w * 0.42, h * 0.28, 8, w * 0.42, h * 0.28, w * 0.42)
-  sun.addColorStop(0, 'rgba(255, 252, 236, 0.95)')
-  sun.addColorStop(0.35, 'rgba(255, 244, 212, 0.45)')
+  // Warm golden morning sun halo
+  const sun = ctx.createRadialGradient(w * 0.36, h * 0.24, 6, w * 0.36, h * 0.24, w * 0.44)
+  sun.addColorStop(0, 'rgba(255, 253, 240, 0.98)')
+  sun.addColorStop(0.28, 'rgba(255, 245, 214, 0.55)')
   sun.addColorStop(1, 'rgba(255, 240, 200, 0)')
   ctx.fillStyle = sun
   ctx.fillRect(0, 0, w, h)
 
-  // Soft drifting watercolor clouds
-  for (let i = 0; i < 8; i++) {
+  // Soft sunlit watercolor clouds
+  for (let i = 0; i < 9; i++) {
     const cx = rng() * w
-    const cy = h * (0.12 + rng() * 0.32)
-    const rx = w * (0.14 + rng() * 0.16)
-    const ry = h * (0.04 + rng() * 0.04)
+    const cy = h * (0.10 + rng() * 0.30)
+    const rx = w * (0.13 + rng() * 0.16)
+    const ry = h * (0.036 + rng() * 0.038)
     const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx)
-    cg.addColorStop(0, 'rgba(255, 253, 248, 0.55)')
+    cg.addColorStop(0, 'rgba(255, 253, 248, 0.62)')
     cg.addColorStop(1, 'rgba(255, 253, 248, 0)')
     ctx.fillStyle = cg
     ctx.beginPath()
@@ -56,13 +56,13 @@ function createWindowVistaTexture(): THREE.CanvasTexture {
     ctx.fill()
   }
 
-  // Rolling misty Provençal hills
+  // Rolling distant Luberon / Provençal hills
   const drawHill = (baseY: number, amp: number, seed: number, col: string) => {
     ctx.beginPath()
     ctx.moveTo(0, h)
     for (let x = 0; x <= w; x += 8) {
       const u = x / w
-      const hh = Math.sin(u * Math.PI * 2.1 + seed) * amp * 0.5 + (periodicFbm2D(u, 0.2, 4, 2, 3, seed) - 0.5) * amp
+      const hh = Math.sin(u * Math.PI * 2.1 + seed) * amp * 0.5 + (periodicFbm2D(u, 0.2, 4, 2, 2, seed) - 0.5) * amp
       ctx.lineTo(x, h * baseY - hh)
     }
     ctx.lineTo(w, h)
@@ -70,22 +70,122 @@ function createWindowVistaTexture(): THREE.CanvasTexture {
     ctx.fillStyle = col
     ctx.fill()
   }
-  drawHill(0.70, 52, 17, '#99b3a4')
-  drawHill(0.80, 38, 41, '#7a9878')
-  drawHill(0.89, 24, 67, '#5c7c56')
+  drawHill(0.58, 44, 17, '#99b3b4')
+  drawHill(0.68, 36, 41, '#7c9c7e')
 
-  // Silhouetted Mediterranean cypress & olive trees
-  for (const [tx, ty, th] of [
-    [0.20, 0.78, 0.22],
-    [0.27, 0.80, 0.16],
-    [0.78, 0.77, 0.20],
-  ]) {
-    ctx.fillStyle = '#4c694a'
+  // Sunlit distant Provençal limestone village & terracotta roofs perched on the hill!
+  const cottages: Array<[number, number, number, number]> = [
+    [0.64, 0.60, 0.055, 0.042],
+    [0.70, 0.59, 0.048, 0.052],
+    [0.75, 0.61, 0.052, 0.038],
+  ]
+  for (const [vx, vy, vw, vh] of cottages) {
+    ctx.fillStyle = '#e9dec8'
+    ctx.fillRect(w * vx, h * vy, w * vw, h * vh)
+    ctx.fillStyle = '#b96949'
     ctx.beginPath()
-    ctx.ellipse(w * tx, h * (ty - th * 0.45), w * 0.022, h * th * 0.55, 0, 0, Math.PI * 2)
+    ctx.moveTo(w * (vx - 0.006), h * vy)
+    ctx.lineTo(w * (vx + vw * 0.5), h * (vy - 0.022))
+    ctx.lineTo(w * (vx + vw + 0.006), h * vy)
+    ctx.closePath()
     ctx.fill()
   }
 
+  drawHill(0.77, 26, 67, '#648358')
+
+  // Blooming purple Provençal lavender rows sweeping into the foreground meadow!
+  ctx.fillStyle = '#748e59'
+  ctx.fillRect(0, h * 0.77, w, h * 0.23)
+  for (let r = 0; r < 9; r++) {
+    const startX = -0.15 + r * 0.145
+    const endX = 0.28 + r * 0.065
+    ctx.strokeStyle = r % 2 === 0 ? '#765e9c' : '#8e74b6'
+    ctx.lineWidth = 10 + r * 0.4
+    ctx.beginPath()
+    ctx.moveTo(w * endX, h * 0.77)
+    ctx.quadraticCurveTo(w * ((startX + endX) * 0.52), h * 0.88, w * startX, h * 1.02)
+    ctx.stroke()
+  }
+
+  // Sunlit warm limestone garden wall along bottom edge
+  ctx.fillStyle = '#d5c7ae'
+  ctx.fillRect(0, h * 0.91, w, h * 0.09)
+  ctx.fillStyle = '#bfb096'
+  ctx.fillRect(0, h * 0.91, w, h * 0.015)
+
+  // Silhouetted Mediterranean cypress & olive trees
+  for (const [tx, ty, th] of [
+    [0.16, 0.76, 0.24],
+    [0.23, 0.78, 0.18],
+    [0.84, 0.75, 0.22],
+    [0.90, 0.77, 0.16],
+  ]) {
+    ctx.fillStyle = '#3d5a3b'
+    ctx.beginPath()
+    ctx.ellipse(w * tx, h * (ty - th * 0.46), w * 0.020, h * th * 0.55, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  // Soft rounded olive tree canopy on left
+  ctx.fillStyle = '#5c7852'
+  ctx.beginPath()
+  ctx.arc(w * 0.34, h * 0.72, w * 0.068, 0, Math.PI * 2)
+  ctx.arc(w * 0.39, h * 0.74, w * 0.052, 0, Math.PI * 2)
+  ctx.fill()
+
+  return createCanvasTexture(c, true, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
+}
+
+function createClockFaceTexture(): THREE.CanvasTexture {
+  const sz = 256
+  const c = document.createElement('canvas')
+  c.width = sz
+  c.height = sz
+  const ctx = c.getContext('2d')!
+  const cx = sz * 0.5
+  const cy = sz * 0.5
+  const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, sz * 0.48)
+  grad.addColorStop(0, '#faf6ec')
+  grad.addColorStop(0.85, '#eee5d3')
+  grad.addColorStop(1, '#d6cbb6')
+  ctx.fillStyle = grad
+  ctx.beginPath()
+  ctx.arc(cx, cy, sz * 0.49, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = '#6c5a44'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(cx, cy, sz * 0.44, 0, Math.PI * 2)
+  ctx.stroke()
+  // 12 crisp hour markers & 60 minute ticks
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2 - Math.PI / 2
+    const isHour = i % 5 === 0
+    const r0 = isHour ? sz * 0.35 : sz * 0.40
+    const r1 = sz * 0.43
+    ctx.strokeStyle = isHour ? '#3a3228' : '#7a6c58'
+    ctx.lineWidth = isHour ? 4.5 : 1.5
+    ctx.beginPath()
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0)
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1)
+    ctx.stroke()
+  }
+  // Vintage Provençal hands set to 10:10
+  ctx.strokeStyle = '#2d261e'
+  ctx.lineCap = 'round'
+  ctx.lineWidth = 6
+  ctx.beginPath()
+  ctx.moveTo(cx, cy)
+  ctx.lineTo(cx - 48, cy - 32)
+  ctx.stroke()
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.moveTo(cx, cy)
+  ctx.lineTo(cx + 64, cy - 42)
+  ctx.stroke()
+  ctx.fillStyle = '#9a7440'
+  ctx.beginPath()
+  ctx.arc(cx, cy, 8, 0, Math.PI * 2)
+  ctx.fill()
   return createCanvasTexture(c, true, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
 }
 
@@ -280,11 +380,20 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     roughness: 0.90,
     metalness: 0.0,
   })
+  const ceilPlankColor = surf.beadboardColor.clone()
+  ceilPlankColor.needsUpdate = true
+  ceilPlankColor.repeat.set(5, 5)
+  const ceilPlankNormal = surf.beadboardNormal.clone()
+  ceilPlankNormal.needsUpdate = true
+  ceilPlankNormal.repeat.set(5, 5)
+  texs.push(ceilPlankColor, ceilPlankNormal)
+
   const ceilingMat = new THREE.MeshStandardMaterial({
-    color: '#efeae0',
-    normalMap: surf.wallNormal,
-    normalScale: new THREE.Vector2(0.2, 0.2),
-    roughness: 0.92,
+    map: ceilPlankColor,
+    normalMap: ceilPlankNormal,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    color: '#f5f1e8',
+    roughness: 0.86,
   })
   const creamWoodMat = new THREE.MeshStandardMaterial({
     color: '#ebe5d9',
@@ -497,7 +606,32 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   rugMesh.receiveShadow = true
   group.add(rugMesh)
 
-  // Ceiling + 3 exposed distressed oak timber beams
+  // Braided cream fringe tassels along both ends of the runner rug + cozy stove hearth mat!
+  const fringeParts: THREE.BufferGeometry[] = []
+  for (const sx of [-0.96, 0.96]) {
+    for (let f = 0; f < 16; f++) {
+      const fz = 1.08 - 0.36 + (f / 15) * 0.72
+      const t = createBevelledBox(0.044, 0.004, 0.012, 0.001)
+      t.translate(sx, 0.0025, fz)
+      fringeParts.push(t)
+    }
+  }
+  const fni = fringeParts.map((g) => (g.index ? g.toNonIndexed() : g))
+  const mergedFringe = mergeGeometries(fni, false)!
+  for (const g of fringeParts) g.dispose()
+  for (const g of fni) g.dispose()
+  geos.push(mergedFringe)
+  group.add(new THREE.Mesh(mergedFringe, linenTowelMat))
+
+  // Second smaller woven hearth mat in front of the Provençal cooking stove!
+  const stoveMatGeo = createBevelledBox(0.84, 0.008, 0.54, 0.003)
+  stoveMatGeo.translate(-1.86, 0.004, 0.94)
+  geos.push(stoveMatGeo)
+  const stoveMatMesh = new THREE.Mesh(stoveMatGeo, rugMat)
+  stoveMatMesh.receiveShadow = true
+  group.add(stoveMatMesh)
+
+  // Ceiling + whitewashed timber planking + 3 heavy hand-hewn oak crossbeams + 2 longitudinal purlins + wall corbels!
   const ceilGeo = new THREE.PlaneGeometry(ROOM_W, ROOM_D)
   ceilGeo.rotateX(Math.PI / 2)
   ceilGeo.translate(0, ROOM_H, ROOM_D * 0.5)
@@ -507,10 +641,24 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   group.add(ceilMesh)
 
   const beamParts: THREE.BufferGeometry[] = []
-  for (const bz of [0.35, 1.55, 2.85]) {
-    const b = createBevelledBox(ROOM_W, 0.11, 0.12, 0.005)
-    b.translate(0, ROOM_H - 0.055, bz)
+  for (const bz of [0.35, 1.55, 2.85, 4.15]) {
+    const b = createBevelledBox(ROOM_W, 0.115, 0.125, 0.006)
+    b.translate(0, ROOM_H - 0.058, bz)
     beamParts.push(b)
+    // Carved oak wall corbel brackets anchoring each main beam to left & right walls!
+    for (const sx of [-1, 1]) {
+      const corbel = createBevelledBox(0.14, 0.13, 0.095, 0.006)
+      corbel.translate(sx * (ROOM_HALF_X - 0.07), ROOM_H - 0.16, bz)
+      const brace = createBevelledBox(0.07, 0.10, 0.085, 0.005)
+      brace.translate(sx * (ROOM_HALF_X - 0.035), ROOM_H - 0.24, bz)
+      beamParts.push(corbel, brace)
+    }
+  }
+  // Longitudinal ceiling timber purlins connecting beams into a true coffered cottage roof!
+  for (const px of [-1.25, 1.25]) {
+    const purlin = createBevelledBox(0.082, 0.072, ROOM_D, 0.005)
+    purlin.translate(px, ROOM_H - 0.036, ROOM_D * 0.5)
+    beamParts.push(purlin)
   }
   const bmNonIdx = beamParts.map((g) => (g.index ? g.toNonIndexed() : g))
   const mergedBeams = mergeGeometries(bmNonIdx, false)!
@@ -822,7 +970,7 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   setWallSwitchVisual(false)
 
   // =========================================================================
-  // 3. LEFT-WALL SUNLIT PROVENÇAL 6-PANE CASEMENT WINDOW + GARDEN VISTA
+  // 3. LEFT-WALL SUNLIT PROVENÇAL FRENCH CASEMENT WINDOW + CURTAINS + 3D FLOWER BOX + VISTA
   // =========================================================================
   const winGroup = new THREE.Group()
   const winW = winZMax - winZMin // 1.30 m
@@ -833,22 +981,31 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   winGroup.rotation.y = Math.PI / 2
 
   const wfParts: THREE.BufferGeometry[] = []
-  // Outer casing + projecting sill
-  const fTop = createBevelledBox(winW + 0.14, 0.075, 0.085, 0.004)
-  fTop.translate(0, winH * 0.5 + 0.03, 0.01)
-  const fBot = createBevelledBox(winW + 0.18, 0.055, 0.14, 0.004)
-  fBot.translate(0, -winH * 0.5 - 0.02, 0.04)
-  const fL = createBevelledBox(0.075, winH + 0.08, 0.085, 0.004)
-  fL.translate(-winW * 0.5 - 0.03, 0, 0.01)
-  const fR = createBevelledBox(0.075, winH + 0.08, 0.085, 0.004)
-  fR.translate(winW * 0.5 + 0.03, 0, 0.01)
-  // Mullions (central vertical stile + 2 horizontal bars = 6 cottage panes, casting real shadows!)
-  const vMid = createBevelledBox(0.042, winH, 0.046, 0.002)
-  const h1 = createBevelledBox(winW, 0.028, 0.036, 0.002)
-  h1.translate(0, winH * 0.17, 0)
-  const h2 = createBevelledBox(winW, 0.028, 0.036, 0.002)
-  h2.translate(0, -winH * 0.17, 0)
-  wfParts.push(fTop, fBot, fL, fR, vMid, h1, h2)
+  // Deep architectural outer casing + recessed jamb reveal + projecting moulded sill!
+  const fTop = createBevelledBox(winW + 0.16, 0.082, 0.115, 0.005)
+  fTop.translate(0, winH * 0.5 + 0.035, -0.005)
+  const fBot = createBevelledBox(winW + 0.22, 0.052, 0.175, 0.005)
+  fBot.translate(0, -winH * 0.5 - 0.022, 0.045)
+  const fApron = createBevelledBox(winW + 0.14, 0.048, 0.024, 0.003)
+  fApron.translate(0, -winH * 0.5 - 0.068, 0.012)
+  const fL = createBevelledBox(0.082, winH + 0.08, 0.115, 0.005)
+  fL.translate(-winW * 0.5 - 0.035, 0, -0.005)
+  const fR = createBevelledBox(0.082, winH + 0.08, 0.115, 0.005)
+  fR.translate(winW * 0.5 + 0.035, 0, -0.005)
+  // Double French casement sash stiles + crisp bevelled muntins (6 cottage panes)
+  const vMidL = createBevelledBox(0.024, winH - 0.02, 0.048, 0.002)
+  vMidL.translate(-0.014, 0, -0.014)
+  const vMidR = createBevelledBox(0.024, winH - 0.02, 0.048, 0.002)
+  vMidR.translate(0.014, 0, -0.014)
+  const sashL = createBevelledBox(0.026, winH - 0.02, 0.042, 0.002)
+  sashL.translate(-winW * 0.5 + 0.016, 0, -0.014)
+  const sashR = createBevelledBox(0.026, winH - 0.02, 0.042, 0.002)
+  sashR.translate(winW * 0.5 - 0.016, 0, -0.014)
+  const h1 = createBevelledBox(winW - 0.02, 0.024, 0.034, 0.002)
+  h1.translate(0, winH * 0.17, -0.014)
+  const h2 = createBevelledBox(winW - 0.02, 0.024, 0.034, 0.002)
+  h2.translate(0, -winH * 0.17, -0.014)
+  wfParts.push(fTop, fBot, fApron, fL, fR, vMidL, vMidR, sashL, sashR, h1, h2)
 
   const wfNonIdx = wfParts.map((g) => (g.index ? g.toNonIndexed() : g))
   const mergedWinFrame = mergeGeometries(wfNonIdx, false)!
@@ -859,6 +1016,128 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   winFrameMesh.castShadow = true
   winFrameMesh.receiveShadow = true
   winGroup.add(winFrameMesh)
+
+  // Antique brass casement espagnolette handle, hinges & curtain rod with finials!
+  const winHardware: THREE.BufferGeometry[] = []
+  const latchPlate = createBevelledBox(0.020, 0.088, 0.008, 0.002)
+  latchPlate.translate(0.014, -0.05, 0.012)
+  const latchHandle = new THREE.CylinderGeometry(0.0055, 0.0045, 0.068, 10)
+  latchHandle.rotateZ(0.28)
+  latchHandle.translate(0.026, -0.075, 0.028)
+  const curtainRod = new THREE.CylinderGeometry(0.007, 0.007, winW + 0.42, 12)
+  curtainRod.rotateZ(Math.PI / 2)
+  curtainRod.translate(0, winH * 0.5 + 0.125, 0.068)
+  winHardware.push(latchPlate, latchHandle, curtainRod)
+  for (const fx of [-(winW * 0.5 + 0.22), winW * 0.5 + 0.22]) {
+    const fin = new THREE.SphereGeometry(0.018, 12, 10)
+    fin.translate(fx, winH * 0.5 + 0.125, 0.068)
+    winHardware.push(fin)
+  }
+  for (const bx of [-(winW * 0.5 + 0.10), winW * 0.5 + 0.10]) {
+    const brk = new THREE.CylinderGeometry(0.005, 0.006, 0.068, 8)
+    brk.rotateX(Math.PI / 2)
+    brk.translate(bx, winH * 0.5 + 0.125, 0.034)
+    winHardware.push(brk)
+  }
+  const winHwMesh = new THREE.Mesh(mergeParts(winHardware), brassMat)
+  winHwMesh.castShadow = true
+  winGroup.add(winHwMesh)
+
+  // Sheer pleated cream-linen cottage café curtains gathered gracefully to both sides!
+  const sheerCurtainMat = new THREE.MeshStandardMaterial({
+    color: '#f5efe4',
+    roughness: 0.92,
+    transparent: true,
+    opacity: 0.84,
+    side: THREE.DoubleSide,
+  })
+  mats.push(sheerCurtainMat)
+  for (const side of [-1, 1]) {
+    const cGeo = new THREE.PlaneGeometry(0.32, winH + 0.22, 10, 12)
+    const cPos = cGeo.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < cPos.count; i++) {
+      const px = cPos.getX(i)
+      const py = cPos.getY(i)
+      const u = (px + 0.16) / 0.32
+      const v = (py + (winH + 0.22) * 0.5) / (winH + 0.22) // 0 bottom .. 1 top
+      const pinch = Math.exp(-Math.pow((v - 0.35) / 0.22, 2))
+      const sweepX = side * pinch * (1 - u * side * 0.5) * 0.11
+      const pleatZ = Math.sin(u * Math.PI * 7) * 0.022 * (1 - pinch * 0.45) + 0.015
+      cPos.setXYZ(i, px * (1 - pinch * 0.36) + sweepX, py, pleatZ)
+    }
+    cGeo.computeVertexNormals()
+    geos.push(cGeo)
+    const cMesh = new THREE.Mesh(cGeo, sheerCurtainMat)
+    cMesh.position.set(side * (winW * 0.5 + 0.01), 0.01, 0.062)
+    cMesh.castShadow = true
+    winGroup.add(cMesh)
+    // Sage linen tie-back band hugging each curtain waist
+    const tie = createBevelledBox(0.18, 0.026, 0.055, 0.005)
+    tie.translate(side * (winW * 0.5 + 0.065), -0.18, 0.062)
+    geos.push(tie)
+    winGroup.add(new THREE.Mesh(tie, sageStripeMat))
+  }
+
+  // Subtle glinting reflective window glass sheet inside the casement
+  const winGlassMat = new THREE.MeshStandardMaterial({
+    color: '#e8f4f6',
+    roughness: 0.05,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.14,
+    envMapIntensity: 1.6,
+    depthWrite: false,
+  })
+  mats.push(winGlassMat)
+  const winGlassGeo = new THREE.PlaneGeometry(winW - 0.04, winH - 0.04)
+  geos.push(winGlassGeo)
+  const winGlass = new THREE.Mesh(winGlassGeo, winGlassMat)
+  winGlass.position.z = -0.024
+  winGroup.add(winGlass)
+
+  // Real 3D sunlit exterior cedar window flower box with delicate leafy sprays & clustered geraniums!
+  const extBox = createBevelledBox(winW * 0.86, 0.13, 0.14, 0.005)
+  extBox.translate(0, -winH * 0.5 - 0.02, -0.105)
+  geos.push(extBox)
+  winGroup.add(new THREE.Mesh(extBox, beamOakMat))
+  const extLeafMat = new THREE.MeshStandardMaterial({ color: '#4c7a3b', roughness: 0.72, side: THREE.DoubleSide })
+  const extBloomMat = new THREE.MeshStandardMaterial({ color: '#df6474', emissive: '#9c3644', emissiveIntensity: 0.22, roughness: 0.52 })
+  const extLavMat = new THREE.MeshStandardMaterial({ color: '#8a6ec2', emissive: '#543e8a', emissiveIntensity: 0.20, roughness: 0.55 })
+  mats.push(extLeafMat, extBloomMat, extLavMat)
+  const extLeafParts: THREE.BufferGeometry[] = []
+  const extBloomParts: THREE.BufferGeometry[] = []
+  const extLavParts: THREE.BufferGeometry[] = []
+  const extRng = createRng(8821)
+  for (let i = 0; i < 34; i++) {
+    const bx = -winW * 0.38 + (i / 33) * (winW * 0.76) + (extRng() - 0.5) * 0.03
+    const by = -winH * 0.5 + 0.055 + extRng() * 0.065
+    const bz = -0.105 + (extRng() - 0.5) * 0.065
+    // Arched botanical leaf blade instead of chunky spheres
+    const lf = new THREE.PlaneGeometry(0.028, 0.075, 1, 2)
+    lf.rotateX(-0.55 - extRng() * 0.65)
+    lf.rotateY((extRng() - 0.5) * Math.PI)
+    lf.translate(bx, by, bz)
+    extLeafParts.push(lf)
+    // Delicate multi-floret blossom umbel clusters
+    if (i % 2 === 0) {
+      const targetArr = i % 6 === 0 ? extLavParts : extBloomParts
+      for (let f = 0; f < 4; f++) {
+        const fa = (f / 4) * Math.PI * 2 + extRng()
+        const fl = new THREE.SphereGeometry(0.011 + extRng() * 0.005, 6, 5)
+        fl.translate(
+          bx + Math.cos(fa) * 0.016,
+          by + 0.048 + (f % 2) * 0.014,
+          bz + Math.sin(fa) * 0.014
+        )
+        targetArr.push(fl)
+      }
+    }
+  }
+  winGroup.add(
+    new THREE.Mesh(mergeParts(extLeafParts), extLeafMat),
+    new THREE.Mesh(mergeParts(extBloomParts), extBloomMat),
+    new THREE.Mesh(mergeParts(extLavParts), extLavMat)
+  )
 
   // Luminous Provençal countryside vista outside the window
   const vistaTex = createWindowVistaTexture()
@@ -872,9 +1151,9 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     roughness: 0.9,
   })
   mats.push(vistaMat)
-  const vistaGeo = new THREE.PlaneGeometry(winW + 0.04, winH + 0.04)
+  const vistaGeo = new THREE.PlaneGeometry(winW + 0.14, winH + 0.14)
   const vistaMesh = new THREE.Mesh(vistaGeo, vistaMat)
-  vistaMesh.position.z = -0.055
+  vistaMesh.position.z = -0.195
   geos.push(vistaGeo)
   winGroup.add(vistaMesh)
 
@@ -895,14 +1174,14 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     map: rayTex,
     color: new THREE.Color('#fff2d2'),
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.22,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
   })
   mats.push(rayMat)
-  const rayGeo = new THREE.PlaneGeometry(winW * 0.9, 2.1)
-  rayGeo.translate(0, -1.0, 0)
+  const rayGeo = new THREE.PlaneGeometry(winW * 0.92, 2.2)
+  rayGeo.translate(0, -1.05, 0)
   rayGeo.rotateX(-0.74)
   geos.push(rayGeo)
   const rayMesh = new THREE.Mesh(rayGeo, rayMat)
@@ -910,6 +1189,42 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   rayMesh.renderOrder = 4
   winGroup.add(rayMesh)
   group.add(winGroup)
+
+  // Left wall additional decor: vintage brass wall sconce lantern + hanging dried garlic/herb braid + framed print!
+  const leftDecorBrass: THREE.BufferGeometry[] = []
+  const sconceBack = new THREE.CylinderGeometry(0.044, 0.048, 0.014, 18)
+  sconceBack.rotateZ(-Math.PI / 2)
+  sconceBack.translate(-ROOM_HALF_X + 0.008, 1.72, 2.26)
+  const sconceArm = new THREE.CylinderGeometry(0.0055, 0.006, 0.11, 8)
+  sconceArm.rotateZ(-Math.PI / 2)
+  sconceArm.translate(-ROOM_HALF_X + 0.062, 1.72, 2.26)
+  const sconceCup = new THREE.CylinderGeometry(0.022, 0.015, 0.032, 14)
+  sconceCup.translate(-ROOM_HALF_X + 0.112, 1.74, 2.26)
+  leftDecorBrass.push(sconceBack, sconceArm, sconceCup)
+  group.add(new THREE.Mesh(mergeParts(leftDecorBrass), brassMat))
+
+  const sconceGlobeGeo = new THREE.SphereGeometry(0.048, 14, 12)
+  sconceGlobeGeo.scale(1, 1.15, 1)
+  sconceGlobeGeo.translate(-ROOM_HALF_X + 0.112, 1.79, 2.26)
+  geos.push(sconceGlobeGeo)
+  const sconceGlobeMat = new THREE.MeshStandardMaterial({
+    color: '#f8f2e4',
+    emissive: new THREE.Color('#ffcb82'),
+    emissiveIntensity: 0,
+    roughness: 0.18,
+  })
+  mats.push(sconceGlobeMat)
+  group.add(new THREE.Mesh(sconceGlobeGeo, sconceGlobeMat))
+
+  // Braided dried garlic bulbs hanging beside the window on the left wall
+  const garlicParts: THREE.BufferGeometry[] = []
+  for (let gIdx = 0; gIdx < 5; gIdx++) {
+    const bulb = new THREE.SphereGeometry(0.022 - gIdx * 0.0015, 10, 8)
+    bulb.scale(0.85, 1.0, 1.05)
+    bulb.translate(-ROOM_HALF_X + 0.026, 1.56 - gIdx * 0.048, 0.34 + (gIdx % 2 === 0 ? -0.012 : 0.012))
+    garlicParts.push(bulb)
+  }
+  group.add(new THREE.Mesh(mergeParts(garlicParts), linenTowelMat))
 
   // =========================================================================
   // 4. BACK-WALL ACCENTS (Left Framed Botanical Print & Right Decorative Plates) + RIGHT WALL SHELVES
@@ -956,39 +1271,213 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
     group.add(dpMesh, new THREE.Mesh(faceGeo, pFaceMat))
   }
 
-  // Right wall cream beadboard wainscoting + 2 rustic oak wall shelves
+  // Vintage French enamel & brass kitchen wall clock on back wall right of upper cabinet!
+  const clockTex = createClockFaceTexture()
+  texs.push(clockTex)
+  const clockFaceMat = new THREE.MeshStandardMaterial({ map: clockTex, roughness: 0.22, envMapIntensity: 1.2 })
+  mats.push(clockFaceMat)
+  const clockBody = new THREE.CylinderGeometry(0.118, 0.122, 0.028, 32)
+  clockBody.rotateX(Math.PI / 2)
+  clockBody.translate(1.06, 1.98, 0.015)
+  const clockFace = new THREE.CircleGeometry(0.108, 32)
+  clockFace.translate(1.06, 1.98, 0.030)
+  geos.push(clockBody, clockFace)
+  const clockMesh = new THREE.Mesh(clockBody, brassMat)
+  clockMesh.castShadow = true
+  group.add(clockMesh, new THREE.Mesh(clockFace, clockFaceMat))
+
+  // Right wall cream beadboard wainscoting + moulded chair-rail cap + 2 richly stocked rustic oak pantry shelves!
   const wainGeo = new THREE.PlaneGeometry(ROOM_D - 0.1, 1.02)
   wainGeo.rotateY(-Math.PI / 2)
   wainGeo.translate(ROOM_HALF_X - 0.006, 0.51, ROOM_D * 0.5)
-  geos.push(wainGeo)
+  const chairRail = createBevelledBox(0.026, 0.036, ROOM_D - 0.06, 0.004)
+  chairRail.translate(ROOM_HALF_X - 0.013, 1.028, ROOM_D * 0.5)
+  geos.push(wainGeo, chairRail)
   const wainMesh = new THREE.Mesh(wainGeo, beadboardMat)
   wainMesh.receiveShadow = true
-  group.add(wainMesh)
+  group.add(wainMesh, new THREE.Mesh(chairRail, creamWoodMat))
 
+  // Left wall beadboard wainscoting + chair rail below the window too!
+  const leftWain = new THREE.PlaneGeometry(ROOM_D - 0.1, 0.96)
+  leftWain.rotateY(Math.PI / 2)
+  leftWain.translate(-ROOM_HALF_X + 0.006, 0.48, ROOM_D * 0.5)
+  const leftChair = createBevelledBox(0.026, 0.034, ROOM_D - 0.06, 0.004)
+  leftChair.translate(-ROOM_HALF_X + 0.013, 0.962, ROOM_D * 0.5)
+  geos.push(leftWain, leftChair)
+  group.add(new THREE.Mesh(leftWain, beadboardMat), new THREE.Mesh(leftChair, creamWoodMat))
+
+  const rightShelfBrackets: THREE.BufferGeometry[] = []
   for (const sy of [1.38, 1.78]) {
-    const sh = createBevelledBox(0.22, 0.028, 1.25, 0.003)
-    sh.translate(ROOM_HALF_X - 0.11, sy, 1.25)
+    const sh = createBevelledBox(0.22, 0.028, 1.32, 0.003)
+    sh.translate(ROOM_HALF_X - 0.11, sy, 1.28)
     geos.push(sh)
     const shm = new THREE.Mesh(sh, beamOakMat)
     shm.castShadow = true
     shm.receiveShadow = true
     group.add(shm)
+    for (const bz of [0.80, 1.76]) {
+      const vArm = createBevelledBox(0.016, 0.12, 0.016, 0.002)
+      vArm.translate(ROOM_HALF_X - 0.016, sy - 0.072, bz)
+      const hArm = createBevelledBox(0.18, 0.014, 0.016, 0.002)
+      hArm.translate(ROOM_HALF_X - 0.10, sy - 0.020, bz)
+      rightShelfBrackets.push(vArm, hArm)
+    }
+  }
+  group.add(new THREE.Mesh(mergeParts(rightShelfBrackets), brassMat))
+
+  // Stock the right-wall oak pantry shelves with realistic glazed stoneware stacks, pitchers & copper moulds!
+  const rwCeramParts: THREE.BufferGeometry[] = []
+  const rwCopperParts: THREE.BufferGeometry[] = []
+  // Lower right shelf (y = 1.394): plate stacks, soup bowls, stoneware jug
+  for (let p = 0; p < 5; p++) {
+    const pl = new THREE.CylinderGeometry(0.088, 0.064, 0.014, 22)
+    pl.translate(ROOM_HALF_X - 0.11, 1.402 + p * 0.014, 0.86)
+    rwCeramParts.push(pl)
+  }
+  for (let b = 0; b < 3; b++) {
+    const bw = new THREE.CylinderGeometry(0.066, 0.042, 0.040, 20)
+    bw.translate(ROOM_HALF_X - 0.11, 1.414 + b * 0.028, 1.14)
+    rwCeramParts.push(bw)
+  }
+  const rwPitcher = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.046, 0),
+      new THREE.Vector2(0.062, 0.06),
+      new THREE.Vector2(0.040, 0.13),
+      new THREE.Vector2(0.050, 0.165),
+      new THREE.Vector2(0.042, 0.165),
+    ],
+    22
+  )
+  rwPitcher.translate(ROOM_HALF_X - 0.11, 1.394, 1.44)
+  rwCeramParts.push(rwPitcher)
+  const rwCopperMould = new THREE.CylinderGeometry(0.068, 0.082, 0.072, 20)
+  rwCopperMould.translate(ROOM_HALF_X - 0.11, 1.430, 1.72)
+  rwCopperParts.push(rwCopperMould)
+
+  // Upper right shelf (y = 1.794): ceramic canisters, copper kettle, glazed bowls
+  for (const cz of [0.84, 1.06]) {
+    const can = new THREE.CylinderGeometry(0.055, 0.058, 0.135, 20)
+    can.translate(ROOM_HALF_X - 0.11, 1.862, cz)
+    rwCeramParts.push(can)
+  }
+  const rwKettle = new THREE.SphereGeometry(0.078, 20, 14)
+  rwKettle.scale(1, 0.78, 1)
+  rwKettle.translate(ROOM_HALF_X - 0.11, 1.852, 1.38)
+  const rwKettleHandle = new THREE.TorusGeometry(0.068, 0.005, 6, 18, Math.PI)
+  rwKettleHandle.rotateY(Math.PI / 2)
+  rwKettleHandle.translate(ROOM_HALF_X - 0.11, 1.915, 1.38)
+  rwCopperParts.push(rwKettle, rwKettleHandle)
+  for (let p = 0; p < 4; p++) {
+    const pl2 = new THREE.CylinderGeometry(0.076, 0.055, 0.013, 20)
+    pl2.translate(ROOM_HALF_X - 0.11, 1.801 + p * 0.013, 1.68)
+    rwCeramParts.push(pl2)
+  }
+  const rwCeramMesh = new THREE.Mesh(mergeParts(rwCeramParts), ceramicCreamMat)
+  rwCeramMesh.castShadow = true
+  const rwCopperMesh = new THREE.Mesh(mergeParts(rwCopperParts), copperMat)
+  rwCopperMesh.castShadow = true
+  group.add(rwCeramMesh, rwCopperMesh)
+
+  // Right wall framed botanical print + 2 woven seagrass wall baskets (z = 2.38..2.90)!
+  const rFrameGroup = new THREE.Group()
+  rFrameGroup.position.set(ROOM_HALF_X - 0.014, 1.64, 2.42)
+  rFrameGroup.rotation.y = -Math.PI / 2
+  const rpfOuter = createBevelledBox(0.38, 0.48, 0.020, 0.003)
+  const rpfArt = new THREE.PlaneGeometry(0.32, 0.42)
+  rpfArt.translate(0, 0, 0.011)
+  geos.push(rpfOuter, rpfArt)
+  rFrameGroup.add(new THREE.Mesh(rpfOuter, beamOakMat), new THREE.Mesh(rpfArt, botMat))
+  group.add(rFrameGroup)
+
+  const basketMat = new THREE.MeshStandardMaterial({
+    map: surf.ropeColor,
+    normalMap: surf.ropeNormal,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.88,
+  })
+  mats.push(basketMat)
+  for (const [bz, by, br] of [
+    [2.92, 1.74, 0.155],
+    [3.12, 1.46, 0.115],
+  ]) {
+    const wb = new THREE.CylinderGeometry(br, br * 0.62, 0.032, 24)
+    wb.rotateZ(Math.PI / 2)
+    wb.translate(ROOM_HALF_X - 0.018, by, bz)
+    geos.push(wb)
+    const wbm = new THREE.Mesh(wb, basketMat)
+    wbm.castShadow = true
+    group.add(wbm)
   }
 
   // =========================================================================
-  // 5. CLICKABLE ANTIQUE-BRASS & FLUTED CERAMIC COTTAGE PENDANT LAMP
+  // 4B. FLOOR DECOR: PROVENÇAL TURNED-WOOD COTTAGE STOOL & WOVEN BREAD BASKET
+  // =========================================================================
+  const stoolParts: THREE.BufferGeometry[] = []
+  const stoolX = 2.04
+  const stoolZ = 1.08
+  const seat = new THREE.CylinderGeometry(0.165, 0.158, 0.034, 24)
+  seat.translate(stoolX, 0.48, stoolZ)
+  stoolParts.push(seat)
+  for (let l = 0; l < 4; l++) {
+    const a = (l / 4) * Math.PI * 2 + Math.PI * 0.25
+    const leg = new THREE.CylinderGeometry(0.016, 0.012, 0.475, 10)
+    leg.rotateZ(-Math.cos(a) * 0.08)
+    leg.rotateX(Math.sin(a) * 0.08)
+    leg.translate(stoolX + Math.cos(a) * 0.115, 0.235, stoolZ + Math.sin(a) * 0.115)
+    stoolParts.push(leg)
+  }
+  const rung = new THREE.TorusGeometry(0.125, 0.0085, 6, 20)
+  rung.rotateX(Math.PI / 2)
+  rung.translate(stoolX, 0.165, stoolZ)
+  stoolParts.push(rung)
+  const stoolMesh = new THREE.Mesh(mergeParts(stoolParts), oakShelfMat)
+  stoolMesh.castShadow = true
+  stoolMesh.receiveShadow = true
+  group.add(stoolMesh)
+
+  // Cozy woven floor produce/bread basket tucked under left wing edge with crusty French baguette!
+  const fBasketGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.12, 0),
+      new THREE.Vector2(0.155, 0.16),
+      new THREE.Vector2(0.145, 0.165),
+      new THREE.Vector2(0.11, 0.012),
+      new THREE.Vector2(0, 0.012),
+    ],
+    24
+  )
+  fBasketGeo.translate(-2.22, 0, 0.72)
+  const breadGeo = new THREE.CapsuleGeometry(0.036, 0.18, 6, 12)
+  breadGeo.rotateZ(0.24)
+  breadGeo.translate(-2.20, 0.185, 0.72)
+  const breadMat = new THREE.MeshStandardMaterial({ color: '#c48642', roughness: 0.78 })
+  mats.push(breadMat)
+  geos.push(fBasketGeo, breadGeo)
+  const fBasketMesh = new THREE.Mesh(fBasketGeo, basketMat)
+  fBasketMesh.castShadow = true
+  fBasketMesh.receiveShadow = true
+  group.add(fBasketMesh, new THREE.Mesh(breadGeo, breadMat))
+
+  // =========================================================================
+  // 5. CLICKABLE ANTIQUE-BRASS & FLUTED CERAMIC COTTAGE PENDANT LAMP + STOVE LANTERN
   // =========================================================================
   const pendGroup = new THREE.Group()
   pendGroup.position.set(0.0, 2.26, 0.88)
 
+  // Turned plaster ceiling rose medallion crowning the pendant drop rod
+  const ceilRose = new THREE.CylinderGeometry(0.145, 0.115, 0.020, 28)
+  ceilRose.translate(0, ROOM_H - 2.26 - 0.010, 0)
   const canopy = new THREE.CylinderGeometry(0.055, 0.062, 0.026, 20)
-  canopy.translate(0, ROOM_H - 2.26 - 0.013, 0)
+  canopy.translate(0, ROOM_H - 2.26 - 0.022, 0)
   const dropRod = new THREE.CylinderGeometry(0.0045, 0.0045, ROOM_H - 2.26 - 0.05, 10)
   dropRod.translate(0, (ROOM_H - 2.26) * 0.5, 0)
   const cap = new THREE.CylinderGeometry(0.022, 0.036, 0.048, 20)
   cap.translate(0, 0.055, 0)
-  geos.push(canopy, dropRod, cap)
-  pendGroup.add(new THREE.Mesh(canopy, brassMat), new THREE.Mesh(dropRod, brassMat), new THREE.Mesh(cap, brassMat))
+  geos.push(ceilRose, canopy, dropRod, cap)
+  pendGroup.add(new THREE.Mesh(ceilRose, creamWoodMat), new THREE.Mesh(canopy, brassMat), new THREE.Mesh(dropRod, brassMat), new THREE.Mesh(cap, brassMat))
 
   // Fluted pleated cream-ceramic cottage pendant shade
   const shadeProfile = [
@@ -1051,10 +1540,24 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
 
   group.add(pendGroup)
 
+  // Secondary brass & cream cottage pendant lantern above the cooking station!
+  const stovePendGroup = new THREE.Group()
+  stovePendGroup.position.set(-1.86, 2.24, 0.42)
+  const spRod = new THREE.CylinderGeometry(0.004, 0.004, ROOM_H - 2.24 - 0.02, 8)
+  spRod.translate(0, (ROOM_H - 2.24) * 0.5, 0)
+  const spShade = new THREE.ConeGeometry(0.125, 0.09, 24, 1, true)
+  spShade.translate(0, 0.01, 0)
+  const spBulb = new THREE.SphereGeometry(0.022, 12, 10)
+  spBulb.translate(0, -0.02, 0)
+  geos.push(spRod, spShade, spBulb)
+  stovePendGroup.add(new THREE.Mesh(spRod, brassMat), new THREE.Mesh(spShade, pendantShadeMat), new THREE.Mesh(spBulb, pendantBulbMat))
+  group.add(stovePendGroup)
+
   const setPendantLight = (on: boolean) => {
     pendantLight.intensity = on ? 3.2 : 0
     pendantBulbMat.emissiveIntensity = on ? 3.8 : 0
     pendantShadeMat.emissiveIntensity = on ? 0.45 : 0
+    sconceGlobeMat.emissiveIntensity = on ? 2.4 : 0
   }
   setPendantLight(false)
 

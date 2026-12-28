@@ -16,6 +16,8 @@ export interface KitchenPropItem {
   flatTopY?: number // Allows small items to stack cleanly on top (plates, tray, bowls!)
   fillable?: boolean
   fillLevel: number
+  waterTempC?: number
+  boilIntensity?: number
   waterMesh?: THREE.Mesh
   waterMinY?: number
   waterMaxY?: number
@@ -117,6 +119,44 @@ export function createKitchenPropsAndPlants(
     opacity: 0.32,
     envMapIntensity: 1.55,
     depthWrite: false,
+  })
+  const seaGlassMat = new THREE.MeshStandardMaterial({
+    color: '#76b0a2',
+    roughness: 0.04,
+    metalness: 0.16,
+    transparent: true,
+    opacity: 0.52,
+    envMapIntensity: 1.85,
+    depthWrite: false,
+  })
+  const hammeredCopperMat = new THREE.MeshStandardMaterial({
+    color: '#c47244',
+    normalMap: surf.stoneNormal,
+    normalScale: new THREE.Vector2(0.22, 0.22),
+    metalness: 0.90,
+    roughness: 0.22,
+    envMapIntensity: 1.55,
+  })
+  const tinLiningMat = new THREE.MeshStandardMaterial({
+    color: '#d4d6d8',
+    metalness: 0.85,
+    roughness: 0.24,
+    envMapIntensity: 1.35,
+  })
+  const creamEnamelMat = new THREE.MeshStandardMaterial({
+    color: '#f4eee2',
+    roughness: 0.14,
+    metalness: 0.04,
+    envMapIntensity: 1.3,
+  })
+  const cobaltRimMat = new THREE.MeshStandardMaterial({ color: '#4c7094', roughness: 0.20, metalness: 0.04 })
+  const ochreRimMat = new THREE.MeshStandardMaterial({ color: '#c48f48', roughness: 0.24, metalness: 0.04 })
+  const plumeMat = new THREE.MeshStandardMaterial({
+    color: '#e8dec6',
+    emissive: new THREE.Color('#d8c8a0'),
+    emissiveIntensity: 0.14,
+    roughness: 0.82,
+    side: THREE.DoubleSide,
   })
   const steelMat = new THREE.MeshStandardMaterial({ color: '#c4c7ca', metalness: 0.92, roughness: 0.28 })
   const enamelMintMat = new THREE.MeshStandardMaterial({ color: '#9abeb8', roughness: 0.14, metalness: 0.06, envMapIntensity: 1.3 })
@@ -246,7 +286,14 @@ export function createKitchenPropsAndPlants(
     mossMat,
     dewMat,
     pitcherCeramicMat,
-    floatingPetalMat
+    floatingPetalMat,
+    seaGlassMat,
+    hammeredCopperMat,
+    tinLiningMat,
+    creamEnamelMat,
+    cobaltRimMat,
+    ochreRimMat,
+    plumeMat
   )
 
   // --- CUSTOM SCULPTED BOTANICAL GEOMETRIES ---
@@ -887,10 +934,12 @@ export function createKitchenPropsAndPlants(
   }
 
   const addInternalWater = (parent: THREE.Group, r: number, minY: number): THREE.Mesh => {
-    const g = new THREE.CircleGeometry(r, 20)
+    const g = new THREE.CircleGeometry(r, 22)
     g.rotateX(-Math.PI / 2)
     geos.push(g)
-    const wm = new THREE.Mesh(g, vesselWaterMat)
+    const wmMat = vesselWaterMat.clone()
+    mats.push(wmMat)
+    const wm = new THREE.Mesh(g, wmMat)
     wm.position.y = minY
     wm.visible = false
     parent.add(wm)
@@ -927,123 +976,217 @@ export function createKitchenPropsAndPlants(
     let materialSound: KitchenPropItem['materialSound'] = 'ceramic'
 
     if (kind === 'ribbedFernPot') {
-      // White ribbed pot with long trailing fern (top-left of upper cabinet!)
-      const prof = [
+      // UPGRADED TOP HERO: Hand-blown Fluted Sea-Glass Botanical Grass Bottle with visible water,
+      // submerged stems, tied jute-twine collar, lush weeping fountain grass, feathery pampas plumes & trailing ivy!
+      const bProf = [
         new THREE.Vector2(0.0, 0),
         new THREE.Vector2(0.056, 0),
-        new THREE.Vector2(0.072, 0.055),
-        new THREE.Vector2(0.074, 0.135),
-        new THREE.Vector2(0.068, 0.145),
-        new THREE.Vector2(0.060, 0.142),
+        new THREE.Vector2(0.072, 0.022),
+        new THREE.Vector2(0.078, 0.078),
+        new THREE.Vector2(0.068, 0.122),
+        new THREE.Vector2(0.038, 0.148),
+        new THREE.Vector2(0.036, 0.178),
+        new THREE.Vector2(0.044, 0.186),
+        new THREE.Vector2(0.038, 0.188),
+        new THREE.Vector2(0.031, 0.178),
+        new THREE.Vector2(0.031, 0.145),
+        new THREE.Vector2(0.068, 0.080),
+        new THREE.Vector2(0.052, 0.014),
+        new THREE.Vector2(0.0, 0.014),
       ]
-      const potGeo = new THREE.LatheGeometry(prof, 40)
-      const pAttr = potGeo.attributes.position as THREE.BufferAttribute
+      const bottleGeo = new THREE.LatheGeometry(bProf, 36)
+      const pAttr = bottleGeo.attributes.position as THREE.BufferAttribute
       for (let i = 0; i < pAttr.count; i++) {
         const x = pAttr.getX(i)
         const y = pAttr.getY(i)
         const z = pAttr.getZ(i)
-        const a = Math.atan2(z, x)
-        const rib = 1 + Math.sin(a * 22) * 0.025 * (y > 0.01 ? 1 : 0)
-        pAttr.setXYZ(i, x * rib, y, z * rib)
+        if (y > 0.018 && y < 0.132) {
+          const a = Math.atan2(z, x)
+          const rib = 1 + Math.sin(a * 18) * 0.024
+          pAttr.setXYZ(i, x * rib, y, z * rib)
+        }
       }
-      potGeo.computeVertexNormals()
-      geos.push(potGeo)
-      const m = new THREE.Mesh(potGeo, whiteCeramicMat)
+      bottleGeo.computeVertexNormals()
+      geos.push(bottleGeo)
+
+      // Visible shimmering water body & submerged botanical stems inside the glass bottle!
+      const bottleWaterGeo = new THREE.CylinderGeometry(0.066, 0.056, 0.078, 24)
+      bottleWaterGeo.translate(0, 0.056, 0)
+      const bottleWaterSurf = new THREE.CircleGeometry(0.066, 24)
+      bottleWaterSurf.rotateX(-Math.PI / 2)
+      bottleWaterSurf.translate(0, 0.095, 0)
+      geos.push(bottleWaterGeo, bottleWaterSurf)
+      g.add(new THREE.Mesh(bottleWaterGeo, vesselWaterMat), new THREE.Mesh(bottleWaterSurf, dewMat))
+
+      // Submerged diagonal green grass stems visible through the sea-glass belly
+      for (let s = 0; s < 9; s++) {
+        const sa = (s / 9) * Math.PI * 2 + 0.3
+        const stGeo = new THREE.CylinderGeometry(0.0018, 0.0022, 0.165, 5)
+        stGeo.rotateZ((Math.cos(sa) * 0.24))
+        stGeo.rotateX((Math.sin(sa) * 0.20))
+        stGeo.translate(Math.cos(sa) * 0.012, 0.102, Math.sin(sa) * 0.012)
+        geos.push(stGeo)
+        g.add(new THREE.Mesh(stGeo, greenStemMat))
+      }
+
+      // Natural twisted jute twine collar wrapped 3x around the bottle neck + dainty knot
+      for (let t = 0; t < 3; t++) {
+        const twine = new THREE.TorusGeometry(0.039, 0.0026, 6, 22)
+        twine.rotateX(Math.PI / 2)
+        twine.translate(0, 0.156 + t * 0.0055, 0)
+        geos.push(twine)
+        g.add(new THREE.Mesh(twine, ropeMat))
+      }
+
+      const m = new THREE.Mesh(bottleGeo, seaGlassMat)
       m.castShadow = true
-      m.receiveShadow = true
+      m.renderOrder = 2
       g.add(m)
-      soilMat = addSoilDisc(g, 0.060, 0.132)
-      const fernRig = getOrCreatePlantRig(id, g, 0.132, ['#dff0c8', '#ffffff', '#f5e7a6'], 101, true)
-      addInstancedFoliage(fernRig, highQuality ? 210 : 110, 'trailingFern', 101, 0.08)
-      addDewBeads(fernRig, 0.068, 0.068, 0.02, 0.08, 10, 111)
-      radius = 0.085
-      height = 0.25
+
+      const fernRig = getOrCreatePlantRig(id, g, 0.172, ['#e8dec6', '#dff0c8', '#ffffff'], 101, true)
+      // Lush multi-tiered weeping fountain grass bursting gracefully out of the bottle neck!
+      addBoundedFountainGrass(fernRig, highQuality ? 165 : 95, 0.026, 0.026, 0.145, 0.125, 0.095, 0.21, 101)
+      // Trailing emerald fern tendrils cascading gently down the left cabinet side!
+      addInstancedFoliage(fernRig, highQuality ? 120 : 70, 'trailingFern', 103, 0.075)
+      // 6 soft feathery cream-gold ornamental grass plumes arching out of the bottle!
+      for (let p = 0; p < 6; p++) {
+        const pa = (p / 6) * Math.PI * 2 + 0.4
+        const reach = 0.055 + (p % 2) * 0.038
+        const tipH = 0.155 + (p % 3) * 0.036
+        const pCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(Math.cos(pa) * 0.010, -0.01, Math.sin(pa) * 0.010),
+          new THREE.Vector3(Math.cos(pa) * reach * 0.55, tipH * 0.65, Math.sin(pa) * reach * 0.55),
+          new THREE.Vector3(Math.cos(pa) * reach, tipH, Math.sin(pa) * reach * 0.85),
+        ])
+        const pStem = new THREE.TubeGeometry(pCurve, 8, 0.0014, 5, false)
+        geos.push(pStem)
+        fernRig.foliageRoot.add(new THREE.Mesh(pStem, greenStemMat))
+        const tipPt = pCurve.getPoint(1)
+        const dir = tipPt.clone().sub(pCurve.getPoint(0.7)).normalize()
+        for (let f = 0; f < 5; f++) {
+          const fl = new THREE.SphereGeometry(0.012 - f * 0.0014, 7, 6)
+          fl.scale(0.68, 1.55, 0.68)
+          const pm = new THREE.Mesh(fl, plumeMat)
+          pm.position.copy(tipPt).addScaledVector(dir, -0.026 + f * 0.011)
+          pm.rotation.set(dir.z * 0.8, pa, -dir.x * 0.8)
+          geos.push(fl)
+          fernRig.foliageRoot.add(pm)
+        }
+      }
+      addDewBeads(fernRig, 0.088, 0.088, 0.04, 0.16, 12, 111)
+      radius = 0.088
+      height = 0.34
       isPlant = true
+      materialSound = 'glass'
     } else if (kind === 'whiteTureen') {
       const prof = [
         new THREE.Vector2(0, 0),
-        new THREE.Vector2(0.056, 0),
-        new THREE.Vector2(0.088, 0.045),
-        new THREE.Vector2(0.095, 0.092),
-        new THREE.Vector2(0.088, 0.115),
-        new THREE.Vector2(0.094, 0.122),
-        new THREE.Vector2(0.056, 0.148),
-        new THREE.Vector2(0.015, 0.156),
-        new THREE.Vector2(0.020, 0.170),
-        new THREE.Vector2(0, 0.176),
+        new THREE.Vector2(0.052, 0),
+        new THREE.Vector2(0.046, 0.014),
+        new THREE.Vector2(0.062, 0.026),
+        new THREE.Vector2(0.092, 0.055),
+        new THREE.Vector2(0.098, 0.096),
+        new THREE.Vector2(0.088, 0.118),
+        new THREE.Vector2(0.095, 0.124),
+        new THREE.Vector2(0.058, 0.150),
+        new THREE.Vector2(0.016, 0.158),
+        new THREE.Vector2(0.022, 0.172),
+        new THREE.Vector2(0, 0.178),
       ]
-      const tg = new THREE.LatheGeometry(prof, 32)
-      const hL = new THREE.TorusGeometry(0.020, 0.0055, 8, 16, Math.PI)
+      const tg = new THREE.LatheGeometry(prof, 34)
+      const hL = new THREE.TorusGeometry(0.021, 0.0052, 8, 16, Math.PI)
       hL.rotateZ(Math.PI / 2)
-      hL.translate(-0.092, 0.088, 0)
-      const hR = new THREE.TorusGeometry(0.020, 0.0055, 8, 16, Math.PI)
+      hL.translate(-0.095, 0.088, 0)
+      const hR = new THREE.TorusGeometry(0.021, 0.0052, 8, 16, Math.PI)
       hR.rotateZ(-Math.PI / 2)
-      hR.translate(0.092, 0.088, 0)
-      const nonIdx = [tg.toNonIndexed(), hL.toNonIndexed(), hR.toNonIndexed()]
+      hR.translate(0.095, 0.088, 0)
+      const nonIdx = [toNonIdx(tg), toNonIdx(hL), toNonIdx(hR)]
       const merged = mergeGeometries(nonIdx, false)!
       tg.dispose(); hL.dispose(); hR.dispose()
       for (const x of nonIdx) x.dispose()
-      geos.push(merged)
+      const lidRim = new THREE.TorusGeometry(0.092, 0.0022, 6, 30)
+      lidRim.rotateX(Math.PI / 2)
+      lidRim.translate(0, 0.122, 0)
+      const finialRing = new THREE.TorusGeometry(0.016, 0.0020, 6, 18)
+      finialRing.rotateX(Math.PI / 2)
+      finialRing.translate(0, 0.159, 0)
+      geos.push(merged, lidRim, finialRing)
       const m = new THREE.Mesh(merged, whiteCeramicMat)
       m.castShadow = true
-      g.add(m)
+      g.add(m, new THREE.Mesh(lidRim, ochreRimMat), new THREE.Mesh(finialRing, brassAccentMat))
       radius = 0.098
-      halfX = 0.108
-      halfZ = 0.096
-      height = 0.178
+      halfX = 0.112
+      halfZ = 0.098
+      height = 0.180
     } else if (kind === 'terracottaTrailing' || kind === 'terracottaWoody') {
-      const prof = [
+      // Turned terracotta clay pot resting cleanly inside its own matching clay saucer!
+      const saucerProf = [
         new THREE.Vector2(0, 0),
-        new THREE.Vector2(0.052, 0),
-        new THREE.Vector2(0.072, 0.112),
-        new THREE.Vector2(0.080, 0.114),
-        new THREE.Vector2(0.080, 0.136),
-        new THREE.Vector2(0.068, 0.136),
+        new THREE.Vector2(0.056, 0),
+        new THREE.Vector2(0.068, 0.016),
+        new THREE.Vector2(0.064, 0.018),
+        new THREE.Vector2(0.052, 0.006),
+        new THREE.Vector2(0, 0.006),
       ]
+      const prof = [
+        new THREE.Vector2(0, 0.006),
+        new THREE.Vector2(0.050, 0.006),
+        new THREE.Vector2(0.072, 0.112),
+        new THREE.Vector2(0.081, 0.115),
+        new THREE.Vector2(0.081, 0.138),
+        new THREE.Vector2(0.068, 0.138),
+      ]
+      const sg = new THREE.LatheGeometry(saucerProf, 26)
       const tg = new THREE.LatheGeometry(prof, 28)
-      geos.push(tg)
-      const m = new THREE.Mesh(tg, terracottaMat)
+      const nonIdx = [toNonIdx(sg), toNonIdx(tg)]
+      const mergedPot = mergeGeometries(nonIdx, false)!
+      sg.dispose(); tg.dispose()
+      for (const x of nonIdx) x.dispose()
+      geos.push(mergedPot)
+      const m = new THREE.Mesh(mergedPot, terracottaMat)
       m.castShadow = true
       g.add(m)
-      soilMat = addSoilDisc(g, 0.066, 0.125)
+      soilMat = addSoilDisc(g, 0.066, 0.127)
       if (kind === 'terracottaTrailing') {
-        const vineRig = getOrCreatePlantRig(id, g, 0.125, ['#fcf9f0', '#f7e6b6', '#e8f2dc'], 202, true)
-        addInstancedFoliage(vineRig, highQuality ? 165 : 90, 'trailingVine', 202, 0.08)
+        const vineRig = getOrCreatePlantRig(id, g, 0.127, ['#fcf9f0', '#f7e6b6', '#e8f2dc'], 202, true)
+        addBoundedFountainGrass(vineRig, highQuality ? 95 : 55, 0.048, 0.048, 0.10, 0.09, 0.055, 0.11, 201)
+        addInstancedFoliage(vineRig, highQuality ? 130 : 75, 'trailingVine', 202, 0.08)
         // Delicate white jasmine star blossoms perched along the trailing vines!
-        for (let f = 0; f < 6; f++) {
-          const fa = (f / 6) * Math.PI * 2 + 0.4
-          const r = 0.045 + (f % 2) * 0.035
+        for (let f = 0; f < 7; f++) {
+          const fa = (f / 7) * Math.PI * 2 + 0.4
+          const r = 0.045 + (f % 2) * 0.036
           addSculptedFlower(
             vineRig,
             new THREE.Vector3(Math.cos(fa) * 0.022, 0.005, Math.sin(fa) * 0.022),
-            new THREE.Vector3(Math.cos(fa) * r, 0.042 + (f % 3) * 0.022, Math.sin(fa) * r * 0.78),
+            new THREE.Vector3(Math.cos(fa) * r, 0.048 + (f % 3) * 0.026, Math.sin(fa) * r * 0.78),
             'star',
             whitePetalMat,
-            1.15,
+            1.2,
             f * 1.1
           )
         }
         addDewBeads(vineRig, 0.072, 0.072, 0.02, 0.08, 10, 212)
-        height = 0.24
+        height = 0.25
       } else {
-        const woodyRig = getOrCreatePlantRig(id, g, 0.125, ['#f5bcc2', '#fcf9f0', '#f7dc84'], 303, false)
-        addInstancedFoliage(woodyRig, highQuality ? 165 : 85, 'woodyBranches', 303, 0.08)
+        const woodyRig = getOrCreatePlantRig(id, g, 0.127, ['#f5bcc2', '#fcf9f0', '#f7dc84'], 303, false)
+        addBoundedFountainGrass(woodyRig, highQuality ? 85 : 50, 0.046, 0.046, 0.095, 0.085, 0.06, 0.12, 301)
+        addInstancedFoliage(woodyRig, highQuality ? 140 : 75, 'woodyBranches', 303, 0.08)
         // Delicate blush & ivory cottage orchard blossoms nestled on upper branches!
-        for (let f = 0; f < 6; f++) {
-          const fa = (f / 6) * Math.PI * 2 + 0.2
-          const r = 0.042 + (f % 2) * 0.028
+        for (let f = 0; f < 7; f++) {
+          const fa = (f / 7) * Math.PI * 2 + 0.2
+          const r = 0.042 + (f % 2) * 0.030
           addSculptedFlower(
             woodyRig,
             new THREE.Vector3(Math.cos(fa) * 0.018, 0.03, Math.sin(fa) * 0.018),
-            new THREE.Vector3(Math.cos(fa) * r, 0.105 + (f % 3) * 0.032, Math.sin(fa) * r * 0.72),
+            new THREE.Vector3(Math.cos(fa) * r, 0.105 + (f % 3) * 0.034, Math.sin(fa) * r * 0.72),
             'star',
             f % 2 === 0 ? blushPetalMat : whitePetalMat,
-            1.25,
+            1.28,
             f * 0.9
           )
         }
         addDewBeads(woodyRig, 0.070, 0.070, 0.04, 0.14, 10, 313)
-        height = 0.30
+        height = 0.31
       }
       radius = 0.086
       isPlant = true
@@ -1608,151 +1751,252 @@ export function createKitchenPropsAndPlants(
       radius = 0.052
       height = 0.185
     } else if (kind === 'plate') {
+      // Realistic turned glazed stoneware dinner plate with foot ring, concave well & hand-painted glaze rim!
       const prof = [
-        new THREE.Vector2(0, 0),
-        new THREE.Vector2(0.062, 0),
-        new THREE.Vector2(0.094, 0.014),
-        new THREE.Vector2(0.096, 0.017),
-        new THREE.Vector2(0.058, 0.007),
-        new THREE.Vector2(0, 0.007),
+        new THREE.Vector2(0, 0.002),
+        new THREE.Vector2(0.056, 0.002),
+        new THREE.Vector2(0.059, 0.0),
+        new THREE.Vector2(0.064, 0.0),
+        new THREE.Vector2(0.066, 0.004),
+        new THREE.Vector2(0.095, 0.015),
+        new THREE.Vector2(0.098, 0.0185),
+        new THREE.Vector2(0.094, 0.0195),
+        new THREE.Vector2(0.062, 0.0085),
+        new THREE.Vector2(0, 0.0075),
       ]
-      const pg = new THREE.LatheGeometry(prof, 28)
-      geos.push(pg)
+      const pg = new THREE.LatheGeometry(prof, 32)
+      const rimLine = new THREE.TorusGeometry(0.0955, 0.0014, 6, 32)
+      rimLine.rotateX(Math.PI / 2)
+      rimLine.translate(0, 0.0188, 0)
+      const innerLine = new THREE.TorusGeometry(0.064, 0.0010, 6, 28)
+      innerLine.rotateX(Math.PI / 2)
+      innerLine.translate(0, 0.0088, 0)
+      geos.push(pg, rimLine, innerLine)
       const m = new THREE.Mesh(pg, whiteCeramicMat)
       m.castShadow = true
       m.receiveShadow = true
-      g.add(m)
-      radius = 0.096
-      height = 0.018
-      flatTopY = 0.014
+      const accent = id.charCodeAt(id.length - 1) % 2 === 0 ? cobaltRimMat : ochreRimMat
+      g.add(m, new THREE.Mesh(rimLine, accent), new THREE.Mesh(innerLine, sageStripeMat))
+      radius = 0.098
+      height = 0.020
+      flatTopY = 0.015
     } else if (kind === 'bowl' || kind === 'mixingBowl') {
       const sc = kind === 'mixingBowl' ? 1.35 : 1.0
+      // Double-walled stoneware bowl with recessed foot ring, rounded belly & glazed lip accent
       const prof = [
-        new THREE.Vector2(0, 0),
+        new THREE.Vector2(0, 0.002 * sc),
+        new THREE.Vector2(0.032 * sc, 0.002 * sc),
         new THREE.Vector2(0.036 * sc, 0),
-        new THREE.Vector2(0.066 * sc, 0.032 * sc),
-        new THREE.Vector2(0.072 * sc, 0.055 * sc),
-        new THREE.Vector2(0.066 * sc, 0.055 * sc),
-        new THREE.Vector2(0.032 * sc, 0.008 * sc),
-        new THREE.Vector2(0, 0.008 * sc),
+        new THREE.Vector2(0.041 * sc, 0),
+        new THREE.Vector2(0.069 * sc, 0.030 * sc),
+        new THREE.Vector2(0.075 * sc, 0.056 * sc),
+        new THREE.Vector2(0.072 * sc, 0.059 * sc),
+        new THREE.Vector2(0.067 * sc, 0.056 * sc),
+        new THREE.Vector2(0.060 * sc, 0.026 * sc),
+        new THREE.Vector2(0.032 * sc, 0.009 * sc),
+        new THREE.Vector2(0, 0.009 * sc),
       ]
-      const bg = new THREE.LatheGeometry(prof, 26)
-      geos.push(bg)
+      const bg = new THREE.LatheGeometry(prof, 30)
+      const rimBead = new THREE.TorusGeometry(0.073 * sc, 0.0018 * sc, 6, 30)
+      rimBead.rotateX(Math.PI / 2)
+      rimBead.translate(0, 0.0575 * sc, 0)
+      geos.push(bg, rimBead)
       const mat = kind === 'mixingBowl' ? enamelMintMat : whiteCeramicMat
       const m = new THREE.Mesh(bg, mat)
       m.castShadow = true
-      g.add(m)
-      waterMinY = 0.012 * sc
-      waterMaxY = 0.048 * sc
-      waterMesh = addInternalWater(g, 0.055 * sc, waterMinY)
+      g.add(m, new THREE.Mesh(rimBead, kind === 'mixingBowl' ? ochreRimMat : cobaltRimMat))
+      waterMinY = 0.014 * sc
+      waterMaxY = 0.050 * sc
+      waterMesh = addInternalWater(g, 0.058 * sc, waterMinY)
       fillable = true
-      radius = 0.072 * sc
-      height = 0.056 * sc
-      flatTopY = 0.022 * sc
+      radius = 0.075 * sc
+      height = 0.060 * sc
+      flatTopY = 0.024 * sc
     } else if (kind === 'mug') {
-      // REAL HOLLOW ceramic cottage mug with recessed interior cavity & graceful curved ear handle!
+      // REAL HOLLOW footed stoneware cottage mug with recessed interior cavity, twin glaze bands & ear handle!
       const mProf = [
-        new THREE.Vector2(0, 0),
+        new THREE.Vector2(0, 0.0015),
+        new THREE.Vector2(0.031, 0.0015),
         new THREE.Vector2(0.034, 0),
         new THREE.Vector2(0.037, 0.014),
-        new THREE.Vector2(0.039, 0.084),
-        new THREE.Vector2(0.0375, 0.088),
-        new THREE.Vector2(0.0345, 0.088),
+        new THREE.Vector2(0.040, 0.084),
+        new THREE.Vector2(0.038, 0.089),
+        new THREE.Vector2(0.0345, 0.089),
         new THREE.Vector2(0.033, 0.082),
         new THREE.Vector2(0.031, 0.011),
         new THREE.Vector2(0, 0.011),
       ]
       const mg = new THREE.LatheGeometry(mProf, 28)
       const hCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.037, 0.068, 0),
-        new THREE.Vector3(0.056, 0.064, 0),
-        new THREE.Vector3(0.058, 0.042, 0),
-        new THREE.Vector3(0.036, 0.024, 0),
+        new THREE.Vector3(0.038, 0.070, 0),
+        new THREE.Vector3(0.057, 0.065, 0),
+        new THREE.Vector3(0.059, 0.042, 0),
+        new THREE.Vector3(0.037, 0.023, 0),
       ])
-      const hC = new THREE.TubeGeometry(hCurve, 16, 0.0048, 8, false)
-      const nonIdx = [mg.toNonIndexed(), hC.toNonIndexed()]
+      const hC = new THREE.TubeGeometry(hCurve, 16, 0.0046, 8, false)
+      const nonIdx = [toNonIdx(mg), toNonIdx(hC)]
       const merged = mergeGeometries(nonIdx, false)!
       mg.dispose()
       hC.dispose()
       for (const x of nonIdx) x.dispose()
-      const rimStripe = new THREE.TorusGeometry(0.0385, 0.0014, 6, 26)
+      const rimStripe = new THREE.TorusGeometry(0.0392, 0.0015, 6, 28)
       rimStripe.rotateX(Math.PI / 2)
-      rimStripe.translate(0, 0.083, 0)
-      geos.push(merged, rimStripe)
+      rimStripe.translate(0, 0.084, 0)
+      const midStripe = new THREE.TorusGeometry(0.0394, 0.0012, 6, 28)
+      midStripe.rotateX(Math.PI / 2)
+      midStripe.translate(0, 0.074, 0)
+      geos.push(merged, rimStripe, midStripe)
       const m = new THREE.Mesh(merged, whiteCeramicMat)
       m.castShadow = true
-      g.add(m, new THREE.Mesh(rimStripe, sageStripeMat))
+      g.add(m, new THREE.Mesh(rimStripe, cobaltRimMat), new THREE.Mesh(midStripe, ochreRimMat))
       waterMinY = 0.014
-      waterMaxY = 0.080
+      waterMaxY = 0.081
       waterMesh = addInternalWater(g, 0.032, waterMinY)
       fillable = true
       radius = 0.048
-      height = 0.089
+      height = 0.090
     } else if (kind === 'teaTin') {
       const tg = createBevelledBox(0.075, 0.11, 0.075, 0.003)
       tg.translate(0, 0.055, 0)
-      geos.push(tg)
+      const lidRim = createBevelledBox(0.079, 0.016, 0.079, 0.0025)
+      lidRim.translate(0, 0.106, 0)
+      const lidKnob = new THREE.SphereGeometry(0.008, 10, 8)
+      lidKnob.translate(0, 0.120, 0)
+      geos.push(tg, lidRim, lidKnob)
       const m = new THREE.Mesh(tg, enamelRoseMat)
       m.castShadow = true
-      g.add(m)
+      g.add(m, new THREE.Mesh(lidRim, creamEnamelMat), new THREE.Mesh(lidKnob, brassAccentMat))
       radius = 0.05
-      height = 0.112
-      flatTopY = 0.11
+      height = 0.126
+      flatTopY = 0.114
       materialSound = 'metal'
     } else if (kind === 'cookingPot') {
-      const pg = new THREE.CylinderGeometry(0.088, 0.084, 0.11, 26)
-      pg.translate(0, 0.055, 0)
-      const lid = new THREE.CylinderGeometry(0.091, 0.091, 0.012, 26)
-      lid.translate(0, 0.115, 0)
-      const handleL = new THREE.TorusGeometry(0.018, 0.004, 8, 16, Math.PI)
+      // TRUE HOLLOW French Enamel Dutch Oven / Stockpot (open cooking rim so water, bubbles & steam show inside!)
+      const extProf = [
+        new THREE.Vector2(0, 0),
+        new THREE.Vector2(0.078, 0),
+        new THREE.Vector2(0.088, 0.014),
+        new THREE.Vector2(0.092, 0.098),
+        new THREE.Vector2(0.096, 0.106),
+        new THREE.Vector2(0.090, 0.108),
+      ]
+      const intProf = [
+        new THREE.Vector2(0.090, 0.108),
+        new THREE.Vector2(0.084, 0.098),
+        new THREE.Vector2(0.080, 0.014),
+        new THREE.Vector2(0.072, 0.008),
+        new THREE.Vector2(0, 0.008),
+      ]
+      const extG = new THREE.LatheGeometry(extProf, 32)
+      const intG = new THREE.LatheGeometry(intProf, 28)
+      const rimRing = new THREE.TorusGeometry(0.092, 0.0038, 8, 32)
+      rimRing.rotateX(Math.PI / 2)
+      rimRing.translate(0, 0.106, 0)
+      const handleL = new THREE.TorusGeometry(0.020, 0.0044, 8, 16, Math.PI)
       handleL.rotateZ(Math.PI / 2)
-      handleL.translate(-0.088, 0.082, 0)
-      const handleR = new THREE.TorusGeometry(0.018, 0.004, 8, 16, Math.PI)
+      handleL.translate(-0.092, 0.084, 0)
+      const handleR = new THREE.TorusGeometry(0.020, 0.0044, 8, 16, Math.PI)
       handleR.rotateZ(-Math.PI / 2)
-      handleR.translate(0.088, 0.082, 0)
-      const nonIdx = [pg.toNonIndexed(), lid.toNonIndexed(), handleL.toNonIndexed(), handleR.toNonIndexed()]
-      const merged = mergeGeometries(nonIdx, false)!
-      pg.dispose(); lid.dispose(); handleL.dispose(); handleR.dispose()
-      for (const x of nonIdx) x.dispose()
-      const knob = new THREE.SphereGeometry(0.013, 12, 10)
-      knob.translate(0, 0.130, 0)
-      geos.push(merged, knob)
-      const m = new THREE.Mesh(merged, enamelMintMat)
-      m.castShadow = true
-      g.add(m, new THREE.Mesh(knob, brassAccentMat))
-      waterMinY = 0.02
-      waterMaxY = 0.10
-      waterMesh = addInternalWater(g, 0.08, waterMinY)
+      handleR.translate(0.092, 0.084, 0)
+      const handlesMerged = mergeGeometries([toNonIdx(handleL), toNonIdx(handleR)], false)!
+      handleL.dispose(); handleR.dispose()
+      geos.push(extG, intG, rimRing, handlesMerged)
+      const extM = new THREE.Mesh(extG, enamelMintMat)
+      extM.castShadow = true
+      extM.receiveShadow = true
+      g.add(extM, new THREE.Mesh(intG, creamEnamelMat), new THREE.Mesh(rimRing, darkIronMat), new THREE.Mesh(handlesMerged, brassAccentMat))
+      waterMinY = 0.014
+      waterMaxY = 0.094
+      waterMesh = addInternalWater(g, 0.081, waterMinY)
       fillable = true
-      radius = 0.096
-      height = 0.142
+      radius = 0.102
+      halfX = 0.114
+      halfZ = 0.098
+      height = 0.112
+      materialSound = 'metal'
+    } else if (kind === 'copperSaucepan') {
+      // GLEAMING HAMMERED COPPER SAUCEPAN with tin-lined interior, brass rivets & long riveted handle!
+      const extProf = [
+        new THREE.Vector2(0, 0),
+        new THREE.Vector2(0.072, 0),
+        new THREE.Vector2(0.082, 0.012),
+        new THREE.Vector2(0.085, 0.082),
+        new THREE.Vector2(0.090, 0.089),
+        new THREE.Vector2(0.084, 0.091),
+      ]
+      const intProf = [
+        new THREE.Vector2(0.084, 0.091),
+        new THREE.Vector2(0.078, 0.082),
+        new THREE.Vector2(0.075, 0.013),
+        new THREE.Vector2(0.068, 0.008),
+        new THREE.Vector2(0, 0.008),
+      ]
+      const extG = new THREE.LatheGeometry(extProf, 32)
+      const intG = new THREE.LatheGeometry(intProf, 28)
+      const hCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.072, 0.084),
+        new THREE.Vector3(0, 0.082, 0.145),
+        new THREE.Vector3(0, 0.094, 0.205),
+      ])
+      const hTube = new THREE.TubeGeometry(hCurve, 14, 0.0062, 8, false)
+      const hLoop = new THREE.TorusGeometry(0.010, 0.0028, 6, 14)
+      hLoop.rotateX(Math.PI * 0.44)
+      hLoop.translate(0, 0.096, 0.214)
+      const hPlate = createBevelledBox(0.028, 0.020, 0.008, 0.002)
+      hPlate.translate(0, 0.072, 0.086)
+      const hMerged = mergeGeometries([toNonIdx(hTube), toNonIdx(hLoop), toNonIdx(hPlate)], false)!
+      hTube.dispose(); hLoop.dispose(); hPlate.dispose()
+      geos.push(extG, intG, hMerged)
+      const extM = new THREE.Mesh(extG, hammeredCopperMat)
+      extM.castShadow = true
+      extM.receiveShadow = true
+      g.add(extM, new THREE.Mesh(intG, tinLiningMat), new THREE.Mesh(hMerged, brassAccentMat))
+      waterMinY = 0.014
+      waterMaxY = 0.078
+      waterMesh = addInternalWater(g, 0.075, waterMinY)
+      fillable = true
+      radius = 0.092
+      halfX = 0.092
+      halfZ = 0.165
+      height = 0.096
       materialSound = 'metal'
     } else if (kind === 'fryingPan') {
-      // Hollow seasoned cast-iron skillet with recessed interior & tapered handle
+      // Hollow seasoned cast-iron skillet with helper tab, pouring rim, brass rivets & fillable shallow simmer bed!
       const pProf = [
         new THREE.Vector2(0, 0),
-        new THREE.Vector2(0.080, 0),
-        new THREE.Vector2(0.095, 0.034),
-        new THREE.Vector2(0.090, 0.035),
-        new THREE.Vector2(0.076, 0.006),
-        new THREE.Vector2(0, 0.006),
+        new THREE.Vector2(0.082, 0),
+        new THREE.Vector2(0.098, 0.036),
+        new THREE.Vector2(0.093, 0.038),
+        new THREE.Vector2(0.078, 0.008),
+        new THREE.Vector2(0, 0.008),
       ]
-      const pan = new THREE.LatheGeometry(pProf, 28)
-      const handle = createBevelledBox(0.018, 0.010, 0.115, 0.0025)
-      handle.translate(0, 0.029, 0.145)
-      const nonIdx = [toNonIdx(pan), toNonIdx(handle)]
+      const pan = new THREE.LatheGeometry(pProf, 30)
+      const handle = createBevelledBox(0.018, 0.009, 0.118, 0.0025)
+      handle.translate(0, 0.032, 0.148)
+      const helper = new THREE.TorusGeometry(0.016, 0.0042, 6, 14, Math.PI)
+      helper.rotateX(Math.PI / 2)
+      helper.rotateZ(Math.PI)
+      helper.translate(0, 0.032, -0.096)
+      const nonIdx = [toNonIdx(pan), toNonIdx(handle), toNonIdx(helper)]
       const merged = mergeGeometries(nonIdx, false)!
       pan.dispose()
       handle.dispose()
+      helper.dispose()
       for (const x of nonIdx) x.dispose()
-      geos.push(merged)
+      const riv = new THREE.CylinderGeometry(0.004, 0.004, 0.004, 8)
+      riv.translate(0, 0.037, 0.104)
+      geos.push(merged, riv)
       const m = new THREE.Mesh(merged, darkIronMat)
       m.castShadow = true
-      g.add(m)
-      radius = 0.10
-      halfX = 0.098
-      halfZ = 0.155
-      height = 0.038
+      g.add(m, new THREE.Mesh(riv, brassAccentMat))
+      waterMinY = 0.011
+      waterMaxY = 0.031
+      waterMesh = addInternalWater(g, 0.080, waterMinY)
+      fillable = true
+      radius = 0.102
+      halfX = 0.100
+      halfZ = 0.158
+      height = 0.042
       materialSound = 'metal'
     } else if (kind === 'bucket') {
       const prof = [
@@ -1929,6 +2173,8 @@ export function createKitchenPropsAndPlants(
       flatTopY,
       fillable,
       fillLevel: 0,
+      waterTempC: 20,
+      boilIntensity: 0,
       waterMesh,
       waterMinY,
       waterMaxY,
@@ -1958,15 +2204,26 @@ export function createKitchenPropsAndPlants(
     items.push(buildProp(kind, id, label, zoneId, new THREE.Vector3(x, y, z), rotY))
   }
 
-  // 1. ON TOP OF UPPER CABINET (Left to Right matching photo!)
-  add('ribbedFernPot', 'top-fern-pot', 'Ribbed Fern Pot', 'cabinetTop', -0.49, topY, 0.16)
+  // 1. ON TOP OF UPPER CABINET (Left to Right: upgraded sea-glass botanical grass bottle, tureen, pots!)
+  add('ribbedFernPot', 'top-fern-pot', 'Sea-Glass Botanical Grass Bottle', 'cabinetTop', -0.49, topY, 0.16)
   add('whiteTureen', 'top-tureen', 'White Lidded Tureen', 'cabinetTop', -0.27, topY, 0.16)
   add('terracottaTrailing', 'top-terra-vine', 'Jasmine Vine Pot', 'cabinetTop', 0.00, topY, 0.16)
   add('lemonCeramic', 'top-lemon', 'Yellow Ceramic Lemon', 'cabinetTop', 0.25, topY, 0.18, 0.25)
   add('terracottaWoody', 'top-terra-woody', 'Blossom Branch Pot', 'cabinetTop', 0.45, topY, 0.16)
 
-  // 2. WALL-TO-WALL STONE COUNTER (Left wall x=-2.44 to Right wall x=+2.44 — tons of clean open space!)
-  add('floralPitcher', 'counter-sunflower-vase', 'Sunflower & Lavender Vase', 'counter', -1.36, counterY, 0.27, 0.18)
+  // 2. WALL-TO-WALL STONE COUNTER + COOKING STATION (Stove at x=-1.86; Left burner x=-2.005, Right x=-1.715)
+  const stoveGrateY = 0.838
+  // Ready-to-cook Hammered Copper Saucepan perched on the left gas burner (65% full of fresh water!)
+  const starterPot = buildProp('copperSaucepan', 'stove-copper-pan', 'Hammered Copper Saucepan', 'stoveLeft', new THREE.Vector3(-2.005, stoveGrateY, 0.305), 0.35)
+  starterPot.fillLevel = 0.65
+  if (starterPot.waterMesh && starterPot.waterMinY !== undefined && starterPot.waterMaxY !== undefined) {
+    starterPot.waterMesh.visible = true
+    starterPot.waterMesh.position.y = THREE.MathUtils.lerp(starterPot.waterMinY, starterPot.waterMaxY, starterPot.fillLevel)
+  }
+  items.push(starterPot)
+  // Enamel Dutch Oven resting beside the stove on the counter (ready to fill at sink or move onto right burner!)
+  add('cookingPot', 'counter-enamel-pot', 'French Enamel Stockpot', 'counter', -1.42, counterY, 0.28)
+  add('floralPitcher', 'counter-sunflower-vase', 'Sunflower & Lavender Vase', 'counter', -1.04, counterY, 0.27, 0.18)
   add('cuttingBoard', 'counter-board', 'Wooden Cutting Board', 'counter', -0.43, counterY, 0.052, 0.02)
   add('woodenTray', 'counter-tray', 'Carved Wooden Tray', 'counter', -0.40, counterY, 0.28)
   add('herbBowl', 'tray-herb-bowl', 'Herb & Star-Blossom Bowl', 'tray', -0.52, counterY + 0.014, 0.28)
@@ -1974,6 +2231,32 @@ export function createKitchenPropsAndPlants(
   add('whiteGrassPot', 'counter-white-pot', 'Meadow Daisy & Grass Pot', 'counter', -0.02, counterY, 0.24)
   add('ropeGrassPot', 'counter-rope-pot', 'Lavender & Wildflower Pot', 'counter', 0.88, counterY, 0.26)
   add('terracottaFlowerBox', 'counter-tulip-box', 'Tulip & Meadow Planter', 'counter', 1.48, counterY, 0.27, -0.08)
+  // Realistic stoneware bowl & cast-iron skillet on the far right counter wing!
+  add('mixingBowl', 'counter-right-bowl', 'Mint Ceramic Mixing Bowl', 'counter', 2.02, counterY, 0.28)
+
+  // 2B. FLOATING WALL SHELVES & LOWER CONSOLE POT RACKS (richly stocked cottage pantry & cookware!)
+  const wallShelfY = 1.494
+  const lowerShelfY = 0.253
+  add('spiceJar', 'lws-spice-1', 'Thyme Spice Jar', 'leftWallShelf', -2.20, wallShelfY, 0.12)
+  add('spiceJar', 'lws-spice-2', 'Saffron Spice Jar', 'leftWallShelf', -2.06, wallShelfY, 0.12)
+  add('glassJar', 'lws-jar-1', 'Sea Salt Apothecary Jar', 'leftWallShelf', -1.89, wallShelfY, 0.12)
+  add('teaTin', 'lws-tin-1', 'Rose Tea Tin', 'leftWallShelf', -1.73, wallShelfY, 0.12)
+
+  add('plate', 'rws-plate-1', 'Stoneware Plate 1', 'rightWallShelf', 1.84, wallShelfY, 0.13)
+  add('plate', 'rws-plate-2', 'Stoneware Plate 2', 'rightWallShelf', 1.84, wallShelfY + 0.015, 0.13)
+  add('bowl', 'rws-bowl-1', 'Glazed Soup Bowl', 'rightWallShelf', 2.08, wallShelfY, 0.13)
+  add('mug', 'rws-mug-1', 'Provençal Striped Mug', 'rightWallShelf', 2.25, wallShelfY, 0.13, -0.4)
+
+  // Lower oak pot-rack shelves stocked with realistic cookware & servingware
+  add('fryingPan', 'lls-skillet', 'Seasoned Cast-Iron Skillet', 'leftLowerShelf', -1.96, lowerShelfY, 0.30, 0.25)
+  add('mixingBowl', 'lls-bowl', 'Large Mint Mixing Bowl', 'leftLowerShelf', -1.45, lowerShelfY, 0.28)
+  add('whiteJug', 'lls-jug', 'Stoneware Milk Pitcher', 'leftLowerShelf', -1.06, lowerShelfY, 0.28, 0.3)
+
+  add('cookingPot', 'rls-pot', 'Reserve Enamel Casserole', 'rightLowerShelf', 1.14, lowerShelfY, 0.28)
+  add('plate', 'rls-plate-1', 'Platter Dish 1', 'rightLowerShelf', 1.56, lowerShelfY, 0.28)
+  add('plate', 'rls-plate-2', 'Platter Dish 2', 'rightLowerShelf', 1.56, lowerShelfY + 0.015, 0.28)
+  add('plate', 'rls-plate-3', 'Platter Dish 3', 'rightLowerShelf', 1.56, lowerShelfY + 0.030, 0.28)
+  add('glassJar', 'rls-jar-1', 'Pasta Storage Jar', 'rightLowerShelf', 1.98, lowerShelfY, 0.28)
 
   // 3. BEHIND UPPER DOOR 1 (Mustard glass frame: top jars, middle crock & white jug, bottom plate stack)
   const bay1X = -0.475
@@ -2106,9 +2389,12 @@ export function createKitchenPropsAndPlants(
     effectsGroup,
     createExtraItem: (kind, id) => {
       const labelMap: Record<string, string> = {
-        plate: 'Extra Plate',
-        mug: 'Extra Mug',
-        glassJar: 'Extra Dry Jar',
+        plate: 'Glazed Stoneware Plate',
+        mug: 'Striped Ceramic Mug',
+        copperSaucepan: 'Hammered Copper Saucepan',
+        cookingPot: 'French Enamel Stockpot',
+        fryingPan: 'Cast-Iron Skillet',
+        glassJar: 'Apothecary Dry Jar',
         lemonCeramic: 'Ceramic Lemon',
         whiteGrassPot: 'Meadow Daisy & Grass Pot',
         floralPitcher: 'Sunflower & Lavender Vase',

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import layoutData from './data/layout.json'
 
 export type LightMood = 'day' | 'evening' | 'night'
-export type CameraViewId = 'photo' | 'room' | 'sink' | 'upper' | 'undersink' | 'drawers' | 'artwork'
+export type CameraViewId = 'photo' | 'room' | 'stove' | 'sink' | 'upper' | 'undersink' | 'drawers' | 'artwork'
 export type QualityTier = 'high' | 'low'
 
 export interface SavedItemState {
@@ -22,6 +22,8 @@ export interface KitchenState {
   lightMood: LightMood
   pendantLight: boolean
   underCabinetLight: boolean
+  burnerLeft: boolean
+  burnerRight: boolean
   tapFlow: number // 0..1
   waterTemp: number // 0 (cold) .. 1 (hot)
   stopperIn: boolean
@@ -86,6 +88,8 @@ export function getDefaultState(): KitchenState {
     lightMood: 'day',
     pendantLight: false,
     underCabinetLight: false,
+    burnerLeft: false,
+    burnerRight: false,
     tapFlow: 0,
     waterTemp: 0.35,
     stopperIn: false,
@@ -105,7 +109,7 @@ export function loadSavedState(): KitchenState {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return d
     const p = JSON.parse(raw) as Partial<KitchenState>
-    const validViews: CameraViewId[] = ['photo', 'room', 'sink', 'upper', 'undersink', 'drawers', 'artwork']
+    const validViews: CameraViewId[] = ['photo', 'room', 'stove', 'sink', 'upper', 'undersink', 'drawers', 'artwork']
     const openAmounts = getDefaultOpenAmounts()
     if (p.openAmounts && typeof p.openAmounts === 'object') {
       for (const k of Object.keys(openAmounts)) {
@@ -119,6 +123,8 @@ export function loadSavedState(): KitchenState {
       lightMood: p.lightMood === 'evening' || p.lightMood === 'night' ? p.lightMood : 'day',
       pendantLight: typeof p.pendantLight === 'boolean' ? p.pendantLight : d.pendantLight,
       underCabinetLight: typeof p.underCabinetLight === 'boolean' ? p.underCabinetLight : d.underCabinetLight,
+      burnerLeft: typeof p.burnerLeft === 'boolean' ? p.burnerLeft : d.burnerLeft,
+      burnerRight: typeof p.burnerRight === 'boolean' ? p.burnerRight : d.burnerRight,
       tapFlow: typeof p.tapFlow === 'number' && Number.isFinite(p.tapFlow) ? THREE.MathUtils.clamp(p.tapFlow, 0, 1) : 0,
       waterTemp:
         typeof p.waterTemp === 'number' && Number.isFinite(p.waterTemp)

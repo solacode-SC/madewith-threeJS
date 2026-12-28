@@ -20,11 +20,21 @@ export class KitchenAudio {
   private waterGain: GainNode | null = null
   private waterSplashGain: GainNode | null = null
 
+  // Continuous gas flame hiss & boiling water murmur synth nodes
+  private stoveSrc: AudioBufferSourceNode | null = null
+  private flameFilter: BiquadFilterNode | null = null
+  private flameGain: GainNode | null = null
+  private boilFilter: BiquadFilterNode | null = null
+  private boilGain: GainNode | null = null
+  private lastBubblePopMs = 0
+
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v))
-    if (this.volume <= 0.001 && this.waterGain && this.ctx) {
-      this.waterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05)
+    if (this.volume <= 0.001 && this.ctx) {
+      if (this.waterGain) this.waterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05)
       this.waterSplashGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05)
+      this.flameGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05)
+      this.boilGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05)
     }
   }
 
@@ -282,6 +292,138 @@ export class KitchenAudio {
     this.waterSplashGain!.gain.setTargetAtTime((0.01 + flow * 0.075) * this.volume, now, 0.07)
   }
 
+  /** Crisp piezo spark click + soft warm gas whoosh when lighting or shutting off a burner */
+  playGasIgnite(igniteOn: boolean): void {
+    const ctx = this.ensure()
+    if (!ctx || !this.noiseBuf) return
+    const now = ctx.currentTime
+
+    // Brass knob mechanical click
+    const click = ctx.createOscillator()
+    click.type = 'triangle'
+    click.frequency.setValueAtTime(igniteOn ? 1150 : 680, now)
+    click.frequency.exponentialRampToValueAtTime(240, now + 0.032)
+    const cg = ctx.createGain()
+    cg.gain.setValueAtTime(0.0001, now)
+    cg.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.14 * this.volume), now + 0.003)
+    cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.04)
+    click.connect(cg).connect(ctx.destination)
+    click.start(now)
+    click.stop(now + 0.045)
+
+    if (!igniteOn) return
+
+    // Double piezo spark tick + soft low gas ignition whoosh
+    for (const off of [0.045, 0.105]) {
+      const sp = ctx.createOscillator()
+      sp.type = 'square'
+      sp.frequency.setValueAtTime(3100, now + off)
+      sp.frequency.exponentialRampToValueAtTime(1400, now + off + 0.015)
+      const sg = ctx.createGain()
+      sg.gain.setValueAtTime(0.0001, now + off)
+      sg.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.075 * this.volume), now + off + 0.002)
+      sg.gain.exponentialRampToValueAtTime(0.0001, now + off + 0.018)
+      sp.connect(sg).connect(ctx.destination)
+      sp.start(now + off)
+      sp.stop(now + off + 0.022)
+    }
+
+    const whoosh = ctx.createBufferSource()
+    whoosh.buffer = this.noiseBuf
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(620, now + 0.11)
+    lp.frequency.exponentialRampToValueAtTime(220, now + 0.42)
+    const wg = ctx.createGain()
+    wg.gain.setValueAtTime(0.0001, now + 0.10)
+    wg.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.16 * this.volume), now + 0.15)
+    wg.gain.exponentialRampToValueAtTime(0.0001, now + 0.46)
+    whoosh.connect(lp).connect(wg).connect(ctx.destination)
+    whoosh.start(now + 0.10, 0.2, 0.40)
+  }
+
+  /** High-frequency steam sizzle when water hits a hot pan or burner */
+  playSizzle(): void {
+    const ctx = this.ensure()
+    if (!ctx || !this.noiseBuf) return
+    const now = ctx.currentTime
+    const src = ctx.createBufferSource()
+    src.buffer = this.noiseBuf
+    const hp = ctx.createBiquadFilter()
+    hp.type = 'highpass'
+    hp.frequency.setValueAtTime(3200, now)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, now)
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.14 * this.volume), now + 0.03)
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.65)
+    src.connect(hp).connect(g).connect(ctx.destination)
+    src.start(now, Math.random() * 0.6, 0.7)
+  }
+
+  /** Continuous subtle gas-flame hiss & realistic simmering/rolling-boil bubble sound */
+  updateCookingSound(flamePower: number, boilPower: number): void {
+    if ((flamePower <= 0.01 && boilPower <= 0.01) || this.volume <= 0.001) {
+      if (this.ctx) {
+        this.flameGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08)
+        this.boilGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.10)
+      }
+      return
+    }
+    const ctx = this.ensure()
+    if (!ctx || !this.noiseBuf) return
+
+    if (!this.stoveSrc) {
+      this.stoveSrc = ctx.createBufferSource()
+      this.stoveSrc.buffer = this.noiseBuf
+      this.stoveSrc.loop = true
+
+      this.flameFilter = ctx.createBiquadFilter()
+      this.flameFilter.type = 'bandpass'
+      this.flameFilter.frequency.value = 540
+      this.flameFilter.Q.value = 0.7
+
+      this.flameGain = ctx.createGain()
+      this.flameGain.gain.value = 0
+
+      this.boilFilter = ctx.createBiquadFilter()
+      this.boilFilter.type = 'bandpass'
+      this.boilFilter.frequency.value = 1150
+      this.boilFilter.Q.value = 2.4
+
+      this.boilGain = ctx.createGain()
+      this.boilGain.gain.value = 0
+
+      this.stoveSrc.connect(this.flameFilter).connect(this.flameGain).connect(ctx.destination)
+      this.stoveSrc.connect(this.boilFilter).connect(this.boilGain).connect(ctx.destination)
+      this.stoveSrc.start()
+    }
+
+    const now = ctx.currentTime
+    this.flameGain!.gain.setTargetAtTime(flamePower * 0.038 * this.volume, now, 0.09)
+    this.boilFilter!.frequency.setTargetAtTime(780 + boilPower * 720, now, 0.1)
+    this.boilGain!.gain.setTargetAtTime(boilPower * 0.085 * this.volume, now, 0.1)
+
+    // Delicate intermittent water-bubble bloop pops while actively boiling!
+    const nowMs = performance.now()
+    const popGap = 240 - boilPower * 155
+    if (boilPower > 0.25 && nowMs - this.lastBubblePopMs > popGap) {
+      this.lastBubblePopMs = nowMs
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      const f0 = 320 + Math.random() * 340
+      osc.frequency.setValueAtTime(f0, now)
+      osc.frequency.exponentialRampToValueAtTime(f0 * 1.95, now + 0.045)
+      const bg = ctx.createGain()
+      const amp = (0.012 + boilPower * 0.028) * this.volume
+      bg.gain.setValueAtTime(0.0001, now)
+      bg.gain.exponentialRampToValueAtTime(Math.max(0.0002, amp), now + 0.008)
+      bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.055)
+      osc.connect(bg).connect(ctx.destination)
+      osc.start(now)
+      osc.stop(now + 0.06)
+    }
+  }
+
   dispose(): void {
     if (this.waterSrc) {
       try {
@@ -290,6 +432,14 @@ export class KitchenAudio {
         // ignore
       }
       this.waterSrc = null
+    }
+    if (this.stoveSrc) {
+      try {
+        this.stoveSrc.stop()
+      } catch {
+        // ignore
+      }
+      this.stoveSrc = null
     }
     if (this.ctx) {
       void this.ctx.close().catch(() => {})

@@ -78,7 +78,8 @@ export function createItemPlacementSystem(
   propsLib: PropsLibraryHandle,
   waterSys: KitchenWaterHandle,
   audio: KitchenAudio,
-  onPersist: (items: SavedItemState[]) => void
+  onPersist: (items: SavedItemState[]) => void,
+  onHotWaterSplash?: (worldPos: THREE.Vector3) => void
 ): ItemPlacementHandle {
   const worldContainer = new THREE.Group()
   worldContainer.name = 'movable-kitchen-props'
@@ -99,6 +100,9 @@ export function createItemPlacementSystem(
   ]
 
   const zones: SupportZone[] = [
+    // Dedicated cast-iron stove burner grates (y = 0.838 m) on the left counter wing!
+    { id: 'stoveLeft', minX: -2.14, maxX: -1.87, minZ: 0.16, maxZ: 0.45, surfaceY: 0.838, clearHeight: 0.56, parentGroup: worldContainer },
+    { id: 'stoveRight', minX: -1.85, maxX: -1.58, minZ: 0.16, maxZ: 0.45, surfaceY: 0.838, clearHeight: 0.56, parentGroup: worldContainer },
     // Continuous wall-to-wall countertop from left wall (-2.42) to right wall (+2.42)!
     { id: 'counter', minX: -2.42, maxX: 2.42, minZ: 0.026, maxZ: 0.562, surfaceY: 0.81, clearHeight: 0.68, parentGroup: worldContainer },
     { id: 'basin', minX: bb.minX + 0.006, maxX: bb.maxX - 0.006, minZ: bb.minZ + 0.006, maxZ: bb.maxZ - 0.006, surfaceY: bb.floorY + 0.002, clearHeight: 0.36, parentGroup: worldContainer },
@@ -462,19 +466,20 @@ export function createItemPlacementSystem(
     carryPos: THREE.Vector3
     waterTarget: KitchenPropItem | null
   } => {
-    // 1. Carrying a filled vessel directly over any plant pot aims to pour water into it!
+    // 1. Carrying a filled vessel directly over any plant pot OR another fillable dish aims to pour water into it!
     if (item.fillable && item.fillLevel > 0.08) {
       for (const other of propsLib.items) {
-        if (!other.isPlant || other.removed || other === item) continue
+        const canReceive = other.isPlant || (other.fillable && other.fillLevel < 0.96)
+        if (!canReceive || other.removed || other === item) continue
         other.group.getWorldPosition(tmpOtherWorld)
         tmpPlane.setFromNormalAndCoplanarPoint(zVec, tmpOtherWorld)
         if (ray.intersectPlane(tmpPlane, tmpHit)) {
           if (
-            Math.abs(tmpHit.x - tmpOtherWorld.x) < other.radius + 0.06 &&
+            Math.abs(tmpHit.x - tmpOtherWorld.x) < other.radius + 0.055 &&
             tmpHit.y >= tmpOtherWorld.y &&
-            tmpHit.y <= tmpOtherWorld.y + other.height + 0.10
+            tmpHit.y <= tmpOtherWorld.y + other.height + 0.11
           ) {
-            const pPos = new THREE.Vector3(tmpOtherWorld.x + 0.065, tmpOtherWorld.y + other.height + 0.02, tmpOtherWorld.z)
+            const pPos = new THREE.Vector3(tmpOtherWorld.x + 0.065, tmpOtherWorld.y + other.height + 0.03, tmpOtherWorld.z)
             return {
               valid: true,
               zoneId: item.zoneId,
@@ -574,11 +579,37 @@ export function createItemPlacementSystem(
     //    Check BOTH downward horizontal hit (for high/angled camera views) AND counter-depth vertical band (z = 0.28)
     //    so shallow eye-level front camera views track the mouse 1:1 across the entire wall-to-wall counter & into the sink!
     const counterZ = zoneById.get('counter')!
+    const stoveLeftZ = zoneById.get('stoveLeft')!
+    const stoveRightZ = zoneById.get('stoveRight')!
     const basinZ = zoneById.get('basin')!
     const leftLowZ = zoneById.get('leftLowerShelf')!
     const rightLowZ = zoneById.get('rightLowerShelf')!
 
-    // 4a. Horizontal plane hit (exact depth when looking down from Sink/Room/angled views)
+    const checkCounterOrStove = (cx: number, cz: number) => {
+      // Hovering over the 2-burner gas cooktop snaps cookware neatly onto the cast-iron grate centers!
+      if (cx >= -2.18 && cx <= -1.54 && cz >= 0.09 && cz <= 0.53) {
+        const useLeft = cx < -1.86
+        const stZ = useLeft ? stoveLeftZ : stoveRightZ
+        const bx = useLeft ? -2.005 : -1.715
+        const bz = 0.305
+        const snapX = Math.abs(cx - bx) < 0.075 ? bx : cx
+        const snapZ = Math.abs(cz - bz) < 0.085 ? bz : cz
+        const checked = checkPlacementAt(item, stZ, snapX, snapZ)
+        return {
+          ...checked,
+          carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+          waterTarget: null,
+        }
+      }
+      const checked = checkPlacementAt(item, counterZ, cx, cz)
+      return {
+        ...checked,
+        carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+        waterTarget: null,
+      }
+    }
+
+    // 4a. Horizontal plane hit (exact depth when looking down from Sink/Stove/Room/angled views)
     if (ray.direction.y < -0.01) {
       tmpPlane.set(upVec, -(counterZ.surfaceY + grabOffsetY))
       if (ray.intersectPlane(tmpPlane, tmpHit)) {
@@ -593,17 +624,12 @@ export function createItemPlacementSystem(
           }
         }
         if (cx >= counterZ.minX && cx <= counterZ.maxX && cz >= counterZ.minZ && cz <= counterZ.maxZ) {
-          const checked = checkPlacementAt(item, counterZ, cx, cz)
-          return {
-            ...checked,
-            carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
-            waterTarget: null,
-          }
+          return checkCounterOrStove(cx, cz)
         }
       }
     }
 
-    // 4b. Front-view counter, sink & open lower pot-rack shelves corridor (z = 0.28 m): tracks mouse 1:1!
+    // 4b. Front-view counter, stove, sink & open lower pot-rack shelves corridor (z = 0.28 m): tracks mouse 1:1!
     tmpPlane.set(zVec, -0.28)
     if (ray.intersectPlane(tmpPlane, tmpHit)) {
       const vx = tmpHit.x - grabOffsetX
@@ -618,15 +644,10 @@ export function createItemPlacementSystem(
           waterTarget: null,
         }
       }
-      // Across full wall-to-wall stone countertop (-2.42 .. +2.42) -> glide smoothly & up/over dishes!
+      // Across full wall-to-wall stone countertop (-2.42 .. +2.42) & gas stove grates -> glide smoothly & up/over dishes!
       if (vx >= counterZ.minX && vx <= counterZ.maxX && vy >= 0.76 && vy <= 1.24) {
         const targetZ = THREE.MathUtils.clamp(0.28 + (0.92 - vy) * 0.85, counterZ.minZ + 0.02, counterZ.maxZ - 0.02)
-        const checked = checkPlacementAt(item, counterZ, vx, targetZ)
-        return {
-          ...checked,
-          carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
-          waterTarget: null,
-        }
+        return checkCounterOrStove(vx, targetZ)
       }
       // Open left & right lower oak pot-rack shelves underneath the counter wings (y in [0.22, 0.66])!
       if (vx >= leftLowZ.minX && vx <= leftLowZ.maxX && vy >= 0.22 && vy <= 0.66) {
@@ -948,9 +969,25 @@ export function createItemPlacementSystem(
       if (waterPlantTarget && dragItem.fillable && dragItem.fillLevel > 0.08) {
         pushUndo()
         waterPlantTarget.group.getWorldPosition(tmpOtherWorld)
-        spillFromVessel(dragItem, 0.50, tmpOtherWorld.y + waterPlantTarget.height * 0.55, 'plant')
-        propsLib.waterPlant(waterPlantTarget, 0.65)
-        audio.playLeafRustle(true)
+        if (waterPlantTarget.isPlant) {
+          spillFromVessel(dragItem, 0.50, tmpOtherWorld.y + waterPlantTarget.height * 0.55, 'plant')
+          propsLib.waterPlant(waterPlantTarget, 0.65)
+          audio.playLeafRustle(true)
+        } else if (waterPlantTarget.fillable) {
+          // Pour water from held dish/pitcher directly into another dish/pot (with sizzle if hot!)
+          const prevTargetFill = waterPlantTarget.fillLevel
+          const transfer = Math.min(dragItem.fillLevel, Math.max(0.15, 1.0 - prevTargetFill))
+          spillFromVessel(dragItem, transfer, tmpOtherWorld.y + waterPlantTarget.height * 0.65, 'sink')
+          waterPlantTarget.fillLevel = Math.min(1.0, prevTargetFill + transfer)
+          updateWaterVisual(waterPlantTarget)
+          if ((waterPlantTarget.waterTempC ?? 20) > 85 && prevTargetFill < 0.05) {
+            onHotWaterSplash?.(tmpOtherWorld.clone().add(new THREE.Vector3(0, waterPlantTarget.height * 0.6, 0)))
+          }
+          // Cool boiling pot slightly when fresh cool water is poured in
+          if ((waterPlantTarget.waterTempC ?? 20) > 35) {
+            waterPlantTarget.waterTempC = Math.max(25, (waterPlantTarget.waterTempC ?? 20) - transfer * 28)
+          }
+        }
         attachItemToZone(dragItem, dragOrigZone === 'tray' ? 'counter' : dragOrigZone)
         dragItem.zoneId = dragOrigZone
         dragItem.group.position.copy(dragOrigPos)

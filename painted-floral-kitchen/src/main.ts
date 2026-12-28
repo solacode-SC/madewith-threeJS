@@ -4,6 +4,7 @@ import { KitchenAudio } from './audio'
 import { createKitchenCabinetry } from './kitchen/cabinetry'
 import { createItemPlacementSystem } from './kitchen/placement'
 import { createKitchenPropsAndPlants } from './kitchen/propsAndPlants'
+import { createKitchenStove } from './kitchen/stove'
 import { createKitchenWaterSystem } from './kitchen/water'
 import { createKitchenScene } from './scene/scene'
 import { CameraViewId, KitchenStore } from './state'
@@ -73,6 +74,8 @@ async function bootstrap(): Promise<void> {
   const tScene = performance.now()
   const cabinetry = createKitchenCabinetry(surf, highQuality, audio, store.get().openAmounts)
   kitchenScene.scene.add(cabinetry.group)
+  const stove = createKitchenStove(surf)
+  kitchenScene.scene.add(stove.group)
   const tCab = performance.now()
 
   const waterSys = createKitchenWaterSystem(
@@ -93,7 +96,8 @@ async function bootstrap(): Promise<void> {
     propsLib,
     waterSys,
     audio,
-    (serialized) => store.setItems(serialized)
+    (serialized) => store.setItems(serialized),
+    (worldPos) => stove.triggerSizzle(worldPos, audio)
   )
 
   if (store.get().items.length > 0) {
@@ -105,21 +109,27 @@ async function bootstrap(): Promise<void> {
   cabinetry.setStopperIn(store.get().stopperIn)
   cabinetry.setValves(store.get().coldValveOpen, store.get().hotValveOpen)
   cabinetry.setUnderCabinetLight(store.get().underCabinetLight)
+  stove.setBurners(store.get().burnerLeft, store.get().burnerRight)
   kitchenScene.cottageRoom.setPendantLight(store.get().pendantLight)
   kitchenScene.cottageRoom.setWallSwitchVisual(store.get().underCabinetLight)
   kitchenScene.setLightMood(store.get().lightMood, 10, store.get().pendantLight, store.get().underCabinetLight)
 
+  let latestStoveReadout = 'Off · 20°C'
   const refreshUI = () => {
     const sel = placement.getSelectedItem()
     const canPour = Boolean(sel && sel.fillable && sel.fillLevel > 0.03)
+    const tempSuffix =
+      sel && sel.fillable && sel.fillLevel > 0.03 && (sel.waterTempC ?? 20) >= 45
+        ? ` · ${Math.round(sel.waterTempC ?? 20)}°C${(sel.waterTempC ?? 20) >= 92 ? ' Boiling!' : ' Hot'}`
+        : ''
     const label = sel
       ? sel.fillable && sel.fillLevel > 0.03
-        ? `${sel.label} (${Math.round(sel.fillLevel * 100)}% water)`
+        ? `${sel.label} (${Math.round(sel.fillLevel * 100)}% water${tempSuffix})`
         : sel.isPlant
           ? `${sel.label} (${sel.bloomLevel >= 0.96 ? 'Full Bloom ✿' : `${Math.round(sel.bloomLevel * 100)}% bloom`})`
           : sel.label
       : null
-    controlsUI.sync(store.get(), label, placement.canUndo(), placement.canRedo(), canPour)
+    controlsUI.sync(store.get(), label, placement.canUndo(), placement.canRedo(), canPour, latestStoveReadout)
   }
 
   const controlsUI = createKitchenControls(app, store, {
@@ -178,6 +188,9 @@ async function bootstrap(): Promise<void> {
     cabinetry.setStopperIn(s.stopperIn)
     cabinetry.setValves(s.coldValveOpen, s.hotValveOpen)
     cabinetry.setUnderCabinetLight(s.underCabinetLight)
+    stove.setBurners(s.burnerLeft, s.burnerRight)
+    if (changed === 'burnerLeft') audio.playGasIgnite(s.burnerLeft)
+    if (changed === 'burnerRight') audio.playGasIgnite(s.burnerRight)
     kitchenScene.cottageRoom.setPendantLight(s.pendantLight)
     kitchenScene.cottageRoom.setWallSwitchVisual(s.underCabinetLight)
     if (changed === 'quality') {
@@ -266,6 +279,17 @@ async function bootstrap(): Promise<void> {
       audio.playValveClick()
       return
     }
+    // Stove brass control knobs (always clickable even when a pot sits on the burner!)
+    if (raycaster.intersectObject(stove.burnerLeftHit[0], false).length > 0) {
+      controlsUI.dismissHint()
+      store.set('burnerLeft', !store.get().burnerLeft)
+      return
+    }
+    if (raycaster.intersectObject(stove.burnerRightHit[0], false).length > 0) {
+      controlsUI.dismissHint()
+      store.set('burnerRight', !store.get().burnerRight)
+      return
+    }
 
     // 3. Movable Props (checked together with doors/drawers by closest ray distance!)
     const propHits = raycaster.intersectObjects(getAllPropMeshes(), true)
@@ -300,7 +324,20 @@ async function bootstrap(): Promise<void> {
         kitchenScene.controls.enabled = false
         controlsUI.dismissHint()
         dom.style.cursor = 'grabbing'
+        return
       }
+    }
+
+    // Empty gas burner rings are also directly clickable to ignite/extinguish fire!
+    if (raycaster.intersectObject(stove.burnerLeftHit[1], false).length > 0) {
+      controlsUI.dismissHint()
+      store.set('burnerLeft', !store.get().burnerLeft)
+      return
+    }
+    if (raycaster.intersectObject(stove.burnerRightHit[1], false).length > 0) {
+      controlsUI.dismissHint()
+      store.set('burnerRight', !store.get().burnerRight)
+      return
     }
   }
 
@@ -376,6 +413,8 @@ async function bootstrap(): Promise<void> {
             cabinetry.hotValveHit,
             kitchenScene.cottageRoom.pendantHit,
             kitchenScene.cottageRoom.wallSwitchHit,
+            ...stove.burnerLeftHit,
+            ...stove.burnerRightHit,
             ...cabinetry.doorHitMeshes,
           ],
           false
@@ -442,7 +481,24 @@ async function bootstrap(): Promise<void> {
       refreshUI()
       return
     }
+    if (k === '1') {
+      ev.preventDefault()
+      store.set('burnerLeft', !store.get().burnerLeft)
+      return
+    }
+    if (k === '2') {
+      ev.preventDefault()
+      store.set('burnerRight', !store.get().burnerRight)
+      return
+    }
     const low = k.toLowerCase()
+    if (low === 'b') {
+      ev.preventDefault()
+      const anyOn = store.get().burnerLeft || store.get().burnerRight
+      store.set('burnerLeft', !anyOn)
+      store.set('burnerRight', !anyOn)
+      return
+    }
     if (low === 'l') {
       ev.preventDefault()
       store.set('pendantLight', !store.get().pendantLight)
@@ -560,6 +616,7 @@ async function bootstrap(): Promise<void> {
   let elapsed = 0
   let slowFrames = 0
   let autoFallbacked = false
+  let uiThermalTimer = 0
 
   const tick = (nowMs: number) => {
     rafId = requestAnimationFrame(tick)
@@ -585,7 +642,26 @@ async function bootstrap(): Promise<void> {
     kitchenScene.setLightMood(s.lightMood, dt, s.pendantLight, s.underCabinetLight)
     cabinetry.update(dt, (id, val) => store.setOpenAmount(id, val))
     propsLib.updatePlants(elapsed, dt, cabinetry.getUpperOpenFactor())
+    const stoveStatus = stove.update(dt, elapsed, propsLib.items, audio)
     placement.update(dt)
+
+    uiThermalTimer += dt
+    if (uiThermalTimer >= 0.35) {
+      uiThermalTimer = 0
+      const tRound = Math.round(stoveStatus.maxWaterTemp)
+      const nextReadout =
+        stoveStatus.boilingCount > 0
+          ? `Fire ON · ${tRound}°C Boiling!`
+          : stoveStatus.maxWaterTemp >= 48
+            ? `${stoveStatus.anyLit ? 'Fire ON' : 'Cooling'} · ${tRound}°C Simmer`
+            : stoveStatus.anyLit
+              ? `Fire ON · ${tRound}°C`
+              : `Off · ${tRound}°C`
+      if (nextReadout !== latestStoveReadout) {
+        latestStoveReadout = nextReadout
+        refreshUI()
+      }
+    }
 
     // Smooth room walking when no item is selected
     const fwd = (pressedKeys.has('ArrowUp') ? 1 : 0) - (pressedKeys.has('ArrowDown') || pressedKeys.has('s') ? 1 : 0)
@@ -632,6 +708,7 @@ async function bootstrap(): Promise<void> {
       placement.dispose()
       propsLib.dispose()
       waterSys.dispose()
+      stove.dispose()
       cabinetry.dispose()
       surf.dispose()
       audio.dispose()

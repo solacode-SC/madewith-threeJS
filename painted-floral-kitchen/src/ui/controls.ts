@@ -21,7 +21,8 @@ export interface KitchenControlsHandle {
     selectedLabel: string | null,
     canUndo: boolean,
     canRedo: boolean,
-    canPour?: boolean
+    canPour?: boolean,
+    stoveReadout?: string
   ) => void
   dismissHint: () => void
   dispose: () => void
@@ -30,6 +31,7 @@ export interface KitchenControlsHandle {
 const VIEWS: Array<{ id: CameraViewId; label: string }> = [
   { id: 'photo', label: 'Hero' },
   { id: 'room', label: 'Room' },
+  { id: 'stove', label: 'Stove' },
   { id: 'sink', label: 'Sink' },
   { id: 'upper', label: 'Upper' },
   { id: 'undersink', label: 'Under Sink' },
@@ -38,12 +40,12 @@ const VIEWS: Array<{ id: CameraViewId; label: string }> = [
 ]
 
 const EXTRA_ITEMS: Array<{ kind: string; label: string }> = [
+  { kind: 'copperSaucepan', label: '+ Saucepan' },
+  { kind: 'cookingPot', label: '+ Stockpot' },
   { kind: 'plate', label: '+ Plate' },
   { kind: 'mug', label: '+ Mug' },
-  { kind: 'glassJar', label: '+ Jar' },
   { kind: 'whiteGrassPot', label: '+ Daisy Pot' },
   { kind: 'floralPitcher', label: '+ Sunflowers' },
-  { kind: 'terracottaFlowerBox', label: '+ Tulip Box' },
 ]
 
 export function createKitchenControls(
@@ -55,7 +57,7 @@ export function createKitchenControls(
   const hint = document.createElement('button')
   hint.type = 'button'
   hint.className = isCleanCapture ? 'hint-pill is-hidden' : 'hint-pill'
-  hint.textContent = 'Drag items wall-to-wall · Click or water flowers to bloom · WASD walk · L lamp · W water'
+  hint.textContent = 'Click stove knobs (1/2) for fire · Fill pot at sink & boil · Drag dishes · WASD walk · L lamp'
   mount.appendChild(hint)
   const dismissHint = () => hint.classList.add('is-hidden')
   hint.addEventListener('click', dismissHint)
@@ -82,6 +84,14 @@ export function createKitchenControls(
         <div class="row-2">
           <button type="button" class="btn" data-r="open-all">Open All</button>
           <button type="button" class="btn" data-r="close-all">Close All</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-label"><span>Cooking Stove &amp; Fire</span><span class="readout" data-r="stove-val">Off · 20°C</span></div>
+        <div class="row-2">
+          <button type="button" class="btn" data-r="burner-l">Left Fire (1)</button>
+          <button type="button" class="btn" data-r="burner-r">Right Fire (2)</button>
         </div>
       </div>
 
@@ -143,6 +153,9 @@ export function createKitchenControls(
   const q = <T extends HTMLElement>(r: string) => shell.querySelector(`[data-r="${r}"]`) as T
   const toggleBtn = q<HTMLButtonElement>('toggle')
   const selEl = q<HTMLElement>('sel')
+  const stoveVal = q<HTMLElement>('stove-val')
+  const burnerLBtn = q<HTMLButtonElement>('burner-l')
+  const burnerRBtn = q<HTMLButtonElement>('burner-r')
   const flowInput = q<HTMLInputElement>('flow')
   const flowVal = q<HTMLElement>('flow-val')
   const tempInput = q<HTMLInputElement>('temp')
@@ -178,6 +191,15 @@ export function createKitchenControls(
     cb.onOpenAll()
   })
   q('close-all').addEventListener('click', () => cb.onCloseAll())
+
+  burnerLBtn.addEventListener('click', () => {
+    dismissHint()
+    store.set('burnerLeft', !store.get().burnerLeft)
+  })
+  burnerRBtn.addEventListener('click', () => {
+    dismissHint()
+    store.set('burnerRight', !store.get().burnerRight)
+  })
 
   flowInput.addEventListener('input', () => {
     dismissHint()
@@ -252,8 +274,13 @@ export function createKitchenControls(
   q('reset').addEventListener('click', () => cb.onReset())
 
   return {
-    sync: (s, selectedLabel, canUndo, canRedo, canPour = false) => {
-      selEl.textContent = selectedLabel ? `Selected: ${selectedLabel}` : 'Click any door, tap or prop'
+    sync: (s, selectedLabel, canUndo, canRedo, canPour = false, stoveReadout = 'Off · 20°C') => {
+      selEl.textContent = selectedLabel ? `Selected: ${selectedLabel}` : 'Click any door, stove, tap or prop'
+      burnerLBtn.classList.toggle('is-active', s.burnerLeft)
+      burnerRBtn.classList.toggle('is-active', s.burnerRight)
+      burnerLBtn.textContent = s.burnerLeft ? 'Left Fire: ON' : 'Left Fire (1)'
+      burnerRBtn.textContent = s.burnerRight ? 'Right Fire: ON' : 'Right Fire (2)'
+      stoveVal.textContent = stoveReadout
       flowInput.value = String(Math.round(s.tapFlow * 100))
       const noCold = !s.coldValveOpen && s.waterTemp < 0.05
       const noHot = !s.hotValveOpen && s.waterTemp > 0.95
