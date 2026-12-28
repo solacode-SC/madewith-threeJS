@@ -33,7 +33,7 @@ export interface ItemPlacementHandle {
   selectItem: (id: string | null) => void
   cycleSelection: (dir?: number) => KitchenPropItem | null
   canGrabItem: (item: KitchenPropItem) => boolean
-  beginDrag: (item: KitchenPropItem) => boolean
+  beginDrag: (item: KitchenPropItem, grabWorldPoint?: THREE.Vector3) => boolean
   updateDragRay: (ray: THREE.Ray) => void
   rotateDragging: (deltaRad: number) => void
   nudgeSelected: (dx: number, dz: number) => void
@@ -55,11 +55,6 @@ export interface ItemPlacementHandle {
   dispose: () => void
 }
 
-/**
- * Computes exact rotated horizontal half-extents (hx, hz) for any prop so rectangular items
- * (wooden tray, cutting board, skillet, cutlery divider) collide accurately without ever passing
- * through walls, shelves, faucets, pipes, or neighboring props!
- */
 function getItemHalfExtents(item: KitchenPropItem): { hx: number; hz: number } {
   const c = Math.abs(Math.cos(item.group.rotation.y))
   const s = Math.abs(Math.sin(item.group.rotation.y))
@@ -70,9 +65,12 @@ function getItemHalfExtents(item: KitchenPropItem): { hx: number; hz: number } {
 }
 
 /**
- * Full 3D kitchen item placement, strict rotated-AABB collision, fixed-fixture obstacle blocking
- * (faucet, U-trap pipes, cabinet walls, closed doors), tray carrying, plate/bowl stacking,
- * real water slosh/drop spill physics, pouring animation, puddle wiping, and Undo/Redo.
+ * Full 3D kitchen item placement with:
+ * - 1:1 mouse-sticky hand carrying (follows mouse smoothly everywhere, never freezes or jumps upward!)
+ * - Automatic lift-over clearance so dragged dishes rise UP & OVER other dishes, plants & faucet (zero clipping!)
+ * - Open-only zone targeting (closed doors/drawers never hijack rays; front-aperture targeting for open shelves)
+ * - Strict rotated 3D AABB + fixed-fixture obstacle collision (faucet, U-trap, walls, closed doors)
+ * - Real water slosh/drop spill physics, pouring animation, puddle wiping, and Undo/Redo
  */
 export function createItemPlacementSystem(
   scene: THREE.Scene,
@@ -92,25 +90,21 @@ export function createItemPlacementSystem(
   const shelf1Y = ub.shelfYs[0] + 0.008
   const shelf2Y = ub.shelfYs[1] + 0.008
 
-  // Solid fixed-fixture obstacle colliders (items can NEVER pass through faucet or under-sink plumbing!)
+  // Solid fixed-fixture obstacle colliders (items never clip into brass faucet or under-sink plumbing!)
   const fixedObstacles: ObstacleBox[] = [
-    // Brass faucet base & riser behind sink
-    { minX: 0.295, maxX: 0.395, minY: 0.80, maxY: 1.19, minZ: 0.045, maxZ: 0.145 },
-    // Under-sink chrome U-trap & drain pipe
+    { minX: 0.295, maxX: 0.395, minY: 0.80, maxY: 1.19, minZ: 0.045, maxZ: 0.155 },
     { minX: 0.285, maxX: 0.375, minY: 0.36, maxY: 0.65, minZ: 0.02, maxZ: 0.33 },
-    // Under-sink hot & cold shut-off valve bodies
     { minX: 0.18, maxX: 0.26, minY: 0.28, maxY: 0.42, minZ: 0.01, maxZ: 0.09 },
     { minX: 0.41, maxX: 0.49, minY: 0.28, maxY: 0.42, minZ: 0.01, maxZ: 0.09 },
   ]
 
-  // Exact physical support zones with strict wall boundaries & headroom clearances
   const zones: SupportZone[] = [
     { id: 'counter', minX: -0.69, maxX: 0.71, minZ: 0.026, maxZ: 0.56, surfaceY: 0.81, clearHeight: 0.42, parentGroup: worldContainer },
     { id: 'basin', minX: bb.minX + 0.006, maxX: bb.maxX - 0.006, minZ: bb.minZ + 0.006, maxZ: bb.maxZ - 0.006, surfaceY: bb.floorY + 0.002, clearHeight: 0.36, parentGroup: worldContainer },
     { id: 'cabinetTop', minX: ub.minX + 0.025, maxX: ub.maxX - 0.025, minZ: 0.025, maxZ: ub.depth - 0.01, surfaceY: ub.maxY + 0.018, clearHeight: 0.58, parentGroup: worldContainer },
     { id: 'floor', minX: -1.65, maxX: 1.65, minZ: 0.64, maxZ: 2.05, surfaceY: 0.0, clearHeight: 1.8, parentGroup: worldContainer },
 
-    // Upper cabinet shelves (4 bays × 3 levels) — require their door to be open to drag in/out!
+    // Upper cabinet shelves (4 bays × 3 levels)
     { id: 'upper1_bot', minX: -0.61, maxX: -0.34, minZ: 0.025, maxZ: 0.275, surfaceY: shelfBotY, clearHeight: 0.21, requiredOpenId: 'upper1', parentGroup: worldContainer },
     { id: 'upper1_mid', minX: -0.61, maxX: -0.34, minZ: 0.025, maxZ: 0.275, surfaceY: shelf1Y, clearHeight: 0.20, requiredOpenId: 'upper1', parentGroup: worldContainer },
     { id: 'upper1_top', minX: -0.61, maxX: -0.34, minZ: 0.025, maxZ: 0.275, surfaceY: shelf2Y, clearHeight: 0.23, requiredOpenId: 'upper1', parentGroup: worldContainer },
@@ -133,7 +127,6 @@ export function createItemPlacementSystem(
     { id: 'undersink', minX: 0.05, maxX: 0.65, minZ: 0.04, maxZ: 0.51, surfaceY: 0.107, clearHeight: 0.38, requiredOpenId: 'doorCL', parentGroup: worldContainer },
   ]
 
-  // All 5 wooden drawer floor zones (parented directly to drawer contentsGroup)
   for (const drId of ['drawerA', 'drawerB1', 'drawerB2', 'drawerB3', 'drawerC']) {
     const el = cabinetry.articulated.get(drId)
     if (el?.contentsGroup) {
@@ -154,9 +147,12 @@ export function createItemPlacementSystem(
     }
   }
 
+  const zoneById = new Map<string, SupportZone>(zones.map((z) => [z.id, z]))
+  const interiorZones = zones.filter((z) => Boolean(z.requiredOpenId))
+
   const attachItemToZone = (item: KitchenPropItem, zoneId: string) => {
     item.zoneId = zoneId
-    const z = zones.find((zz) => zz.id === (zoneId === 'tray' ? 'counter' : zoneId))
+    const z = zoneById.get(zoneId === 'tray' ? 'counter' : zoneId)
     const targetParent = z?.parentGroup ?? worldContainer
     if (item.group.parent !== targetParent) {
       targetParent.add(item.group)
@@ -186,7 +182,7 @@ export function createItemPlacementSystem(
   const ghostMat = new THREE.MeshBasicMaterial({
     color: '#4ad47a',
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.78,
     depthWrite: false,
     side: THREE.DoubleSide,
   })
@@ -199,9 +195,13 @@ export function createItemPlacementSystem(
   const dragOrigPos = new THREE.Vector3()
   let dragOrigRotY = 0
   let dragOrigZone = ''
+  let grabOffsetX = 0
+  let grabOffsetY = 0.05
   let dragValid = false
   let dragTargetZoneId = 'counter'
   const dragTargetPos = new THREE.Vector3()
+  const dragVisualTarget = new THREE.Vector3()
+  let dragTiltTarget = 0
   let waterPlantTarget: KitchenPropItem | null = null
   let pourSinkTarget = false
   let dragTrayChildrenOrig: Array<{ item: KitchenPropItem; offset: THREE.Vector3 }> = []
@@ -210,7 +210,6 @@ export function createItemPlacementSystem(
   let dragSpeedAccum = 0
   let extraCounter = 1
 
-  // Active smooth tilt-pour animation state (when user clicks Pour or presses F on a filled cup!)
   let pourAnim: {
     item: KitchenPropItem
     time: number
@@ -229,6 +228,8 @@ export function createItemPlacementSystem(
   const tmpHit = new THREE.Vector3()
   const tmpLocalHit = new THREE.Vector3()
   const tmpRimWorld = new THREE.Vector3()
+  const upVec = new THREE.Vector3(0, 1, 0)
+  const zVec = new THREE.Vector3(0, 0, 1)
 
   const serializeItems = (): SavedItemState[] =>
     propsLib.items.map((it) => ({
@@ -291,18 +292,52 @@ export function createItemPlacementSystem(
 
   const canGrabItem = (item: KitchenPropItem): boolean => {
     const zId = item.zoneId === 'tray' ? 'counter' : item.zoneId
-    const z = zones.find((zz) => zz.id === zId)
+    const z = zoneById.get(zId)
     return z ? isZoneOpen(z) : true
   }
 
-  const overlapsObstacle = (wx: number, wy: number, wz: number, hx: number, hz: number, h: number): boolean => {
+  /**
+   * Computes highest blocking topY at (wx, wz) across fixed fixtures & other props on the same level,
+   * so while dragging the item naturally lifts UP & OVER obstacles instead of ever passing through them!
+   */
+  const computeOverObstacleY = (
+    item: KitchenPropItem,
+    wx: number,
+    baseY: number,
+    wz: number
+  ): { blocked: boolean; clearTopY: number } => {
+    const { hx, hz } = getItemHalfExtents(item)
+    let blocked = false
+    let clearTopY = baseY
+
     for (const ob of fixedObstacles) {
-      const ox = wx - hx < ob.maxX && wx + hx > ob.minX
-      const oz = wz - hz < ob.maxZ && wz + hz > ob.minZ
-      const oy = wy < ob.maxY && wy + h > ob.minY
-      if (ox && oz && oy) return true
+      const ox = wx - hx < ob.maxX + 0.006 && wx + hx > ob.minX - 0.006
+      const oz = wz - hz < ob.maxZ + 0.006 && wz + hz > ob.minZ - 0.006
+      const oy = baseY < ob.maxY && baseY + item.height > ob.minY
+      if (ox && oz && oy) {
+        blocked = true
+        clearTopY = Math.max(clearTopY, ob.maxY)
+      }
     }
-    return false
+
+    for (const other of propsLib.items) {
+      if (other === item || other.removed) continue
+      if (item.isTray && other.zoneId === 'tray') continue
+      other.group.getWorldPosition(tmpOtherWorld)
+      const { hx: ohx, hz: ohz } = getItemHalfExtents(other)
+      const pad = 0.006
+      const dx = Math.abs(wx - tmpOtherWorld.x)
+      const dz = Math.abs(wz - tmpOtherWorld.z)
+      if (dx < hx + ohx + pad && dz < hz + ohz + pad) {
+        const otherTop = tmpOtherWorld.y + other.height
+        if (baseY < otherTop - 0.006 && baseY + item.height > tmpOtherWorld.y + 0.006) {
+          blocked = true
+          clearTopY = Math.max(clearTopY, otherTop)
+        }
+      }
+    }
+
+    return { blocked, clearTopY }
   }
 
   const checkPlacementAt = (
@@ -310,9 +345,8 @@ export function createItemPlacementSystem(
     z: SupportZone,
     rawX: number,
     rawZ: number
-  ): { valid: boolean; zoneId: string; localPos: THREE.Vector3; worldPos: THREE.Vector3 } => {
+  ): { valid: boolean; zoneId: string; localPos: THREE.Vector3; worldPos: THREE.Vector3; carryY: number } => {
     const { hx, hz } = getItemHalfExtents(item)
-    // Strictly clamp inward by item's rotated half-extents so ZERO edges ever poke through cabinet walls or off ledges!
     const minValidX = z.minX + hx
     const maxValidX = z.maxX - hx
     const minValidZ = z.minZ + hz
@@ -341,17 +375,11 @@ export function createItemPlacementSystem(
       valid = false
     }
 
-    // Reject intersection with fixed fixtures (brass faucet riser, under-sink U-trap & valves!)
-    if (valid && overlapsObstacle(worldPos.x, worldPos.y, worldPos.z, hx, hz, item.height)) {
-      valid = false
-    }
-
-    // Check stacking & strict 3D AABB separation against all other props!
-    if (valid) {
+    // Check clean flat-top stacking (tray, plates, tea tins, linen) first
+    if (valid && !z.isLocalSpace) {
       for (const other of propsLib.items) {
         if (other === item || other.removed) continue
         if (item.isTray && other.zoneId === 'tray') continue
-
         const otherZone = other.zoneId === 'tray' ? 'counter' : other.zoneId
         if (otherZone !== z.id) continue
 
@@ -360,11 +388,9 @@ export function createItemPlacementSystem(
         const dx = Math.abs(worldPos.x - tmpOtherWorld.x)
         const dz = Math.abs(worldPos.z - tmpOtherWorld.z)
 
-        // Clean stacking onto flat-topped items (carved wooden tray, plates, tea tins, folded linen!)
         if (
           other.flatTopY !== undefined &&
           !item.isTray &&
-          !z.isLocalSpace &&
           dx <= Math.max(0.01, ohx - hx * 0.72) &&
           dz <= Math.max(0.01, ohz - hz * 0.72)
         ) {
@@ -373,99 +399,243 @@ export function createItemPlacementSystem(
             targetY = Math.max(targetY, stackY)
             worldPos.y = targetY
             if (other.isTray) targetZoneId = 'tray'
-            continue
           }
-        }
-
-        // Strict 3D AABB overlap check (with 4 mm physical air margin so nothing ever clips!)
-        const pad = 0.004
-        const xOverlap = dx < hx + ohx + pad
-        const zOverlap = dz < hz + ohz + pad
-        const yOverlap = worldPos.y < tmpOtherWorld.y + other.height - 0.006 && worldPos.y + item.height > tmpOtherWorld.y + 0.006
-        if (xOverlap && zOverlap && yOverlap) {
-          valid = false
-          break
         }
       }
     }
 
-    // If dragging the wooden tray itself, also verify none of its carried children collide with neighbors/faucet!
+    // Check collisions against fixtures & neighboring props; compute lift-over carry height!
+    const obs = computeOverObstacleY(item, worldPos.x, worldPos.y, worldPos.z)
+    if (obs.blocked) valid = false
+
+    // Also verify tray children don't collide when carrying the wooden tray
     if (valid && item.isTray) {
       for (const ch of dragTrayChildrenOrig) {
         const cx = worldPos.x + ch.offset.x
         const cy = worldPos.y + ch.offset.y
         const cz = worldPos.z + ch.offset.z
-        const { hx: chx, hz: chz } = getItemHalfExtents(ch.item)
-        if (overlapsObstacle(cx, cy, cz, chx, chz, ch.item.height)) {
+        const chObs = computeOverObstacleY(ch.item, cx, cy, cz)
+        if (chObs.blocked) {
           valid = false
           break
         }
       }
     }
 
+    // Visual carry Y: float gently 1.8 cm above clear surface, OR lift UP & OVER any obstacle so zero clipping occurs!
+    const carryY = obs.blocked
+      ? Math.min(z.surfaceY + z.clearHeight - item.height + 0.14, obs.clearTopY + 0.022)
+      : worldPos.y + 0.018
+
     const localPos = z.isLocalSpace ? new THREE.Vector3(lx, 0, lz) : new THREE.Vector3(worldPos.x, targetY, worldPos.z)
-    return { valid, zoneId: targetZoneId, localPos, worldPos }
+    return { valid, zoneId: targetZoneId, localPos, worldPos, carryY }
   }
 
+  /**
+   * Mouse-sticky 3D ray targeting:
+   * 1. Filled vessel over a plant pot -> water hover pose!
+   * 2. Open interior bay (open shelf or open drawer) hit via its visible front aperture or floor plane!
+   * 3. Sink basin cutout (hits basin floor cleanly when cursor is over the sink opening!)
+   * 4. Stone countertop (when ray angles down onto counter surface)
+   * 5. Upper cabinet top (only when cursor is aimed up at the top rim band y >= 1.98!)
+   * 6. Plank floor (when ray hits floor in front of cabinet)
+   * 7. Mid-air free carry plane (z = 0.64, cleanly in front of closed cabinets!) -> item ALWAYS sticks to mouse!
+   */
   const evaluateDropCandidate = (
     item: KitchenPropItem,
     ray: THREE.Ray
-  ): { valid: boolean; zoneId: string; localPos: THREE.Vector3; worldPos: THREE.Vector3; waterTarget: KitchenPropItem | null } => {
-    // 1. Carrying a filled vessel over any plant pot aims to water it!
+  ): {
+    valid: boolean
+    zoneId: string
+    localPos: THREE.Vector3
+    worldPos: THREE.Vector3
+    carryPos: THREE.Vector3
+    waterTarget: KitchenPropItem | null
+  } => {
+    // 1. Carrying a filled vessel directly over any plant pot aims to pour water into it!
     if (item.fillable && item.fillLevel > 0.08) {
       for (const other of propsLib.items) {
         if (!other.isPlant || other.removed || other === item) continue
         other.group.getWorldPosition(tmpOtherWorld)
-        tmpPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), tmpOtherWorld.clone().setY(tmpOtherWorld.y + other.height * 0.65))
+        tmpPlane.setFromNormalAndCoplanarPoint(zVec, tmpOtherWorld)
         if (ray.intersectPlane(tmpPlane, tmpHit)) {
-          if (Math.hypot(tmpHit.x - tmpOtherWorld.x, tmpHit.z - tmpOtherWorld.z) < other.radius + 0.065) {
-            const pPos = new THREE.Vector3(tmpOtherWorld.x + 0.065, tmpOtherWorld.y + other.height + 0.035, tmpOtherWorld.z)
-            return { valid: true, zoneId: item.zoneId, localPos: pPos, worldPos: pPos.clone(), waterTarget: other }
+          if (
+            Math.abs(tmpHit.x - tmpOtherWorld.x) < other.radius + 0.06 &&
+            tmpHit.y >= tmpOtherWorld.y &&
+            tmpHit.y <= tmpOtherWorld.y + other.height + 0.10
+          ) {
+            const pPos = new THREE.Vector3(tmpOtherWorld.x + 0.065, tmpOtherWorld.y + other.height + 0.02, tmpOtherWorld.z)
+            return {
+              valid: true,
+              zoneId: item.zoneId,
+              localPos: pPos,
+              worldPos: tmpOtherWorld.clone().setY(tmpOtherWorld.y + 0.004),
+              carryPos: pPos.clone(),
+              waterTarget: other,
+            }
           }
         }
       }
     }
 
-    let bestDist = Infinity
-    let bestResult: { valid: boolean; zoneId: string; localPos: THREE.Vector3; worldPos: THREE.Vector3; waterTarget: null } | null = null
-
-    for (const z of zones) {
-      if (z.isLocalSpace) z.parentGroup.getWorldPosition(tmpWorldPos)
-      else tmpWorldPos.set(0, z.surfaceY, 0)
-      const planeY = z.isLocalSpace ? tmpWorldPos.y : z.surfaceY
-      tmpPlane.set(new THREE.Vector3(0, 1, 0), -planeY)
-      if (!ray.intersectPlane(tmpPlane, tmpHit)) continue
-
-      const dist = ray.origin.distanceTo(tmpHit)
-      if (dist > 8 || dist >= bestDist) continue
-
-      let lx = tmpHit.x
-      let lz = tmpHit.z
+    // 2. Check ONLY OPEN interior zones (open upper shelves, open base shelves, open drawers) via their front opening!
+    let bestOpenDist = Infinity
+    let bestOpenHit: { z: SupportZone; lx: number; lz: number } | null = null
+    for (const z of interiorZones) {
+      if (!isZoneOpen(z)) continue
       if (z.isLocalSpace) {
-        tmpLocalHit.copy(tmpHit)
-        z.parentGroup.worldToLocal(tmpLocalHit)
-        lx = tmpLocalHit.x
-        lz = tmpLocalHit.z
+        // Open drawer: intersect its horizontal bottom plane in world space
+        z.parentGroup.getWorldPosition(tmpWorldPos)
+        tmpPlane.set(upVec, -tmpWorldPos.y)
+        if (ray.direction.y < -0.02 && ray.intersectPlane(tmpPlane, tmpHit)) {
+          tmpLocalHit.copy(tmpHit)
+          z.parentGroup.worldToLocal(tmpLocalHit)
+          if (tmpLocalHit.x >= z.minX && tmpLocalHit.x <= z.maxX && tmpLocalHit.z >= z.minZ && tmpLocalHit.z <= z.maxZ) {
+            const d = ray.origin.distanceTo(tmpHit)
+            if (d < bestOpenDist) {
+              bestOpenDist = d
+              bestOpenHit = { z, lx: tmpLocalHit.x, lz: tmpLocalHit.z }
+            }
+          }
+        }
+      } else {
+        // Open shelf bay: test front aperture vertical plane (z = z.maxZ) so upper shelves work even above eye height!
+        tmpPlane.set(zVec, -z.maxZ)
+        if (ray.intersectPlane(tmpPlane, tmpHit)) {
+          if (
+            tmpHit.x >= z.minX &&
+            tmpHit.x <= z.maxX &&
+            tmpHit.y >= z.surfaceY - 0.01 &&
+            tmpHit.y <= z.surfaceY + z.clearHeight
+          ) {
+            const d = ray.origin.distanceTo(tmpHit)
+            if (d < bestOpenDist) {
+              bestOpenDist = d
+              // Place neatly mid-depth inside the open shelf bay
+              const midZ = (z.minZ + z.maxZ) * 0.52
+              bestOpenHit = { z, lx: tmpHit.x, lz: midZ }
+            }
+          }
+        }
       }
-
-      if (lx < z.minX || lx > z.maxX || lz < z.minZ || lz > z.maxZ) continue
-
-      // Redirect clicks over the sink basin hole from counter plane to basin zone!
-      if (z.id === 'counter' && lx > bb.minX - 0.005 && lx < bb.maxX + 0.005 && lz > bb.minZ - 0.005 && lz < bb.maxZ + 0.005) {
-        continue
+    }
+    if (bestOpenHit) {
+      const checked = checkPlacementAt(item, bestOpenHit.z, bestOpenHit.lx, bestOpenHit.lz)
+      return {
+        ...checked,
+        carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+        waterTarget: null,
       }
-
-      const checked = checkPlacementAt(item, z, lx, lz)
-      bestDist = dist
-      bestResult = { ...checked, waterTarget: null }
     }
 
-    if (bestResult) return bestResult
+    // 3. Upper cabinet top (ONLY when cursor aims up at the cabinet crown y in [1.96, 2.38]!)
+    const capTopZ = zoneById.get('cabinetTop')!
+    tmpPlane.set(zVec, -0.16)
+    if (ray.intersectPlane(tmpPlane, tmpHit)) {
+      if (tmpHit.x >= capTopZ.minX && tmpHit.x <= capTopZ.maxX && tmpHit.y >= 1.96 && tmpHit.y <= 2.38) {
+        const checked = checkPlacementAt(item, capTopZ, tmpHit.x, 0.16)
+        return {
+          ...checked,
+          carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+          waterTarget: null,
+        }
+      }
+    }
+
+    // 4. Countertop & Sink Basin:
+    //    Check BOTH downward horizontal hit (for high/angled camera views) AND counter-depth vertical band (z = 0.28)
+    //    so shallow eye-level front camera views track the mouse 1:1 across the entire counter & straight into the sink!
+    const counterZ = zoneById.get('counter')!
+    const basinZ = zoneById.get('basin')!
+
+    // 4a. Horizontal plane hit (exact depth when looking down from Sink/Room/angled views)
+    if (ray.direction.y < -0.01) {
+      tmpPlane.set(upVec, -(counterZ.surfaceY + grabOffsetY))
+      if (ray.intersectPlane(tmpPlane, tmpHit)) {
+        const cx = tmpHit.x - grabOffsetX
+        const cz = tmpHit.z
+        if (cx >= bb.minX - 0.01 && cx <= bb.maxX + 0.01 && cz >= bb.minZ - 0.06 && cz <= bb.maxZ + 0.06) {
+          const checked = checkPlacementAt(item, basinZ, cx, THREE.MathUtils.clamp(cz, basinZ.minZ, basinZ.maxZ))
+          return {
+            ...checked,
+            carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+            waterTarget: null,
+          }
+        }
+        if (cx >= counterZ.minX && cx <= counterZ.maxX && cz >= counterZ.minZ && cz <= counterZ.maxZ) {
+          const checked = checkPlacementAt(item, counterZ, cx, cz)
+          return {
+            ...checked,
+            carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+            waterTarget: null,
+          }
+        }
+      }
+    }
+
+    // 4b. Front-view counter & sink corridor (z = 0.28 m): tracks mouse 1:1 when looking nearly horizontally!
+    tmpPlane.set(zVec, -0.28)
+    if (ray.intersectPlane(tmpPlane, tmpHit)) {
+      const vx = tmpHit.x - grabOffsetX
+      const vy = tmpHit.y
+      // Directly over sink basin opening -> drop straight into the sink under the tap!
+      if (vx >= bb.minX - 0.02 && vx <= bb.maxX + 0.02 && vy >= 0.64 && vy <= 1.05) {
+        const targetZ = THREE.MathUtils.clamp(0.27 + (0.86 - vy) * 0.45, basinZ.minZ + 0.02, basinZ.maxZ - 0.02)
+        const checked = checkPlacementAt(item, basinZ, vx, targetZ)
+        return {
+          ...checked,
+          carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+          waterTarget: null,
+        }
+      }
+      // Across stone countertop left/right of sink -> glide smoothly across counter & up/over dishes!
+      if (vx >= counterZ.minX && vx <= counterZ.maxX && vy >= 0.76 && vy <= 1.08) {
+        const targetZ = THREE.MathUtils.clamp(0.28 + (0.90 - vy) * 0.9, counterZ.minZ + 0.02, counterZ.maxZ - 0.02)
+        const checked = checkPlacementAt(item, counterZ, vx, targetZ)
+        return {
+          ...checked,
+          carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+          waterTarget: null,
+        }
+      }
+    }
+
+    // 5. Plank floor in front of cabinet (y = 0 + grabOffsetY)
+    if (ray.direction.y < -0.02) {
+      const floorZ = zoneById.get('floor')!
+      tmpPlane.set(upVec, -grabOffsetY)
+      if (ray.intersectPlane(tmpPlane, tmpHit)) {
+        const fx = tmpHit.x - grabOffsetX
+        const fz = tmpHit.z
+        if (fx >= floorZ.minX && fx <= floorZ.maxX && fz >= floorZ.minZ && fz <= floorZ.maxZ) {
+          const checked = checkPlacementAt(item, floorZ, fx, fz)
+          return {
+            ...checked,
+            carryPos: new THREE.Vector3(checked.worldPos.x, checked.carryY, checked.worldPos.z),
+            waterTarget: null,
+          }
+        }
+      }
+    }
+
+    // 6. Mid-air free carry plane (z = 0.64, cleanly in front of closed doors & counter!)
+    //    Guarantees the item ALWAYS sticks smoothly to your mouse cursor everywhere on screen!
+    const carryPlaneZ = 0.64
+    tmpPlane.set(zVec, -carryPlaneZ)
+    const airPos = new THREE.Vector3(0, 1.1, carryPlaneZ)
+    if (ray.intersectPlane(tmpPlane, tmpHit)) {
+      airPos.set(
+        THREE.MathUtils.clamp(tmpHit.x - grabOffsetX, -1.65, 1.65),
+        THREE.MathUtils.clamp(tmpHit.y - grabOffsetY, 0.08, 2.38),
+        carryPlaneZ
+      )
+    }
     return {
       valid: false,
       zoneId: dragOrigZone,
       localPos: dragOrigPos.clone(),
-      worldPos: dragItem ? dragItem.group.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(),
+      worldPos: new THREE.Vector3(airPos.x, airPos.y > 0.78 ? 0.81 : 0.004, Math.min(0.54, airPos.z)),
+      carryPos: airPos,
       waterTarget: null,
     }
   }
@@ -529,8 +699,7 @@ export function createItemPlacementSystem(
     },
     canGrabItem,
 
-    beginDrag: (item) => {
-      // Real door/drawer logic: cannot pull an item straight through a closed cabinet door or drawer!
+    beginDrag: (item, grabWorldPoint) => {
       if (!canGrabItem(item)) {
         audio.playWoodTap(0.55)
         return false
@@ -541,6 +710,14 @@ export function createItemPlacementSystem(
       dragOrigPos.copy(item.group.position)
       dragOrigRotY = item.group.rotation.y
       dragOrigZone = item.zoneId
+      item.group.getWorldPosition(tmpWorldPos)
+      if (grabWorldPoint) {
+        grabOffsetX = THREE.MathUtils.clamp(grabWorldPoint.x - tmpWorldPos.x, -item.halfX, item.halfX)
+        grabOffsetY = THREE.MathUtils.clamp(grabWorldPoint.y - tmpWorldPos.y, 0.01, Math.max(0.02, item.height))
+      } else {
+        grabOffsetX = 0
+        grabOffsetY = Math.min(0.08, item.height * 0.5)
+      }
       dragValid = true
       dragTargetZoneId = item.zoneId
       dragTargetPos.copy(item.group.position)
@@ -548,6 +725,7 @@ export function createItemPlacementSystem(
       pourSinkTarget = false
       hasPrevDragWorld = false
       dragSpeedAccum = 0
+      dragTiltTarget = 0
       dragTrayChildrenOrig = []
       if (item.isTray) {
         for (const child of propsLib.items) {
@@ -565,6 +743,8 @@ export function createItemPlacementSystem(
         worldContainer.add(item.group)
         item.group.position.copy(tmpWorldPos)
       }
+      dragVisualTarget.copy(item.group.position)
+      dragVisualTarget.y += 0.018
 
       const { hx, hz } = getItemHalfExtents(item)
       ghostMesh.scale.set(Math.max(0.65, hx / 0.05), 1, Math.max(0.65, hz / 0.05))
@@ -582,39 +762,38 @@ export function createItemPlacementSystem(
       waterPlantTarget = res.waterTarget
       pourSinkTarget = Boolean(!res.waterTarget && dragItem.fillable && dragItem.fillLevel > 0.08 && res.zoneId === 'basin')
 
-      const hoverLift = res.waterTarget ? 0.015 : 0.030
-      const nextX = res.worldPos.x
-      const nextY = res.worldPos.y + hoverLift
-      const nextZ = res.worldPos.z
+      dragVisualTarget.copy(res.carryPos)
 
-      // Detect rapid / jerky movement of a full water cup -> water sloshes & drops out onto surface below!
       if (hasPrevDragWorld) {
-        const vx = (nextX - prevDragWorld.x) * 28
-        const vz = (nextZ - prevDragWorld.z) * 28
+        const vx = (res.carryPos.x - prevDragWorld.x) * 26
+        const vz = (res.carryPos.z - prevDragWorld.z) * 26
         const horizSpeed = Math.hypot(vx, vz)
 
-        if (dragItem.fillable && dragItem.fillLevel > 0.35 && horizSpeed > 1.85) {
-          dragSpeedAccum += horizSpeed * 0.028
+        // Rapid movement of a full water cup sloshes & spills water drops out!
+        if (dragItem.fillable && dragItem.fillLevel > 0.35 && horizSpeed > 1.75) {
+          dragSpeedAccum += horizSpeed * 0.032
           if (dragSpeedAccum > 1.0) {
             dragSpeedAccum = 0
             const surfaceY = res.zoneId === 'floor' ? 0.0 : res.zoneId === 'basin' ? bb.floorY : 0.81
             const kind = res.zoneId === 'basin' ? 'sink' : 'puddle'
-            spillFromVessel(dragItem, 0.16, surfaceY, kind, vx * 0.25, vz * 0.25)
+            spillFromVessel(dragItem, 0.16, surfaceY, kind, vx * 0.22, vz * 0.22)
           }
         }
-        // Subtle inertia tilt when moving filled vessels!
         const tiltFromMove = dragItem.fillable && dragItem.fillLevel > 0.05 ? THREE.MathUtils.clamp(-vx * 0.05, -0.22, 0.22) : 0
-        dragItem.group.rotation.z = res.waterTarget || pourSinkTarget ? -0.58 : tiltFromMove
+        dragTiltTarget = res.waterTarget || pourSinkTarget ? -0.58 : tiltFromMove
 
-        // Dragging a linen cloth or scrub brush wipes away wet puddles cleanly!
+        // Wiping spilled puddles with linen cloth or scrub brush
         if (dragItem.isWiper) {
-          waterSys.wipePuddlesNear(nextX, res.worldPos.y, nextZ, Math.max(dragItem.halfX, dragItem.halfZ) + 0.04)
+          waterSys.wipePuddlesNear(res.carryPos.x, res.worldPos.y, res.carryPos.z, Math.max(dragItem.halfX, dragItem.halfZ) + 0.05)
         }
       }
-      prevDragWorld.set(nextX, nextY, nextZ)
+      prevDragWorld.copy(res.carryPos)
       hasPrevDragWorld = true
 
-      dragItem.group.position.set(nextX, nextY, nextZ)
+      // Immediately stick tightly toward cursor (and smoothed each frame in update(dt) for buttery motion!)
+      dragItem.group.position.lerp(dragVisualTarget, 0.72)
+      dragItem.group.rotation.z = THREE.MathUtils.lerp(dragItem.group.rotation.z, dragTiltTarget, 0.45)
+
       if (dragItem.isTray) {
         for (const ch of dragTrayChildrenOrig) {
           ch.item.group.position.copy(dragItem.group.position).add(ch.offset)
@@ -632,10 +811,9 @@ export function createItemPlacementSystem(
       if (!target) return
       const prevRot = target.group.rotation.y
       target.group.rotation.y += deltaRad
-      // If rotating in place (not dragging), verify rotated AABB still fits without intersecting neighbors!
       if (!dragItem) {
         const zId = target.zoneId === 'tray' ? 'counter' : target.zoneId
-        const z = zones.find((zz) => zz.id === zId)
+        const z = zoneById.get(zId)
         if (z) {
           const check = checkPlacementAt(target, z, target.group.position.x, target.group.position.z)
           if (!check.valid) {
@@ -654,11 +832,9 @@ export function createItemPlacementSystem(
       const it = propsLib.items.find((x) => x.id === selectedId && !x.removed)
       if (!it || !canGrabItem(it)) return
       const zId = it.zoneId === 'tray' ? 'counter' : it.zoneId
-      const z = zones.find((zz) => zz.id === zId)
+      const z = zoneById.get(zId)
       if (!z) return
-      const nextX = it.group.position.x + dx
-      const nextZ = it.group.position.z + dz
-      const check = checkPlacementAt(it, z, nextX, nextZ)
+      const check = checkPlacementAt(it, z, it.group.position.x + dx, it.group.position.z + dz)
       if (!check.valid) {
         audio.playWoodTap(0.4)
         return
@@ -677,7 +853,7 @@ export function createItemPlacementSystem(
       }
       if (it.isWiper) {
         it.group.getWorldPosition(tmpWorldPos)
-        waterSys.wipePuddlesNear(tmpWorldPos.x, tmpWorldPos.y, tmpWorldPos.z, it.radius + 0.04)
+        waterSys.wipePuddlesNear(tmpWorldPos.x, tmpWorldPos.y, tmpWorldPos.z, it.radius + 0.05)
       }
       syncSelectionRing()
       onPersist(serializeItems())
@@ -759,11 +935,11 @@ export function createItemPlacementSystem(
         audio.playItemPlace(dragItem.materialSound)
         onPersist(serializeItems())
       } else {
-        // Dropping a full cup onto an INVALID / blocked spot spills splash water where it bumped & snaps back!
+        // Dropping a full cup in mid-air or onto a blocked spot drops water out & returns cleanly!
         if (dragItem.fillable && dragItem.fillLevel > 0.12) {
           dragItem.group.getWorldPosition(tmpWorldPos)
-          const landY = tmpWorldPos.y > 0.75 ? 0.81 : 0.0
-          spillFromVessel(dragItem, Math.min(0.45, dragItem.fillLevel), landY, 'puddle')
+          const landY = tmpWorldPos.z < 0.58 && tmpWorldPos.y > 0.75 ? 0.81 : 0.0
+          spillFromVessel(dragItem, Math.min(0.48, dragItem.fillLevel), landY, 'puddle')
         }
         attachItemToZone(dragItem, dragOrigZone === 'tray' ? 'counter' : dragOrigZone)
         dragItem.zoneId = dragOrigZone
@@ -809,6 +985,19 @@ export function createItemPlacementSystem(
     isDragging: () => dragItem !== null,
 
     update: (dt) => {
+      // Smoothly finish converging held item directly to mouse target every render tick
+      if (dragItem) {
+        const a = Math.min(1, 1 - Math.exp(-26 * dt))
+        dragItem.group.position.lerp(dragVisualTarget, a)
+        dragItem.group.rotation.z = THREE.MathUtils.lerp(dragItem.group.rotation.z, dragTiltTarget, a)
+        if (dragItem.isTray) {
+          for (const ch of dragTrayChildrenOrig) {
+            ch.item.group.position.copy(dragItem.group.position).add(ch.offset)
+          }
+        }
+        syncSelectionRing()
+      }
+
       if (!pourAnim) return
       pourAnim.time += dt
       const u = Math.min(1, pourAnim.time / pourAnim.duration)
@@ -838,8 +1027,7 @@ export function createItemPlacementSystem(
       pushUndo()
       const id = `extra-${kind}-${extraCounter++}-${Date.now().toString(36).slice(-3)}`
       const item = propsLib.createExtraItem(kind, id)
-      const counterZ = zones.find((z) => z.id === 'counter')!
-      // Search clean non-overlapping open counter slots so newly spawned items NEVER clip existing ones!
+      const counterZ = zoneById.get('counter')!
       const candidateSpots: Array<[number, number]> = [
         [-0.02, 0.45],
         [-0.14, 0.46],
@@ -860,8 +1048,7 @@ export function createItemPlacementSystem(
         }
       }
       if (!placed) {
-        // Fallback to clean floor spot in front of counter
-        const floorZ = zones.find((z) => z.id === 'floor')!
+        const floorZ = zoneById.get('floor')!
         const fCheck = checkPlacementAt(item, floorZ, ((extraCounter % 7) - 3) * 0.22, 0.95)
         item.group.position.copy(fCheck.localPos)
         attachItemToZone(item, 'floor')

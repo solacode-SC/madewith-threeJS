@@ -198,6 +198,7 @@ async function bootstrap(): Promise<void> {
   let lastPointerY = 0
   let movedFar = false
   let pendingPropId: string | null = null
+  const pendingGrabPoint = new THREE.Vector3()
 
   const setNdc = (ev: PointerEvent) => {
     const r = dom.getBoundingClientRect()
@@ -272,6 +273,7 @@ async function bootstrap(): Promise<void> {
       if (pid) {
         mode = 'prop'
         pendingPropId = pid
+        pendingGrabPoint.copy(propHits[0].point)
         activePointerId = ev.pointerId
         dom.setPointerCapture(ev.pointerId)
         kitchenScene.controls.enabled = false
@@ -306,7 +308,7 @@ async function bootstrap(): Promise<void> {
       const dy = ev.clientY - lastPointerY
       lastPointerX = ev.clientX
       lastPointerY = ev.clientY
-      if (Math.hypot(ev.clientX - pointerDownX, ev.clientY - pointerDownY) > 7) {
+      if (Math.hypot(ev.clientX - pointerDownX, ev.clientY - pointerDownY) > 4) {
         movedFar = true
       }
 
@@ -337,7 +339,7 @@ async function bootstrap(): Promise<void> {
       if (mode === 'prop') {
         if (movedFar && !placement.isDragging() && pendingPropId) {
           const item = propsLib.items.find((x) => x.id === pendingPropId && !x.removed)
-          if (item) placement.beginDrag(item)
+          if (item) placement.beginDrag(item, pendingGrabPoint)
         }
         if (placement.isDragging()) {
           placement.updateDragRay(raycaster.ray)
