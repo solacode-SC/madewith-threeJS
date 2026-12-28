@@ -194,17 +194,38 @@ export function createKitchenStove(surf: KitchenSurfaceTextures): KitchenStoveHa
     frameParts.push(post)
   }
 
-  // Hanging mini hammered-copper skimmer & wooden tasting spoon on stove rail
-  const spoonStem = new THREE.CylinderGeometry(0.003, 0.0034, 0.16, 8)
-  spoonStem.translate(stoveCX - 0.12, 1.22, 0.044)
-  const spoonBowl = new THREE.SphereGeometry(0.020, 12, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55)
-  spoonBowl.rotateX(Math.PI * 0.15)
-  spoonBowl.translate(stoveCX - 0.12, 1.14, 0.050)
-  const whiskStem = new THREE.CylinderGeometry(0.0032, 0.0036, 0.145, 8)
-  whiskStem.translate(stoveCX + 0.13, 1.225, 0.044)
-  const whiskRing = new THREE.TorusGeometry(0.024, 0.0028, 6, 16)
-  whiskRing.translate(stoveCX + 0.13, 1.14, 0.044)
-  const hangingCopper = mergeAndPush([spoonStem, spoonBowl, whiskStem, whiskRing])
+  // Hanging sculpted copper ladle (hollow cup + curved forged neck) & slotted brass skimmer on stove rail!
+  const spoonHandle = createBevelledBox(0.008, 0.155, 0.0032, 0.001)
+  spoonHandle.translate(stoveCX - 0.13, 1.225, 0.044)
+  const spoonHook = new THREE.TorusGeometry(0.007, 0.0018, 6, 12, Math.PI * 1.4)
+  spoonHook.translate(stoveCX - 0.13, 1.312, 0.044)
+  const spoonBowl = new THREE.SphereGeometry(0.024, 14, 10, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52)
+  spoonBowl.rotateX(Math.PI * 0.42)
+  spoonBowl.translate(stoveCX - 0.13, 1.135, 0.052)
+  const spoonRim = new THREE.TorusGeometry(0.0235, 0.0018, 6, 18)
+  spoonRim.rotateX(Math.PI * 0.08)
+  spoonRim.translate(stoveCX - 0.13, 1.135, 0.052)
+
+  const skimHandle = createBevelledBox(0.0085, 0.145, 0.0032, 0.001)
+  skimHandle.translate(stoveCX + 0.13, 1.228, 0.044)
+  const skimHook = new THREE.TorusGeometry(0.007, 0.0018, 6, 12, Math.PI * 1.4)
+  skimHook.translate(stoveCX + 0.13, 1.312, 0.044)
+  const skimRing = new THREE.TorusGeometry(0.028, 0.0028, 8, 20)
+  skimRing.translate(stoveCX + 0.13, 1.132, 0.045)
+  const skimMeshParts: THREE.BufferGeometry[] = [spoonHandle, spoonHook, spoonBowl, spoonRim, skimHandle, skimHook, skimRing]
+  // Inner concentric skimmer wires for realistic perforated copper skimmer look!
+  for (const r of [0.017, 0.008]) {
+    const ir = new THREE.TorusGeometry(r, 0.0014, 6, 16)
+    ir.translate(stoveCX + 0.13, 1.132, 0.045)
+    skimMeshParts.push(ir)
+  }
+  for (let w = 0; w < 3; w++) {
+    const bar = new THREE.CylinderGeometry(0.0012, 0.0012, 0.054, 6)
+    bar.rotateZ((w / 3) * Math.PI)
+    bar.translate(stoveCX + 0.13, 1.132, 0.045)
+    skimMeshParts.push(bar)
+  }
+  const hangingCopper = mergeAndPush(skimMeshParts)
   const hangingMesh = new THREE.Mesh(hangingCopper, copperShieldMat)
   hangingMesh.castShadow = true
   group.add(hangingMesh)

@@ -100,16 +100,19 @@ export function createKitchenScene(
   const controls = new OrbitControls(camera, renderer.domElement)
   controls.target.copy(initPose.target)
   controls.enableDamping = true
-  controls.dampingFactor = 0.075
+  controls.dampingFactor = 0.08
   controls.enablePan = true
-  controls.panSpeed = 0.58
-  controls.rotateSpeed = 0.65
-  controls.minAzimuthAngle = -Math.PI * 0.44
-  controls.maxAzimuthAngle = Math.PI * 0.44
-  controls.minPolarAngle = 0.18
-  controls.maxPolarAngle = Math.PI * 0.62
-  controls.minDistance = 0.68
-  controls.maxDistance = 5.25
+  controls.screenSpacePanning = true
+  controls.panSpeed = 0.85
+  controls.rotateSpeed = 0.78
+  controls.zoomSpeed = 1.05
+  // Full 360° free room rotation + ceiling-to-floor vertical exploration!
+  controls.minAzimuthAngle = -Infinity
+  controls.maxAzimuthAngle = Infinity
+  controls.minPolarAngle = 0.08
+  controls.maxPolarAngle = Math.PI * 0.88
+  controls.minDistance = 0.28
+  controls.maxDistance = 5.4
   controls.update()
 
   // Moderate PMREM RoomEnvironment for crisp porcelain, glazed tile, glass & brass reflections
@@ -208,12 +211,12 @@ export function createKitchenScene(
   const worldUp = new THREE.Vector3(0, 1, 0)
 
   const clampInsideRoom = () => {
-    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -2.26, 2.26)
-    camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.16, 2.52)
-    camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0.64, 5.18)
-    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -2.18, 2.18)
-    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.12, 2.35)
-    controls.target.z = THREE.MathUtils.clamp(controls.target.z, 0.05, 4.2)
+    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -2.30, 2.30)
+    camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.18, 2.58)
+    camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0.48, 5.22)
+    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -2.40, 2.40)
+    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.05, 2.66)
+    controls.target.z = THREE.MathUtils.clamp(controls.target.z, 0.04, 5.28)
   }
 
   return {
@@ -327,18 +330,26 @@ export function createKitchenScene(
         if (walkForward.lengthSq() > 1e-6) walkForward.normalize()
         else walkForward.set(0, 0, -1)
         walkRight.crossVectors(walkForward, worldUp).normalize()
-        const spd = fast ? 2.1 : 1.25
+        const spd = fast ? 2.5 : 1.55
         walkDelta.set(0, 0, 0).addScaledVector(walkForward, fwd).addScaledVector(walkRight, strafe)
         if (walkDelta.lengthSq() > 1e-6) {
           walkDelta.normalize().multiplyScalar(spd * dt)
-          camera.position.add(walkDelta)
-          controls.target.add(walkDelta)
+          // Clamp displacement against room walls so camera & orbit target move in lockstep without compressing!
+          const nextCamX = THREE.MathUtils.clamp(camera.position.x + walkDelta.x, -2.28, 2.28)
+          const nextCamZ = THREE.MathUtils.clamp(camera.position.z + walkDelta.z, 0.62, 5.18)
+          const actualDx = nextCamX - camera.position.x
+          const actualDz = nextCamZ - camera.position.z
+          camera.position.x = nextCamX
+          camera.position.z = nextCamZ
+          controls.target.x += actualDx
+          controls.target.z += actualDz
         }
       }
       if (yaw !== 0) {
         gliding = false
+        // Rotate look direction smoothly around the camera's own eye position (first-person turn!)
         walkDelta.subVectors(controls.target, camera.position)
-        walkDelta.applyAxisAngle(worldUp, yaw * 1.4 * dt)
+        walkDelta.applyAxisAngle(worldUp, yaw * 1.55 * dt)
         controls.target.copy(camera.position).add(walkDelta)
       }
       clampInsideRoom()

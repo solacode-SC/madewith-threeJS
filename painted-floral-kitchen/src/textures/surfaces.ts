@@ -322,7 +322,7 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   const wallNormal = heightCanvasToNormalTexture(wH, 0.55, true, true)
   wallNormal.repeat.set(3, 2)
 
-  // --- 2. DARK BROWN PLANK FLOOR (#4C382D) ---
+  // --- 2. PROVENÇAL HERRINGBONE FRENCH OAK PARQUET FLOOR (Warm honey-walnut blocks, bevelled grooves, wood grain & knots!) ---
   const flSz = Math.min(384, texSize)
   const fC = document.createElement('canvas')
   const fH = document.createElement('canvas')
@@ -337,36 +337,67 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   const fCi = fc.createImageData(flSz, flSz)
   const fHi = fh.createImageData(flSz, flSz)
   const fRi = fr.createImageData(flSz, flSz)
-  const [fr0, fg0, fb0] = hexToRgb(PALETTE.floor)
-  const planks = 10
-  const pTone = Array.from({ length: planks * 3 }, () => 0.80 + rng() * 0.34)
-  const pShift = Array.from({ length: planks }, () => rng())
-
+  // Rich antique Provençal honey-walnut oak palette
+  const oakBase = [
+    [118, 86, 62],
+    [104, 74, 52],
+    [128, 95, 68],
+    [94, 68, 48],
+    [112, 82, 58],
+    [122, 88, 63],
+  ] as const
+  // 4x4 herringbone tile unit (ratio 3:1 blocks interlocked at 90 degrees!)
+  const gridN = 6
+  const ratio = 3
   for (let y = 0; y < flSz; y++) {
     const v = y / flSz
-    const row = Math.min(planks - 1, Math.floor(v * planks))
-    const ly = (v * planks) % 1
-    const hSeam = ly < 0.024 || ly > 0.976
+    const gy = v * gridN
+    const iy = Math.floor(gy)
+    const fy = gy - iy
     for (let x = 0; x < flSz; x++) {
       const u = x / flSz
-      const su = (u + pShift[row]) % 1
-      const col = Math.floor(su * 2)
-      const lx = (su * 2) % 1
-      const seam = hSeam || lx < 0.009 || lx > 0.991
-      const pid = row * 3 + col
-      const grain = periodicFbm2D(u + pid * 0.17, v, 4, 14, 2, 613 + pid * 13)
-      const shade = seam ? 0.28 : pTone[pid] * (0.74 + grain * 0.44)
+      const gx = u * gridN
+      const ix = Math.floor(gx)
+      const fx = gx - ix
+
+      // Classic interlocking herringbone parity across repeating grid
+      const diag = ((ix + iy) % (ratio * 2) + ratio * 2) % (ratio * 2)
+      const isHoriz = diag < ratio
+      const localU = isHoriz ? (diag + fx) / ratio : (diag - ratio + fy) / ratio
+      const localV = isHoriz ? fy : fx
+      const blockId = isHoriz
+        ? ((iy * 17 + Math.floor((ix - diag) / 1) * 31) & 1023)
+        : ((ix * 23 + Math.floor((iy - (diag - ratio)) / 1) * 19) & 1023)
+
+      // Crisp chamfered bevel groove between herringbone oak staves
+      const edgeU = Math.min(localU, 1 - localU)
+      const edgeV = Math.min(localV, 1 - localV)
+      const seam = edgeU < 0.015 || edgeV < 0.042
+      const bevel = Math.min(1, Math.min(edgeU / 0.032, edgeV / 0.095))
+
+      const pal = oakBase[blockId % oakBase.length]
+      const grain = periodicFbm2D(localU * 0.5 + (blockId % 7) * 0.13, localV * 1.4 + (blockId % 5) * 0.17, 4, 16, 2, 613 + (blockId % 19) * 11)
+      const ring = Math.sin((localV * 14 + grain * 3.8) * Math.PI) * 0.5 + 0.5
+      // Subtle organic wood knot on occasional staves
+      const knotD = Math.hypot((localU - 0.62) * 2.4, localV - 0.45)
+      const knot = (blockId % 5 === 0) && knotD < 0.22 ? (1 - knotD / 0.22) * 0.28 : 0
+
+      const woodTone = 0.80 + grain * 0.26 + ring * 0.12 - knot
+      const shade = seam ? 0.34 : woodTone * (0.86 + bevel * 0.14)
+
       const i = (y * flSz + x) * 4
-      fCi.data[i] = Math.min(255, Math.round(fr0 * shade))
-      fCi.data[i + 1] = Math.min(255, Math.round(fg0 * shade))
-      fCi.data[i + 2] = Math.min(255, Math.round(fb0 * shade))
+      fCi.data[i] = Math.min(255, Math.max(0, Math.round(pal[0] * shade)))
+      fCi.data[i + 1] = Math.min(255, Math.max(0, Math.round(pal[1] * shade)))
+      fCi.data[i + 2] = Math.min(255, Math.max(0, Math.round(pal[2] * shade)))
       fCi.data[i + 3] = 255
-      const hv = seam ? 25 : Math.round(135 + (grain - 0.5) * 34)
+
+      const hv = seam ? 24 : Math.round(115 + bevel * 38 + (grain - 0.5) * 26 + (ring - 0.5) * 14)
       fHi.data[i] = hv
       fHi.data[i + 1] = hv
       fHi.data[i + 2] = hv
       fHi.data[i + 3] = 255
-      const rv = seam ? 235 : Math.round((0.44 + (1 - grain) * 0.16) * 255)
+
+      const rv = seam ? 238 : Math.round((0.36 + (1 - grain) * 0.16 + knot * 0.35) * 255)
       fRi.data[i] = rv
       fRi.data[i + 1] = rv
       fRi.data[i + 2] = rv
@@ -377,11 +408,11 @@ export function generateKitchenSurfaceTextures(texSize: number): KitchenSurfaceT
   fh.putImageData(fHi, 0, 0)
   fr.putImageData(fRi, 0, 0)
   const floorColor = createCanvasTexture(fC, true, THREE.RepeatWrapping, THREE.RepeatWrapping)
-  floorColor.repeat.set(3, 3)
-  const floorNormal = heightCanvasToNormalTexture(fH, 1.3, true, true)
-  floorNormal.repeat.set(3, 3)
+  floorColor.repeat.set(3.5, 3.8)
+  const floorNormal = heightCanvasToNormalTexture(fH, 1.45, true, true)
+  floorNormal.repeat.set(3.5, 3.8)
   const floorRough = createCanvasTexture(fR, false, THREE.RepeatWrapping, THREE.RepeatWrapping)
-  floorRough.repeat.set(3, 3)
+  floorRough.repeat.set(3.5, 3.8)
 
   // --- 3. MOTTLED WARM GREY STONE COUNTER (#A59485) + DYNAMIC WET DARKENING AROUND SINK ---
   const stSz = Math.min(384, texSize)

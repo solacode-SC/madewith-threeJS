@@ -549,12 +549,31 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   rightWall.receiveShadow = true
   group.add(rightWall)
 
-  // Rear wall behind camera (+Z) so reflections/IBL stay closed
+  // Rear wall behind camera (+Z) fully finished for 360° free walking & looking around!
   const frontWallGeo = new THREE.PlaneGeometry(ROOM_W, ROOM_H)
   frontWallGeo.rotateY(Math.PI)
   frontWallGeo.translate(0, ROOM_H * 0.5, ROOM_D)
-  geos.push(frontWallGeo)
-  group.add(new THREE.Mesh(frontWallGeo, wallMat))
+  const rearWain = new THREE.PlaneGeometry(ROOM_W, 1.00)
+  rearWain.rotateY(Math.PI)
+  rearWain.translate(0, 0.50, ROOM_D - 0.006)
+  const rearChair = createBevelledBox(ROOM_W - 0.04, 0.036, 0.024, 0.004)
+  rearChair.translate(0, 1.005, ROOM_D - 0.012)
+  // Paneled Provençal cottage exit door on rear wall (right-of-center) with brass doorknob!
+  const doorCasing = createBevelledBox(0.96, 2.08, 0.040, 0.005)
+  doorCasing.translate(1.15, 1.04, ROOM_D - 0.020)
+  const doorLeaf = createBevelledBox(0.84, 2.00, 0.036, 0.004)
+  doorLeaf.translate(1.15, 1.00, ROOM_D - 0.032)
+  const doorKnob = new THREE.SphereGeometry(0.024, 12, 10)
+  doorKnob.translate(0.82, 0.96, ROOM_D - 0.068)
+  geos.push(frontWallGeo, rearWain, rearChair, doorCasing, doorLeaf, doorKnob)
+  group.add(
+    new THREE.Mesh(frontWallGeo, wallMat),
+    new THREE.Mesh(rearWain, beadboardMat),
+    new THREE.Mesh(rearChair, creamWoodMat),
+    new THREE.Mesh(doorCasing, creamWoodMat),
+    new THREE.Mesh(doorLeaf, cottageConsoleMat),
+    new THREE.Mesh(doorKnob, brassMat)
+  )
 
   // Left wall (-X) with TRUE geometric cutout for the sunlit Provençal casement window!
   // Plane rotated +PI/2 around Y maps local +x -> world -z; translate to (-ROOM_HALF_X, 0, ROOM_D/2)
@@ -901,20 +920,36 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   railMesh.castShadow = true
   group.add(railMesh)
 
-  // Hanging copper ladle & skimmer on hooks 2 & 3
-  const ladleStem = new THREE.CylinderGeometry(0.0028, 0.0032, 0.145, 8)
-  ladleStem.translate(-0.28, 1.095, 0.037)
-  const ladleBowl = new THREE.SphereGeometry(0.024, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55)
-  ladleBowl.rotateX(Math.PI * 0.15)
-  ladleBowl.translate(-0.28, 1.022, 0.044)
-  const skimStem = new THREE.CylinderGeometry(0.0026, 0.0030, 0.135, 8)
-  skimStem.translate(-0.17, 1.100, 0.037)
-  const skimHead = new THREE.CylinderGeometry(0.026, 0.026, 0.004, 16)
-  skimHead.rotateX(Math.PI / 2)
-  skimHead.translate(-0.17, 1.025, 0.039)
-  const cuParts = [ladleStem, ladleBowl, skimStem, skimHead].map((g) => (g.index ? g.toNonIndexed() : g.clone()))
+  // Hanging forged copper ladle (hollow scoop + flat handle + hook) & perforated skimmer on hooks 2 & 3!
+  const ladleHandle = createBevelledBox(0.0075, 0.145, 0.003, 0.0008)
+  ladleHandle.translate(-0.28, 1.095, 0.038)
+  const ladleHook = new THREE.TorusGeometry(0.0065, 0.0016, 6, 12, Math.PI * 1.4)
+  ladleHook.translate(-0.28, 1.170, 0.038)
+  const ladleBowl = new THREE.SphereGeometry(0.024, 14, 10, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52)
+  ladleBowl.rotateX(Math.PI * 0.35)
+  ladleBowl.translate(-0.28, 1.018, 0.046)
+  const ladleRim = new THREE.TorusGeometry(0.0235, 0.0018, 6, 18)
+  ladleRim.rotateX(Math.PI * 0.15)
+  ladleRim.translate(-0.28, 1.018, 0.046)
+
+  const skimHandle = createBevelledBox(0.0075, 0.138, 0.003, 0.0008)
+  skimHandle.translate(-0.17, 1.098, 0.038)
+  const skimHook = new THREE.TorusGeometry(0.0065, 0.0016, 6, 12, Math.PI * 1.4)
+  skimHook.translate(-0.17, 1.170, 0.038)
+  const skimOuter = new THREE.TorusGeometry(0.026, 0.0026, 8, 20)
+  skimOuter.translate(-0.17, 1.018, 0.039)
+  const skimInner = new THREE.TorusGeometry(0.015, 0.0014, 6, 16)
+  skimInner.translate(-0.17, 1.018, 0.039)
+  const skimWire1 = new THREE.CylinderGeometry(0.0011, 0.0011, 0.050, 6)
+  skimWire1.translate(-0.17, 1.018, 0.039)
+  const skimWire2 = new THREE.CylinderGeometry(0.0011, 0.0011, 0.050, 6)
+  skimWire2.rotateZ(Math.PI / 2)
+  skimWire2.translate(-0.17, 1.018, 0.039)
+
+  const rawCu = [ladleHandle, ladleHook, ladleBowl, ladleRim, skimHandle, skimHook, skimOuter, skimInner, skimWire1, skimWire2]
+  const cuParts = rawCu.map((g) => (g.index ? g.toNonIndexed() : g.clone()))
   const mergedCopperUtensils = mergeGeometries(cuParts, false)!
-  ladleStem.dispose(); ladleBowl.dispose(); skimStem.dispose(); skimHead.dispose()
+  for (const g of rawCu) g.dispose()
   for (const g of cuParts) g.dispose()
   geos.push(mergedCopperUtensils)
   const cuMesh = new THREE.Mesh(mergedCopperUtensils, copperMat)
@@ -1095,65 +1130,45 @@ export function createCottageRoom(surf: KitchenSurfaceTextures): CottageRoomHand
   winGlass.position.z = -0.024
   winGroup.add(winGlass)
 
-  // Real 3D sunlit exterior cedar window flower box with delicate leafy sprays & clustered geraniums!
-  const extBox = createBevelledBox(winW * 0.86, 0.13, 0.14, 0.005)
-  extBox.translate(0, -winH * 0.5 - 0.02, -0.105)
-  geos.push(extBox)
-  winGroup.add(new THREE.Mesh(extBox, beamOakMat))
-  const extLeafMat = new THREE.MeshStandardMaterial({ color: '#4c7a3b', roughness: 0.72, side: THREE.DoubleSide })
-  const extBloomMat = new THREE.MeshStandardMaterial({ color: '#df6474', emissive: '#9c3644', emissiveIntensity: 0.22, roughness: 0.52 })
-  const extLavMat = new THREE.MeshStandardMaterial({ color: '#8a6ec2', emissive: '#543e8a', emissiveIntensity: 0.20, roughness: 0.55 })
-  mats.push(extLeafMat, extBloomMat, extLavMat)
-  const extLeafParts: THREE.BufferGeometry[] = []
-  const extBloomParts: THREE.BufferGeometry[] = []
-  const extLavParts: THREE.BufferGeometry[] = []
-  const extRng = createRng(8821)
-  for (let i = 0; i < 34; i++) {
-    const bx = -winW * 0.38 + (i / 33) * (winW * 0.76) + (extRng() - 0.5) * 0.03
-    const by = -winH * 0.5 + 0.055 + extRng() * 0.065
-    const bz = -0.105 + (extRng() - 0.5) * 0.065
-    // Arched botanical leaf blade instead of chunky spheres
-    const lf = new THREE.PlaneGeometry(0.028, 0.075, 1, 2)
-    lf.rotateX(-0.55 - extRng() * 0.65)
-    lf.rotateY((extRng() - 0.5) * Math.PI)
-    lf.translate(bx, by, bz)
-    extLeafParts.push(lf)
-    // Delicate multi-floret blossom umbel clusters
-    if (i % 2 === 0) {
-      const targetArr = i % 6 === 0 ? extLavParts : extBloomParts
-      for (let f = 0; f < 4; f++) {
-        const fa = (f / 4) * Math.PI * 2 + extRng()
-        const fl = new THREE.SphereGeometry(0.011 + extRng() * 0.005, 6, 5)
-        fl.translate(
-          bx + Math.cos(fa) * 0.016,
-          by + 0.048 + (f % 2) * 0.014,
-          bz + Math.sin(fa) * 0.014
-        )
-        targetArr.push(fl)
-      }
-    }
-  }
-  winGroup.add(
-    new THREE.Mesh(mergeParts(extLeafParts), extLeafMat),
-    new THREE.Mesh(mergeParts(extBloomParts), extBloomMat),
-    new THREE.Mesh(mergeParts(extLavParts), extLavMat)
-  )
-
-  // Luminous Provençal countryside vista outside the window
-  const vistaTex = createWindowVistaTexture()
-  texs.push(vistaTex)
+  // Deep recessed sunlit Provençal countryside garden vista photo (instant procedural fallback -> photorealistic JPEG!)
+  const vistaFallbackTex = createWindowVistaTexture()
+  texs.push(vistaFallbackTex)
   const vistaMat = new THREE.MeshStandardMaterial({
-    map: vistaTex,
-    emissiveMap: vistaTex,
+    map: vistaFallbackTex,
+    emissiveMap: vistaFallbackTex,
     color: new THREE.Color('#ffffff'),
-    emissive: new THREE.Color('#fff4dc'),
-    emissiveIntensity: 1.05,
-    roughness: 0.9,
+    emissive: new THREE.Color('#fff5e0'),
+    emissiveIntensity: 1.08,
+    roughness: 0.92,
   })
   mats.push(vistaMat)
-  const vistaGeo = new THREE.PlaneGeometry(winW + 0.14, winH + 0.14)
+
+  const vistaLoader = new THREE.TextureLoader()
+  const baseUrl = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './'
+  const vistaPhotoUrl = `${baseUrl}window-vista.jpg`
+  vistaLoader.load(
+    vistaPhotoUrl,
+    (loadedTex) => {
+      loadedTex.colorSpace = THREE.SRGBColorSpace
+      loadedTex.minFilter = THREE.LinearMipmapLinearFilter
+      loadedTex.magFilter = THREE.LinearFilter
+      loadedTex.anisotropy = 4
+      loadedTex.needsUpdate = true
+      texs.push(loadedTex)
+      vistaMat.map = loadedTex
+      vistaMat.emissiveMap = loadedTex
+      vistaMat.needsUpdate = true
+    },
+    undefined,
+    () => {
+      // Keep procedural vista seamlessly if offline
+    }
+  )
+
+  // Wide recessed exterior diorama plane (16:9 ratio!) gives natural 3D parallax as you walk & orbit inside the room!
+  const vistaGeo = new THREE.PlaneGeometry(2.65, 1.50)
   const vistaMesh = new THREE.Mesh(vistaGeo, vistaMat)
-  vistaMesh.position.z = -0.195
+  vistaMesh.position.set(0, 0.02, -0.34)
   geos.push(vistaGeo)
   winGroup.add(vistaMesh)
 

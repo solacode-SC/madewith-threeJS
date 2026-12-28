@@ -511,13 +511,7 @@ async function bootstrap(): Promise<void> {
       audio.playValveClick()
       return
     }
-    if (low === 'w' && !placement.getSelectedItem()) {
-      // W toggles water when pressed cleanly? Keep W as water shortcut; Arrow keys / WASD walk smoothly!
-      ev.preventDefault()
-      store.set('tapFlow', store.get().tapFlow > 0.05 ? 0 : 0.72)
-      return
-    }
-    if (low === 'w') {
+    if (low === 't') {
       ev.preventDefault()
       store.set('tapFlow', store.get().tapFlow > 0.05 ? 0 : 0.72)
       return
@@ -567,7 +561,7 @@ async function bootstrap(): Promise<void> {
       }
       return
     }
-    if (low === 'a' || low === 's' || low === 'd' || k === 'Shift') {
+    if (low === 'w' || low === 'a' || low === 's' || low === 'd' || k === 'Shift') {
       pressedKeys.add(low)
     }
   }
@@ -663,8 +657,8 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Smooth room walking when no item is selected
-    const fwd = (pressedKeys.has('ArrowUp') ? 1 : 0) - (pressedKeys.has('ArrowDown') || pressedKeys.has('s') ? 1 : 0)
+    // Smooth 360° room walking with WASD / Arrow keys + Q/E turning + Shift sprint!
+    const fwd = (pressedKeys.has('ArrowUp') || pressedKeys.has('w') ? 1 : 0) - (pressedKeys.has('ArrowDown') || pressedKeys.has('s') ? 1 : 0)
     const strafe = (pressedKeys.has('ArrowRight') || pressedKeys.has('d') ? 1 : 0) - (pressedKeys.has('ArrowLeft') || pressedKeys.has('a') ? 1 : 0)
     const yaw = (pressedKeys.has('q') ? 1 : 0) - (pressedKeys.has('e') ? 1 : 0)
     if (fwd !== 0 || strafe !== 0 || yaw !== 0) {

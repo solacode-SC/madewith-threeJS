@@ -61,17 +61,45 @@ export function createKitchenPropsAndPlants(
   const mats: THREE.Material[] = []
 
   // --- SHARED PROP MATERIALS (Unified MeshStandardMaterial for instant WebGL shader startup!) ---
+  // Fast 128x128 hand-speckled Provençal stoneware glaze texture (< 1ms!) so all dishes look genuinely artisanal!
+  const spC = document.createElement('canvas')
+  spC.width = 128
+  spC.height = 128
+  const spCtx = spC.getContext('2d')!
+  const spGrad = spCtx.createLinearGradient(0, 0, 0, 128)
+  spGrad.addColorStop(0, '#f3efe6')
+  spGrad.addColorStop(0.55, '#ede7dc')
+  spGrad.addColorStop(1, '#dfd6c5')
+  spCtx.fillStyle = spGrad
+  spCtx.fillRect(0, 0, 128, 128)
+  const spRng = createRng(6241)
+  for (let i = 0; i < 240; i++) {
+    const sx = spRng() * 128
+    const sy = spRng() * 128
+    const sr = 0.5 + spRng() * 1.15
+    spCtx.fillStyle = spRng() > 0.35 ? 'rgba(138, 114, 92, 0.24)' : 'rgba(92, 74, 58, 0.32)'
+    spCtx.beginPath()
+    spCtx.arc(sx, sy, sr, 0, Math.PI * 2)
+    spCtx.fill()
+  }
+  const stonewareTex = new THREE.CanvasTexture(spC)
+  stonewareTex.colorSpace = THREE.SRGBColorSpace
+  stonewareTex.wrapS = THREE.RepeatWrapping
+  stonewareTex.wrapT = THREE.RepeatWrapping
+
   const whiteCeramicMat = new THREE.MeshStandardMaterial({
-    color: '#ece8df',
+    map: stonewareTex,
+    color: '#f5f1ea',
     roughness: 0.11,
     metalness: 0.04,
-    envMapIntensity: 1.35,
+    envMapIntensity: 1.4,
   })
   const creamCrockMat = new THREE.MeshStandardMaterial({
-    color: '#dcd2c0',
-    roughness: 0.18,
+    map: stonewareTex,
+    color: '#e5dbc9',
+    roughness: 0.17,
     metalness: 0.04,
-    envMapIntensity: 1.25,
+    envMapIntensity: 1.3,
   })
   const copperJugMat = new THREE.MeshStandardMaterial({
     color: '#7a4526',
@@ -296,8 +324,88 @@ export function createKitchenPropsAndPlants(
     plumeMat
   )
 
-  // --- CUSTOM SCULPTED BOTANICAL GEOMETRIES ---
+  // --- CUSTOM SCULPTED BOTANICAL & UTENSIL GEOMETRIES ---
   const toNonIdx = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g.clone())
+
+  /**
+   * Sculpted hand-carved French olivewood spoon (aligned along +Y from tip of handle y=0 to tip of bowl y=len):
+   * - Tapered oval ergonomic handle with rounded pommel
+   * - Curved neck transition
+   * - TRUE concave hollow oval spoon bowl (outer convex back + inner carved scoop!)
+   */
+  const buildCarvedSpoonGeo = (length = 0.215, bowlLen = 0.056, bowlWid = 0.032): THREE.BufferGeometry => {
+    const parts: THREE.BufferGeometry[] = []
+    const handleLen = length - bowlLen * 0.85
+    const handleCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, handleLen * 0.45, -0.002),
+      new THREE.Vector3(0, handleLen * 0.85, 0.002),
+      new THREE.Vector3(0, handleLen + 0.008, 0.006),
+    ])
+    const handle = new THREE.TubeGeometry(handleCurve, 14, 0.0044, 8, false)
+    // Taper the handle smoothly (narrower neck, fuller ergonomic grip, slightly flattened)
+    const hPos = handle.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < hPos.count; i++) {
+      const y = hPos.getY(i)
+      const t = THREE.MathUtils.clamp(y / Math.max(0.01, handleLen), 0, 1)
+      const wScale = 0.82 + Math.sin(t * Math.PI * 0.85) * 0.36
+      const zScale = 0.58 + (1 - t) * 0.18
+      hPos.setXYZ(i, hPos.getX(i) * wScale, y, hPos.getZ(i) * zScale)
+    }
+    handle.computeVertexNormals()
+    parts.push(handle)
+
+    // Rounded handle pommel cap
+    const pommel = new THREE.SphereGeometry(0.0042, 8, 6)
+    pommel.scale(0.95, 1.15, 0.65)
+    parts.push(pommel)
+
+    // True hollow concave carved wooden spoon bowl (double-sided hemispherical dish!)
+    const bowlShell = new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5)
+    bowlShell.scale(bowlWid * 0.5, 0.0095, bowlLen * 0.5)
+    bowlShell.rotateX(Math.PI * 0.52)
+    bowlShell.translate(0, handleLen + bowlLen * 0.48, 0.007)
+    // Rim lip connecting inner & outer spoon bowl edge cleanly
+    const bowlLip = new THREE.TorusGeometry(1, 0.048, 6, 20)
+    bowlLip.scale(bowlWid * 0.49, bowlLen * 0.49, 0.032)
+    bowlLip.translate(0, handleLen + bowlLen * 0.48, 0.0068)
+    parts.push(bowlShell, bowlLip)
+
+    const nonIdx = parts.map(toNonIdx)
+    const merged = mergeGeometries(nonIdx, false)!
+    for (const p of parts) p.dispose()
+    for (const p of nonIdx) p.dispose()
+    merged.computeVertexNormals()
+    return merged
+  }
+
+  /** Sculpted 5-wire stainless steel balloon whisk head + brass ferrule */
+  const buildWhiskHeadGeo = (): THREE.BufferGeometry => {
+    const parts: THREE.BufferGeometry[] = []
+    for (let w = 0; w < 5; w++) {
+      const ang = (w / 5) * Math.PI
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(Math.cos(ang) * 0.012, 0.032, Math.sin(ang) * 0.012),
+        new THREE.Vector3(Math.cos(ang) * 0.017, 0.068, Math.sin(ang) * 0.017),
+        new THREE.Vector3(0, 0.086, 0),
+        new THREE.Vector3(-Math.cos(ang) * 0.017, 0.068, -Math.sin(ang) * 0.017),
+        new THREE.Vector3(-Math.cos(ang) * 0.012, 0.032, -Math.sin(ang) * 0.012),
+        new THREE.Vector3(0, 0, 0),
+      ])
+      parts.push(new THREE.TubeGeometry(curve, 16, 0.00085, 5, false))
+    }
+    const nonIdx = parts.map(toNonIdx)
+    const merged = mergeGeometries(nonIdx, false)!
+    for (const p of parts) p.dispose()
+    for (const p of nonIdx) p.dispose()
+    return merged
+  }
+
+  const carvedSpoonGeo = buildCarvedSpoonGeo(0.215, 0.056, 0.032)
+  const smallSpoonGeo = buildCarvedSpoonGeo(0.185, 0.048, 0.028)
+  const whiskHeadGeo = buildWhiskHeadGeo()
+  geos.push(carvedSpoonGeo, smallSpoonGeo, whiskHeadGeo)
 
   // 1. Keeled (V-ribbed) gracefully weeping fountain grass blade with root-to-tip botanical color gradient!
   const buildFountainGrassGeo = (width: number, length: number, archReach: number): THREE.BufferGeometry => {
@@ -1700,56 +1808,75 @@ export function createKitchenPropsAndPlants(
       height = 0.136 * sc
       materialSound = 'glass'
     } else if (kind === 'utensilCrock') {
-      // Hollow stoneware utensil crock with wooden spoon, slotted turner & wire whisk!
+      // Hollow speckled stoneware utensil crock with carved olivewood spoon, slotted brass spatula & 5-wire balloon whisk!
       const cProf = [
-        new THREE.Vector2(0, 0),
+        new THREE.Vector2(0, 0.002),
+        new THREE.Vector2(0.041, 0.002),
         new THREE.Vector2(0.044, 0),
-        new THREE.Vector2(0.048, 0.024),
-        new THREE.Vector2(0.046, 0.110),
-        new THREE.Vector2(0.041, 0.110),
+        new THREE.Vector2(0.049, 0.026),
+        new THREE.Vector2(0.047, 0.112),
+        new THREE.Vector2(0.041, 0.112),
         new THREE.Vector2(0.040, 0.012),
         new THREE.Vector2(0, 0.012),
       ]
-      const cg = new THREE.LatheGeometry(cProf, 26)
-      const rimBand = new THREE.TorusGeometry(0.045, 0.0025, 6, 26)
+      const cg = new THREE.LatheGeometry(cProf, 28)
+      const rimBand = new THREE.TorusGeometry(0.0465, 0.0022, 6, 28)
       rimBand.rotateX(Math.PI / 2)
-      rimBand.translate(0, 0.098, 0)
-      geos.push(cg, rimBand)
+      rimBand.translate(0, 0.100, 0)
+      const midBand = new THREE.TorusGeometry(0.0472, 0.0014, 6, 28)
+      midBand.rotateX(Math.PI / 2)
+      midBand.translate(0, 0.088, 0)
+      geos.push(cg, rimBand, midBand)
       const m = new THREE.Mesh(cg, creamCrockMat)
       m.castShadow = true
-      g.add(m, new THREE.Mesh(rimBand, sageStripeMat))
-      // Carved wooden spoon sticking out left
-      const spStem = new THREE.CylinderGeometry(0.0038, 0.0044, 0.15, 8)
-      spStem.rotateZ(0.22)
-      spStem.translate(-0.018, 0.092, 0.004)
-      const spBowl = new THREE.SphereGeometry(0.016, 12, 8)
-      spBowl.scale(0.85, 1.35, 0.42)
-      spBowl.rotateZ(0.22)
-      spBowl.translate(-0.036, 0.168, 0.004)
-      // Brass slotted turner center
-      const tnStem = new THREE.CylinderGeometry(0.0035, 0.0038, 0.145, 8)
-      tnStem.translate(0.002, 0.092, -0.005)
-      const tnHead = createBevelledBox(0.026, 0.038, 0.003, 0.001)
-      tnHead.translate(0.002, 0.168, -0.005)
-      // Steel whisk right
-      const wkStem = new THREE.CylinderGeometry(0.004, 0.0045, 0.13, 8)
-      wkStem.rotateZ(-0.20)
-      wkStem.translate(0.018, 0.088, 0.006)
-      const wkLoop = new THREE.TorusGeometry(0.014, 0.0014, 6, 14)
-      wkLoop.scale(0.75, 1.4, 1)
-      wkLoop.rotateZ(-0.20)
-      wkLoop.translate(0.032, 0.156, 0.006)
-      geos.push(spStem, spBowl, tnStem, tnHead, wkStem, wkLoop)
-      g.add(
-        new THREE.Mesh(spStem, boardMat),
-        new THREE.Mesh(spBowl, boardMat),
-        new THREE.Mesh(tnStem, brassAccentMat),
-        new THREE.Mesh(tnHead, brassAccentMat),
-        new THREE.Mesh(wkStem, steelMat),
-        new THREE.Mesh(wkLoop, steelMat)
-      )
-      radius = 0.052
-      height = 0.185
+      g.add(m, new THREE.Mesh(rimBand, cobaltRimMat), new THREE.Mesh(midBand, ochreRimMat))
+
+      // 1. Hand-carved concave olivewood spoon leaning left
+      const spMesh = new THREE.Mesh(smallSpoonGeo, boardMat)
+      spMesh.position.set(-0.006, 0.016, 0.005)
+      spMesh.rotation.set(0.06, 0.4, 0.24)
+      spMesh.castShadow = true
+      g.add(spMesh)
+
+      // 2. Sculpted brass slotted spatula center (bevelled head + 3 real vertical slots!)
+      const tnStem = new THREE.CylinderGeometry(0.0028, 0.0038, 0.135, 8)
+      tnStem.translate(0.002, 0.082, -0.006)
+      const spShape = new THREE.Shape()
+      spShape.moveTo(-0.014, 0)
+      spShape.lineTo(0.014, 0)
+      spShape.quadraticCurveTo(0.016, 0.024, 0.013, 0.044)
+      spShape.lineTo(-0.013, 0.044)
+      spShape.quadraticCurveTo(-0.016, 0.024, -0.014, 0)
+      for (const sx of [-0.007, 0, 0.007]) {
+        const slot = new THREE.Path()
+        slot.moveTo(sx - 0.0018, 0.009)
+        slot.lineTo(sx + 0.0018, 0.009)
+        slot.lineTo(sx + 0.0018, 0.035)
+        slot.lineTo(sx - 0.0018, 0.035)
+        slot.closePath()
+        spShape.holes.push(slot)
+      }
+      const tnHead = new THREE.ExtrudeGeometry(spShape, { depth: 0.0018, bevelEnabled: false })
+      tnHead.translate(0.002, 0.146, -0.007)
+      geos.push(tnStem, tnHead)
+      g.add(new THREE.Mesh(tnStem, brassAccentMat), new THREE.Mesh(tnHead, brassAccentMat))
+
+      // 3. Real 5-wire stainless steel balloon whisk with turned wood handle & brass ferrule leaning right!
+      const whiskGrp = new THREE.Group()
+      whiskGrp.position.set(0.006, 0.018, 0.005)
+      whiskGrp.rotation.set(-0.05, -0.3, -0.22)
+      const wkHandle = new THREE.CylinderGeometry(0.0046, 0.0054, 0.105, 10)
+      wkHandle.translate(0, 0.052, 0)
+      const wkFerrule = new THREE.CylinderGeometry(0.0052, 0.0048, 0.014, 10)
+      wkFerrule.translate(0, 0.108, 0)
+      geos.push(wkHandle, wkFerrule)
+      const wkWires = new THREE.Mesh(whiskHeadGeo, steelMat)
+      wkWires.position.y = 0.112
+      whiskGrp.add(new THREE.Mesh(wkHandle, boardMat), new THREE.Mesh(wkFerrule, brassAccentMat), wkWires)
+      g.add(whiskGrp)
+
+      radius = 0.054
+      height = 0.205
     } else if (kind === 'plate') {
       // Realistic turned glazed stoneware dinner plate with foot ring, concave well & hand-painted glaze rim!
       const prof = [
@@ -2103,22 +2230,21 @@ export function createKitchenPropsAndPlants(
         halfZ = 0.020
         height = 0.036
       } else {
-        const shaft = new THREE.CylinderGeometry(0.0042, 0.0052, 0.16, 10)
-        shaft.rotateZ(Math.PI / 2)
-        shaft.translate(-0.02, 0.009, 0)
-        const bowl = new THREE.SphereGeometry(0.017, 12, 8)
-        bowl.scale(1.45, 0.42, 0.88)
-        bowl.translate(0.074, 0.008, 0)
-        geos.push(shaft, bowl)
-        g.add(new THREE.Mesh(shaft, boardMat), new THREE.Mesh(bowl, boardMat))
-        radius = 0.055
-        halfX = 0.102
-        halfZ = 0.018
-        height = 0.018
+        // Sculpted hand-carved olivewood spoon resting flat with hollow concave bowl facing upward!
+        const spM = new THREE.Mesh(carvedSpoonGeo, boardMat)
+        spM.rotation.set(Math.PI / 2, 0, -Math.PI / 2)
+        spM.position.set(-0.105, 0.013, 0)
+        spM.castShadow = true
+        spM.receiveShadow = true
+        g.add(spM)
+        radius = 0.062
+        halfX = 0.112
+        halfZ = 0.022
+        height = 0.022
       }
       materialSound = 'wood'
     } else if (kind === 'cutleryTray') {
-      // Real 4-compartment wooden cutlery tray with recessed walls & metallic utensils inside
+      // Real 4-compartment wooden cutlery tray with recessed walls & forged stainless forks, knives & spoons!
       const base = createBevelledBox(0.24, 0.008, 0.30, 0.0015)
       base.translate(0, 0.004, 0)
       const parts: THREE.BufferGeometry[] = [base]
@@ -2138,20 +2264,96 @@ export function createKitchenPropsAndPlants(
       for (const p of nonIdx) p.dispose()
       geos.push(merged)
       g.add(new THREE.Mesh(merged, boardMat))
-      for (const kx of [-0.078, 0.0, 0.078]) {
-        for (const ox of [-0.012, 0.012]) {
-          const ut = new THREE.CylinderGeometry(0.0032, 0.004, 0.19, 8)
-          ut.rotateX(Math.PI / 2)
-          ut.translate(kx + ox, 0.014, 0)
-          geos.push(ut)
-          g.add(new THREE.Mesh(ut, steelMat))
+
+      const cutleryParts: THREE.BufferGeometry[] = []
+      // Left bay: 2 sculpted teaspoons (tapered handle + oval concave spoon bowl!)
+      for (const ox of [-0.013, 0.013]) {
+        const sh = createBevelledBox(0.006, 0.0025, 0.135, 0.0008)
+        sh.translate(-0.078 + ox, 0.012, -0.022)
+        const sb = new THREE.SphereGeometry(0.011, 10, 7, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5)
+        sb.scale(0.85, 0.42, 1.45)
+        sb.translate(-0.078 + ox, 0.014, 0.062)
+        cutleryParts.push(sh, sb)
+      }
+      // Center bay: 2 sculpted dinner forks (handle + shoulder + 3 prongs!)
+      for (const ox of [-0.013, 0.013]) {
+        const fh = createBevelledBox(0.0065, 0.0025, 0.13, 0.0008)
+        fh.translate(ox, 0.012, -0.025)
+        const fsh = createBevelledBox(0.016, 0.0025, 0.016, 0.0008)
+        fsh.translate(ox, 0.012, 0.044)
+        cutleryParts.push(fh, fsh)
+        for (const px of [-0.0055, 0, 0.0055]) {
+          const prong = createBevelledBox(0.0022, 0.002, 0.036, 0.0004)
+          prong.translate(ox + px, 0.012, 0.068)
+          cutleryParts.push(prong)
         }
       }
+      // Right bay: 2 sculpted table knives (rounded bolster handle + tapered flat blade!)
+      for (const ox of [-0.013, 0.013]) {
+        const kh = createBevelledBox(0.0085, 0.005, 0.095, 0.0015)
+        kh.translate(0.078 + ox, 0.013, -0.044)
+        const kb = createBevelledBox(0.012, 0.0018, 0.098, 0.0005)
+        kb.translate(0.078 + ox, 0.012, 0.048)
+        cutleryParts.push(kh, kb)
+      }
+      const cNI = cutleryParts.map(toNonIdx)
+      const mergedCutlery = mergeGeometries(cNI, false)!
+      for (const p of cutleryParts) p.dispose()
+      for (const p of cNI) p.dispose()
+      geos.push(mergedCutlery)
+      g.add(new THREE.Mesh(mergedCutlery, steelMat))
+
       radius = 0.13
       halfX = 0.122
       halfZ = 0.152
       height = 0.030
       materialSound = 'metal'
+    } else if (kind === 'littleDish') {
+      // Artisanal hand-painted Provençal little dipping dish / butter saucer (fluted rim, stoneware speckle & glaze rings!)
+      const dProf = [
+        new THREE.Vector2(0, 0.0015),
+        new THREE.Vector2(0.028, 0.0015),
+        new THREE.Vector2(0.031, 0),
+        new THREE.Vector2(0.035, 0),
+        new THREE.Vector2(0.056, 0.018),
+        new THREE.Vector2(0.060, 0.024),
+        new THREE.Vector2(0.056, 0.025),
+        new THREE.Vector2(0.050, 0.017),
+        new THREE.Vector2(0.028, 0.007),
+        new THREE.Vector2(0, 0.007),
+      ]
+      const dg = new THREE.LatheGeometry(dProf, 30)
+      const dPos = dg.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < dPos.count; i++) {
+        const x = dPos.getX(i)
+        const y = dPos.getY(i)
+        const z = dPos.getZ(i)
+        if (y > 0.012) {
+          const ang = Math.atan2(z, x)
+          const scallop = 1 + Math.sin(ang * 12) * 0.032
+          dPos.setXYZ(i, x * scallop, y + Math.sin(ang * 12) * 0.0012, z * scallop)
+        }
+      }
+      dg.computeVertexNormals()
+      const rimCol = id.includes('2') ? ochreRimMat : id.includes('3') ? sageStripeMat : cobaltRimMat
+      const rimRing = new THREE.TorusGeometry(0.057, 0.0013, 6, 30)
+      rimRing.rotateX(Math.PI / 2)
+      rimRing.translate(0, 0.0245, 0)
+      const innerDot = new THREE.CircleGeometry(0.012, 16)
+      innerDot.rotateX(-Math.PI / 2)
+      innerDot.translate(0, 0.0076, 0)
+      geos.push(dg, rimRing, innerDot)
+      const dm = new THREE.Mesh(dg, whiteCeramicMat)
+      dm.castShadow = true
+      dm.receiveShadow = true
+      g.add(dm, new THREE.Mesh(rimRing, rimCol), new THREE.Mesh(innerDot, rimCol))
+      waterMinY = 0.009
+      waterMaxY = 0.021
+      waterMesh = addInternalWater(g, 0.044, waterMinY)
+      fillable = true
+      radius = 0.062
+      height = 0.026
+      flatTopY = 0.018
     }
 
     // Tag all descendant meshes with propId for clean raycasting!
@@ -2231,8 +2433,12 @@ export function createKitchenPropsAndPlants(
   add('whiteGrassPot', 'counter-white-pot', 'Meadow Daisy & Grass Pot', 'counter', -0.02, counterY, 0.24)
   add('ropeGrassPot', 'counter-rope-pot', 'Lavender & Wildflower Pot', 'counter', 0.88, counterY, 0.26)
   add('terracottaFlowerBox', 'counter-tulip-box', 'Tulip & Meadow Planter', 'counter', 1.48, counterY, 0.27, -0.08)
-  // Realistic stoneware bowl & cast-iron skillet on the far right counter wing!
-  add('mixingBowl', 'counter-right-bowl', 'Mint Ceramic Mixing Bowl', 'counter', 2.02, counterY, 0.28)
+  // Realistic stoneware bowl, scalloped little dishes & carved tasting spoon near stove & right counter!
+  add('woodenSpoon', 'counter-stove-spoon', 'Carved Olivewood Spoon', 'counter', -1.52, counterY, 0.44, 0.42)
+  add('littleDish', 'counter-dish-1', 'Scalloped Cobalt Dish', 'counter', -1.24, counterY, 0.43)
+  add('littleDish', 'counter-dish-2', 'Ochre Dipping Saucer', 'counter', 1.82, counterY, 0.38)
+  add('littleDish', 'counter-dish-3', 'Sage Olive Dish', 'counter', 1.98, counterY, 0.42)
+  add('mixingBowl', 'counter-right-bowl', 'Mint Ceramic Mixing Bowl', 'counter', 2.04, counterY, 0.25)
 
   // 2B. FLOATING WALL SHELVES & LOWER CONSOLE POT RACKS (richly stocked cottage pantry & cookware!)
   const wallShelfY = 1.494
@@ -2390,6 +2596,7 @@ export function createKitchenPropsAndPlants(
     createExtraItem: (kind, id) => {
       const labelMap: Record<string, string> = {
         plate: 'Glazed Stoneware Plate',
+        littleDish: 'Scalloped Dipping Dish',
         mug: 'Striped Ceramic Mug',
         copperSaucepan: 'Hammered Copper Saucepan',
         cookingPot: 'French Enamel Stockpot',
@@ -2504,6 +2711,7 @@ export function createKitchenPropsAndPlants(
       if (anyPetal) petalInst.instanceMatrix.needsUpdate = true
     },
     dispose: () => {
+      stonewareTex.dispose()
       for (const g of geos) g.dispose()
       for (const m of mats) m.dispose()
     },

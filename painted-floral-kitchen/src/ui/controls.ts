@@ -42,10 +42,10 @@ const VIEWS: Array<{ id: CameraViewId; label: string }> = [
 const EXTRA_ITEMS: Array<{ kind: string; label: string }> = [
   { kind: 'copperSaucepan', label: '+ Saucepan' },
   { kind: 'cookingPot', label: '+ Stockpot' },
+  { kind: 'littleDish', label: '+ Little Dish' },
+  { kind: 'woodenSpoon', label: '+ Wood Spoon' },
   { kind: 'plate', label: '+ Plate' },
   { kind: 'mug', label: '+ Mug' },
-  { kind: 'whiteGrassPot', label: '+ Daisy Pot' },
-  { kind: 'floralPitcher', label: '+ Sunflowers' },
 ]
 
 export function createKitchenControls(
@@ -57,7 +57,7 @@ export function createKitchenControls(
   const hint = document.createElement('button')
   hint.type = 'button'
   hint.className = isCleanCapture ? 'hint-pill is-hidden' : 'hint-pill'
-  hint.textContent = 'Click stove knobs (1/2) for fire · Fill pot at sink & boil · Drag dishes · WASD walk · L lamp'
+  hint.textContent = 'Drag to look 360° · WASD/Arrows walk · Q/E turn · Click stove (1/2) to boil · T tap · L lamp'
   mount.appendChild(hint)
   const dismissHint = () => hint.classList.add('is-hidden')
   hint.addEventListener('click', dismissHint)
@@ -101,7 +101,7 @@ export function createKitchenControls(
         <div class="sec-label" style="margin-top:4px;"><span>Cold ↔ Hot</span><span class="readout" data-r="temp-val">Cool</span></div>
         <input type="range" min="0" max="100" step="1" data-r="temp" aria-label="Water temperature" />
         <div class="row-3" style="margin-top:4px;">
-          <button type="button" class="btn" data-r="water-toggle">Water (W)</button>
+          <button type="button" class="btn" data-r="water-toggle">Water (T)</button>
           <button type="button" class="btn" data-r="stopper">Stopper</button>
           <button type="button" class="btn" data-r="valves">Valves</button>
         </div>
