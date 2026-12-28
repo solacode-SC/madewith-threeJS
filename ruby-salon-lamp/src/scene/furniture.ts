@@ -88,10 +88,62 @@ export function createSalonFurniture(tex: SalonTextures): SalonFurnitureHandle {
     roughness: 0.28,
     envMapIntensity: 1.45,
   })
-  const velvetMat = new THREE.MeshStandardMaterial({
-    color: '#6d1b2a',
-    roughness: 0.86,
-    metalness: 0.02,
+  const velvetMat = new THREE.MeshPhysicalMaterial({
+    color: '#641424',
+    roughness: 0.84,
+    metalness: 0.0,
+    sheen: 1.0,
+    sheenRoughness: 0.42,
+    sheenColor: new THREE.Color('#c8445c'),
+  })
+  const tuftedVelvetMat = new THREE.MeshPhysicalMaterial({
+    color: '#641424',
+    normalMap: tex.tuftedVelvetNormal,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughness: 0.82,
+    metalness: 0.0,
+    sheen: 1.0,
+    sheenRoughness: 0.40,
+    sheenColor: new THREE.Color('#cc4860'),
+  })
+  // Woven French ivory-and-gold damask brocade texture for the sculpted throw pillow!
+  const pilC = document.createElement('canvas')
+  pilC.width = 256
+  pilC.height = 256
+  const pc = pilC.getContext('2d')!
+  pc.fillStyle = '#e7dac0'
+  pc.fillRect(0, 0, 256, 256)
+  // Fine silk weave crosshatch
+  for (let y = 0; y < 256; y += 3) {
+    pc.fillStyle = y % 6 === 0 ? 'rgba(255,250,238,0.14)' : 'rgba(130,104,64,0.08)'
+    pc.fillRect(0, y, 256, 1.5)
+  }
+  // Classic Louis XVI antique-gold damask floral diamond motifs
+  pc.strokeStyle = 'rgba(176, 134, 62, 0.55)'
+  pc.fillStyle = 'rgba(184, 144, 72, 0.42)'
+  pc.lineWidth = 2
+  for (let gy = 32; gy < 256; gy += 64) {
+    for (let gx = 32; gx < 256; gx += 64) {
+      pc.beginPath()
+      pc.moveTo(gx, gy - 22)
+      pc.quadraticCurveTo(gx + 14, gy, gx, gy + 22)
+      pc.quadraticCurveTo(gx - 14, gy, gx, gy - 22)
+      pc.fill()
+      pc.stroke()
+      pc.beginPath()
+      pc.arc(gx + 32, gy + 32, 6, 0, Math.PI * 2)
+      pc.fill()
+    }
+  }
+  const brocadeTex = new THREE.CanvasTexture(pilC)
+  brocadeTex.colorSpace = THREE.SRGBColorSpace
+  const brocadePillowMat = new THREE.MeshPhysicalMaterial({
+    map: brocadeTex,
+    roughness: 0.66,
+    metalness: 0.06,
+    sheen: 0.9,
+    sheenRoughness: 0.35,
+    sheenColor: new THREE.Color('#fff2d2'),
   })
   const sageVelvetMat = new THREE.MeshStandardMaterial({
     color: '#5a7466',
@@ -133,6 +185,8 @@ export function createSalonFurniture(tex: SalonTextures): SalonFurnitureHandle {
     carraraMat,
     giltMat,
     velvetMat,
+    tuftedVelvetMat,
+    brocadePillowMat,
     sageVelvetMat,
     navyLeatherMat,
     parchmentMat,
@@ -482,54 +536,273 @@ export function createSalonFurniture(tex: SalonTextures): SalonFurnitureHandle {
   }
 
   // =========================================================================
-  // 4. TUFTED BURGUNDY-VELVET LOUIS XVI BERGÈRE ARMCHAIR + GUÉRIDON SIDE TABLE
+  // 4. MUSEUM-GRADE LOUIS XVI CABRIOLE BERGÈRE ARMCHAIR + MATCHING FOOTSTOOL + GUÉRIDON TABLE
   // =========================================================================
   const chair = new THREE.Group()
-  chair.position.set(1.18, 0, 3.05)
+  chair.position.set(1.12, 0, 3.06)
   chair.rotation.y = -Math.PI * 0.72 // Angled warmly toward the Ruby Lamp & Fireplace!
   const cWal: THREE.BufferGeometry[] = []
+  const cGilt: THREE.BufferGeometry[] = []
   const cVel: THREE.BufferGeometry[] = []
-  // 4 tapered walnut legs + seat frame rail
-  for (const [lx, lz] of [
-    [-0.28, -0.26],
-    [0.28, -0.26],
-    [-0.28, 0.26],
-    [0.28, 0.26],
-  ]) {
-    const leg = new THREE.CylinderGeometry(0.024, 0.016, 0.40, 12)
-    leg.translate(lx, 0.20, lz)
-    cWal.push(leg)
-  }
-  const seatRail = bevelBox(0.62, 0.075, 0.58, 0.008)
-  seatRail.translate(0, 0.40, 0)
-  // Curved walnut armrests & oval medallion backrest frame
-  for (const sx of [-0.30, 0.30]) {
-    const post = new THREE.CylinderGeometry(0.018, 0.020, 0.26, 10)
-    post.translate(sx, 0.54, 0.22)
-    const arm = bevelBox(0.055, 0.036, 0.52, 0.010)
-    arm.translate(sx, 0.67, -0.02)
-    cWal.push(post, arm)
-  }
-  const backRim = new THREE.TorusGeometry(0.28, 0.026, 10, 28)
-  backRim.scale(1.05, 1.25, 0.85)
-  backRim.translate(0, 0.78, -0.27)
-  cWal.push(backRim)
+  const cTuft: THREE.BufferGeometry[] = []
 
-  // Plush seat cushion + oval tufted velvet medallion backrest
-  const seatCush = bevelBox(0.58, 0.13, 0.54, 0.035)
-  seatCush.translate(0, 0.48, 0.02)
-  const backCush = new THREE.SphereGeometry(0.27, 18, 14)
-  backCush.scale(1.02, 1.20, 0.24)
-  backCush.translate(0, 0.78, -0.26)
-  cVel.push(seatCush, backCush)
+  // 4 Turned & Fluted Tapered Louis XVI Walnut Legs with Square Floral Corner Dies & Brass Sabots!
+  for (const [lx, lz] of [
+    [-0.31, -0.27],
+    [0.31, -0.27],
+    [-0.31, 0.27],
+    [0.31, 0.27],
+  ]) {
+    const legProf = [
+      new THREE.Vector2(0.012, 0),
+      new THREE.Vector2(0.016, 0.055),
+      new THREE.Vector2(0.024, 0.28),
+      new THREE.Vector2(0.030, 0.33),
+      new THREE.Vector2(0.024, 0.35),
+      new THREE.Vector2(0.028, 0.39),
+    ]
+    const leg = new THREE.LatheGeometry(legProf, 14)
+    leg.translate(lx, 0, lz)
+    cWal.push(leg)
+    // Carved square corner block (dé de raccordement) + brass sabot foot + gilded rosette die!
+    const die = bevelBox(0.068, 0.072, 0.068, 0.005)
+    die.translate(lx, 0.395, lz)
+    cWal.push(die)
+    const sabot = new THREE.CylinderGeometry(0.0165, 0.013, 0.048, 12)
+    sabot.translate(lx, 0.024, lz)
+    const collar = new THREE.TorusGeometry(0.027, 0.004, 6, 14)
+    collar.rotateX(Math.PI / 2)
+    collar.translate(lx, 0.335, lz)
+    const dieRos = new THREE.SphereGeometry(0.017, 10, 8)
+    dieRos.scale(1, 1, 0.35)
+    dieRos.translate(lx, 0.395, lz + (lz > 0 ? 0.035 : -0.035))
+    cGilt.push(sabot, collar, dieRos)
+  }
+
+  // Bowed front carved walnut seat rail + gilded lower beading + central carved floral apron crest!
+  const frontRailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.31, 0.395, 0.27),
+    new THREE.Vector3(-0.14, 0.395, 0.33),
+    new THREE.Vector3(0.0, 0.395, 0.345),
+    new THREE.Vector3(0.14, 0.395, 0.33),
+    new THREE.Vector3(0.31, 0.395, 0.27),
+  ])
+  const frontRail = new THREE.TubeGeometry(frontRailCurve, 20, 0.034, 8, false)
+  frontRail.scale(1, 1.15, 0.72)
+  cWal.push(frontRail)
+  const sideRailL = bevelBox(0.056, 0.072, 0.54, 0.006)
+  sideRailL.translate(-0.31, 0.395, 0)
+  const sideRailR = bevelBox(0.056, 0.072, 0.54, 0.006)
+  sideRailR.translate(0.31, 0.395, 0)
+  const backRail = bevelBox(0.62, 0.072, 0.056, 0.006)
+  backRail.translate(0, 0.395, -0.27)
+  cWal.push(sideRailL, sideRailR, backRail)
+  const apronBead = new THREE.TubeGeometry(frontRailCurve, 20, 0.0065, 6, false)
+  apronBead.translate(0, -0.022, 0.018)
+  const apronCrest = new THREE.SphereGeometry(0.026, 12, 8)
+  apronCrest.scale(1.85, 0.85, 0.4)
+  apronCrest.translate(0, 0.395, 0.365)
+  cGilt.push(apronBead, apronCrest)
+
+  // Graceful Curved S-Scrolled Walnut Armrests (consoles d'accotoir) + Padded Velvet Manchette Arm Cushions!
+  for (const sx of [-1, 1]) {
+    const armCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx * 0.31, 0.43, 0.26),
+      new THREE.Vector3(sx * 0.34, 0.56, 0.28),
+      new THREE.Vector3(sx * 0.35, 0.67, 0.20),
+      new THREE.Vector3(sx * 0.35, 0.68, 0.02),
+      new THREE.Vector3(sx * 0.32, 0.69, -0.23),
+    ])
+    cWal.push(new THREE.TubeGeometry(armCurve, 24, 0.021, 9, false))
+    // Sculpted scroll knuckle at front of armrest
+    const knuckle = new THREE.SphereGeometry(0.026, 10, 8)
+    knuckle.translate(sx * 0.35, 0.675, 0.22)
+    cWal.push(knuckle)
+    // Upholstered burgundy velvet manchette pad atop each armrest + gilded nailhead trim!
+    const manchette = new THREE.CapsuleGeometry(0.024, 0.22, 6, 10)
+    manchette.rotateX(Math.PI / 2)
+    manchette.scale(1.25, 0.72, 1.0)
+    manchette.translate(sx * 0.35, 0.70, 0.04)
+    cVel.push(manchette)
+    // Upholstered bergère side cheek wings filling beneath armrests
+    const cheek = bevelBox(0.042, 0.24, 0.44, 0.012)
+    cheek.translate(sx * 0.32, 0.55, -0.04)
+    cVel.push(cheek)
+  }
+
+  // Sculpted Carved Oval Medallion Backrest Frame + Gilded Inner Fillet + Crowned Ribbon-Bow Crest!
+  const backRim = new THREE.TorusGeometry(0.32, 0.028, 12, 36)
+  backRim.scale(1.06, 1.24, 0.85)
+  backRim.rotateX(-0.10)
+  backRim.translate(0, 0.84, -0.29)
+  const backGiltFillet = new THREE.TorusGeometry(0.295, 0.008, 8, 32)
+  backGiltFillet.scale(1.06, 1.24, 0.85)
+  backGiltFillet.rotateX(-0.10)
+  backGiltFillet.translate(0, 0.84, -0.275)
+  // Crowned Louis XVI carved gilt ribbon-bow crest atop the medallion!
+  const bowCenter = new THREE.SphereGeometry(0.024, 10, 8)
+  bowCenter.scale(1.1, 0.9, 0.6)
+  bowCenter.translate(0, 1.245, -0.33)
+  cWal.push(backRim)
+  cGilt.push(backGiltFillet, bowCenter)
+  for (const s of [-1, 1]) {
+    const loop = new THREE.TorusGeometry(0.036, 0.009, 6, 14)
+    loop.scale(1.35, 0.65, 0.6)
+    loop.rotateZ(s * -0.22)
+    loop.translate(s * 0.056, 1.252, -0.33)
+    cGilt.push(loop)
+  }
+
+  // Deep Tailored Plush Seat Cushion (seamless rounded French silhouette + matching square corded gold piping!)
+  const seatGeo = new THREE.BoxGeometry(0.58, 0.135, 0.56, 12, 6, 12)
+  const sp = seatGeo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < sp.count; i++) {
+    const x = sp.getX(i)
+    const y = sp.getY(i)
+    const z = sp.getZ(i)
+    const nx = x / 0.29
+    const nz = z / 0.28
+    const r2 = Math.min(1, nx * nx + nz * nz)
+    // Gentle tailored puff crown on top, rounded front bow matching the curved Louis XVI rail
+    const frontBow = nz > 0 ? Math.max(0, 1 - nx * nx) * 0.048 * nz : 0
+    const crown = y > 0 ? (1 - r2 * 0.72) * 0.036 : 0
+    const edgeRound = Math.pow(Math.max(Math.abs(nx), Math.abs(nz)), 4) * 0.018
+    sp.setXYZ(i, x * (1 - edgeRound * 0.6), y + crown - Math.sign(y) * edgeRound, z + frontBow)
+  }
+  seatGeo.computeVertexNormals()
+  seatGeo.translate(0, 0.49, 0.01)
+  cVel.push(seatGeo)
+
+  // Tailored gold corded welt piping tracing the exact square-bowed top perimeter of the seat cushion!
+  const pipePts: THREE.Vector3[] = []
+  const pSeg = 36
+  for (let i = 0; i < pSeg; i++) {
+    const a = (i / pSeg) * Math.PI * 2
+    const ca = Math.cos(a)
+    const sa = Math.sin(a)
+    // Superellipse (squircle) matching the tailored chair seat cushion!
+    const sx = Math.sign(ca) * Math.pow(Math.abs(ca), 0.55) * 0.285
+    const sz = Math.sign(sa) * Math.pow(Math.abs(sa), 0.55) * 0.275
+    const bow = sz > 0 ? Math.max(0, 1 - (sx / 0.29) ** 2) * 0.046 * (sz / 0.275) : 0
+    pipePts.push(new THREE.Vector3(sx, 0.548, sz + bow + 0.01))
+  }
+  const pipeCurve = new THREE.CatmullRomCurve3(pipePts, true)
+  cGilt.push(new THREE.TubeGeometry(pipeCurve, 44, 0.006, 6, true))
+
+  // Plush Diamond-Tufted Velvet Oval Medallion Backrest + 7 Recessed Velvet/Gold Capitonné Tuft Buttons!
+  const backCush = new THREE.SphereGeometry(0.305, 24, 18)
+  backCush.scale(1.04, 1.22, 0.28)
+  backCush.rotateX(-0.10)
+  backCush.translate(0, 0.84, -0.275)
+  cTuft.push(backCush)
+  for (const [bx, by] of [
+    [0, 0.85],
+    [-0.13, 0.96],
+    [0.13, 0.96],
+    [-0.14, 0.75],
+    [0.14, 0.75],
+    [0, 1.05],
+    [0, 0.67],
+  ]) {
+    const btn = new THREE.SphereGeometry(0.011, 8, 6)
+    btn.scale(1, 1, 0.55)
+    btn.translate(bx, by, -0.205 - (by - 0.84) * 0.10)
+    cGilt.push(btn)
+  }
+
+  // Sculpted Square Pinched-Corner French Silk Damask Throw Pillow with 4 Corner Gold Tassels!
+  const pilGeo = new THREE.BoxGeometry(0.28, 0.26, 0.085, 14, 14, 4)
+  const pp = pilGeo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pp.count; i++) {
+    const x = pp.getX(i)
+    const y = pp.getY(i)
+    const z = pp.getZ(i)
+    const ux = x / 0.14
+    const uy = y / 0.13
+    // Classic pinched seam edges + puffed soft center + gentle top karate-chop dimple!
+    const env = Math.max(0.08, Math.cos(ux * Math.PI * 0.48) * Math.cos(uy * Math.PI * 0.48))
+    const chop = uy > 0.5 ? Math.exp(-ux * ux * 3.5) * 0.022 * (uy - 0.5) * 2 : 0
+    const pinchWaist = 1 - 0.06 * (1 - uy * uy) * (1 - ux * ux)
+    pp.setXYZ(i, x * pinchWaist, y - chop, z * (0.14 + 1.35 * env))
+  }
+  pilGeo.computeVertexNormals()
+  const pilMat4 = new THREE.Matrix4()
+    .makeTranslation(-0.08, 0.675, -0.10)
+    .multiply(new THREE.Matrix4().makeRotationY(0.26))
+    .multiply(new THREE.Matrix4().makeRotationX(-0.24))
+    .multiply(new THREE.Matrix4().makeRotationZ(-0.12))
+  pilGeo.applyMatrix4(pilMat4)
+  geos.push(pilGeo)
+  const pillowMesh = new THREE.Mesh(pilGeo, brocadePillowMat)
+  pillowMesh.castShadow = true
+  chair.add(pillowMesh)
+  // 4 antique-gold silk corner tassels on the throw pillow!
+  for (const [tx, ty] of [
+    [-0.14, -0.13],
+    [0.14, -0.13],
+    [-0.14, 0.12],
+    [0.14, 0.12],
+  ]) {
+    const tas = new THREE.SphereGeometry(0.015, 8, 6)
+    tas.scale(0.75, 1.35, 0.75)
+    tas.translate(tx, ty, 0)
+    tas.applyMatrix4(pilMat4)
+    cGilt.push(tas)
+  }
 
   const chairWalMesh = new THREE.Mesh(mergeAndPush(cWal), walnutMat)
   chairWalMesh.castShadow = true
+  chairWalMesh.receiveShadow = true
+  const chairGiltMesh = new THREE.Mesh(mergeAndPush(cGilt), giltMat)
+  chairGiltMesh.castShadow = true
   const chairVelMesh = new THREE.Mesh(mergeAndPush(cVel), velvetMat)
   chairVelMesh.castShadow = true
   chairVelMesh.receiveShadow = true
-  chair.add(chairWalMesh, chairVelMesh)
+  const chairTuftMesh = new THREE.Mesh(mergeAndPush(cTuft), tuftedVelvetMat)
+  chairTuftMesh.castShadow = true
+  chairTuftMesh.receiveShadow = true
+  chair.add(chairWalMesh, chairGiltMesh, chairVelMesh, chairTuftMesh)
   group.add(chair)
+
+  // Matching French Louis XVI Tufted Velvet Footstool (Tabouret) right in front of the Bergère Armchair!
+  const stool = new THREE.Group()
+  stool.position.set(0.62, 0, 2.52)
+  stool.rotation.y = -Math.PI * 0.72
+  const sWal: THREE.BufferGeometry[] = []
+  const sGilt: THREE.BufferGeometry[] = []
+  for (const [lx, lz] of [
+    [-0.18, -0.14],
+    [0.18, -0.14],
+    [-0.18, 0.14],
+    [0.18, 0.14],
+  ]) {
+    const leg = new THREE.CylinderGeometry(0.019, 0.012, 0.28, 12)
+    leg.translate(lx, 0.14, lz)
+    sWal.push(leg)
+    const sabot = new THREE.CylinderGeometry(0.013, 0.011, 0.036, 10)
+    sabot.translate(lx, 0.018, lz)
+    sGilt.push(sabot)
+  }
+  const sApron = bevelBox(0.42, 0.055, 0.34, 0.006)
+  sApron.translate(0, 0.29, 0)
+  sWal.push(sApron)
+  const sCush = new THREE.SphereGeometry(0.22, 20, 14)
+  sCush.scale(1.02, 0.36, 0.84)
+  sCush.translate(0, 0.34, 0)
+  geos.push(sCush)
+  const sPiping = new THREE.TorusGeometry(0.215, 0.006, 6, 28)
+  sPiping.rotateX(Math.PI / 2)
+  sPiping.scale(1.0, 0.82, 1)
+  sPiping.translate(0, 0.325, 0)
+  sGilt.push(sPiping)
+  const sWalMesh = new THREE.Mesh(mergeAndPush(sWal), walnutMat)
+  sWalMesh.castShadow = true
+  const sGiltMesh = new THREE.Mesh(mergeAndPush(sGilt), giltMat)
+  const sCushMesh = new THREE.Mesh(sCush, tuftedVelvetMat)
+  sCushMesh.castShadow = true
+  sCushMesh.receiveShadow = true
+  stool.add(sWalMesh, sGiltMesh, sCushMesh)
+  group.add(stool)
 
   // Round Antique-Brass & Carrara Marble Guéridon Side Table beside the armchair (x = 1.66, z = 3.68)
   const gx = 1.66
@@ -609,6 +882,8 @@ export function createSalonFurniture(tex: SalonTextures): SalonFurnitureHandle {
   return {
     group,
     dispose: () => {
+      brocadeTex.dispose()
+      dialTex.dispose()
       for (const g of geos) g.dispose()
       for (const m of mats) m.dispose()
     },

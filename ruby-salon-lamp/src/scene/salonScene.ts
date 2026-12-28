@@ -23,8 +23,8 @@ export const CAMERA_PRESETS: Record<CameraViewId, CameraPreset> = {
     target: new THREE.Vector3(0.18, 1.22, 0.95),
   },
   fireplace: {
-    pos: new THREE.Vector3(-0.48, 1.38, 2.38),
-    target: new THREE.Vector3(ROOM_HALF_X - 0.16, 1.26, 2.05),
+    pos: new THREE.Vector3(-0.78, 1.24, 2.38),
+    target: new THREE.Vector3(ROOM_HALF_X - 0.14, 1.22, 2.05),
   },
   window: {
     pos: new THREE.Vector3(0.85, 1.52, 2.25),
@@ -39,8 +39,8 @@ export const CAMERA_PRESETS: Record<CameraViewId, CameraPreset> = {
     target: new THREE.Vector3(0.0, CONSOLE_TOP_Y + 0.16, CONSOLE_Z),
   },
   ceiling: {
-    pos: new THREE.Vector3(-0.92, 1.48, 3.45),
-    target: new THREE.Vector3(0.0, 2.66, 1.95),
+    pos: new THREE.Vector3(-0.88, 1.44, 3.48),
+    target: new THREE.Vector3(0.0, 2.74, 2.02),
   },
 }
 
@@ -49,6 +49,7 @@ export interface SalonSceneHandle {
   camera: THREE.PerspectiveCamera
   renderer: THREE.WebGLRenderer
   controls: OrbitControls
+  invalidateShadows: () => void
   setQuality: (q: QualityTier) => void
   setDaylight: (day01: number, anyInteriorLightOn: boolean) => void
   goToView: (view: CameraViewId, instant?: boolean) => void
@@ -77,13 +78,16 @@ export function createSalonScene(
     powerPreference: 'high-performance',
     preserveDrawingBuffer: true,
   })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initialQuality === 'high' ? 2 : 1.5))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initialQuality === 'high' ? 1.5 : 1.1))
   renderer.setSize(width, height)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
+  // Static shadow caching: eliminates 7 shadow passes (6 cube-faces + sun) every single frame!
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
   container.appendChild(renderer.domElement)
 
   const camera = new THREE.PerspectiveCamera(38, width / height, 0.05, 30)
@@ -192,7 +196,7 @@ export function createSalonScene(
     composer.setPixelRatio(pr)
     composer.setSize(w, h)
     composer.addPass(new RenderPass(scene, camera))
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(w * pr, h * pr), 0.14, 0.55, 1.05)
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5))), 0.14, 0.55, 1.08)
     composer.addPass(bloomPass)
     composer.addPass(new OutputPass())
   }
@@ -226,9 +230,13 @@ export function createSalonScene(
     renderer,
     controls,
 
+    invalidateShadows: () => {
+      renderer.shadowMap.needsUpdate = true
+    },
+
     setQuality: (q) => {
       currentQuality = q
-      const pr = Math.min(window.devicePixelRatio || 1, q === 'high' ? 2 : 1.5)
+      const pr = Math.min(window.devicePixelRatio || 1, q === 'high' ? 1.5 : 1.1)
       renderer.setPixelRatio(pr)
       const sm = q === 'high' ? 1024 : 512
       if (sunLight.shadow.mapSize.width !== sm) {
@@ -236,13 +244,14 @@ export function createSalonScene(
         sunLight.shadow.map?.dispose()
         sunLight.shadow.map = null
       }
+      renderer.shadowMap.needsUpdate = true
       if (q === 'high') {
         ensureComposer()
         const w = Math.max(1, container.clientWidth)
         const h = Math.max(1, container.clientHeight)
         composer!.setPixelRatio(pr)
         composer!.setSize(w, h)
-        bloomPass!.resolution.set(Math.floor(w * pr), Math.floor(h * pr))
+        bloomPass!.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)))
       }
     },
 
@@ -342,7 +351,7 @@ export function createSalonScene(
         const pr = renderer.getPixelRatio()
         composer.setPixelRatio(pr)
         composer.setSize(w, h)
-        bloomPass.resolution.set(Math.floor(w * pr), Math.floor(h * pr))
+        bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)))
       }
     },
 

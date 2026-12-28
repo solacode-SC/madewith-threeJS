@@ -51,13 +51,20 @@ async function bootstrap(): Promise<void> {
     store.set('cameraView', urlView as 'lamp')
   }
   const salonScene = createSalonScene(viewport, store.get().quality, store.get().cameraView)
-  ;(window as unknown as { __setSalonView?: (v: string) => void }).__setSalonView = (v: string) => {
+  ;(window as unknown as { __setSalonView?: (v: string) => void; __setCamera?: (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => void }).__setSalonView = (v: string) => {
     if (validViews.has(v)) {
       store.set('cameraView', v as 'lamp')
       salonScene.goToView(v as 'lamp', true)
       salonScene.update(0)
       salonScene.render()
     }
+  }
+  ;(window as unknown as { __setCamera?: (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => void }).__setCamera = (px, py, pz, tx, ty, tz) => {
+    salonScene.cancelGlide()
+    salonScene.camera.position.set(px, py, pz)
+    salonScene.controls.target.set(tx, ty, tz)
+    salonScene.controls.update()
+    salonScene.render()
   }
 
   // Hero Ruby Glass Table Lamp positioned center-stage on the Louis XVI marble console table!
@@ -112,6 +119,7 @@ async function bootstrap(): Promise<void> {
     if (changed === 'chandelierOn') audio.playBrassSwitch(s.chandelierOn)
     if (changed === 'pluggedIn') audio.playPlugSnap(s.pluggedIn)
     if (changed === 'quality') salonScene.setQuality(s.quality)
+    if (changed === 'lampYaw') salonScene.invalidateShadows()
     applyStaticState(s)
   })
 

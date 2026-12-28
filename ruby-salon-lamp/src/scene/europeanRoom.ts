@@ -102,10 +102,10 @@ export function createEuropeanRoom(
     metalness: 0.0,
   })
   const ceilingMat = new THREE.MeshStandardMaterial({
-    color: '#f4eee2',
+    map: tex.ceilingFrescoColor,
     normalMap: tex.plasterNormal,
-    normalScale: new THREE.Vector2(0.22, 0.22),
-    roughness: 0.88,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.84,
   })
   const floorMat = new THREE.MeshStandardMaterial({
     map: tex.parquetColor,
@@ -418,22 +418,80 @@ export function createEuropeanRoom(
   addPerimeterBand(ROOM_H - 0.055, 0.065, 0.095) // Middle cove cornice step
   addPerimeterBand(ROOM_H - 0.015, 0.03, 0.14) // Top ceiling cornice fillet
 
-  // Recessed plaster ceiling coffer border + gilded inner trim!
-  for (const cz of [0.52, ROOM_D - 0.52]) {
-    const cb = bevelBox(ROOM_W - 1.0, 0.035, 0.055, 0.004)
-    cb.translate(0, ROOM_H - 0.018, cz)
+  // Classical Dentil Block Cornice Row around all 4 upper walls (authentic Haussmann palace detail!)
+  const dentilY = ROOM_H - 0.142
+  for (let x = -ROOM_HALF_X + 0.14; x <= ROOM_HALF_X - 0.14; x += 0.12) {
+    const db = bevelBox(0.044, 0.032, 0.042, 0.002)
+    db.translate(x, dentilY, 0.022)
+    const df = bevelBox(0.044, 0.032, 0.042, 0.002)
+    df.translate(x, dentilY, ROOM_D - 0.022)
+    mouldParts.push(db, df)
+  }
+  for (let z = 0.14; z <= ROOM_D - 0.14; z += 0.12) {
+    const dl = bevelBox(0.042, 0.032, 0.044, 0.002)
+    dl.translate(-ROOM_HALF_X + 0.022, dentilY, z)
+    const dr = bevelBox(0.042, 0.032, 0.044, 0.002)
+    dr.translate(ROOM_HALF_X - 0.022, dentilY, z)
+    mouldParts.push(dl, dr)
+  }
+
+  // Deep Multi-Tiered Architectural Coffered Palace Ceiling (stepped dropped tray + gilded coving + inner coffer beams!)
+  const trayDrop = 0.075
+  const trayW = 0.48
+  // Perimeter ceiling soffit drop framing the recessed central coffer
+  const sofBack = bevelBox(ROOM_W, trayDrop, trayW, 0.004)
+  sofBack.translate(0, ROOM_H - trayDrop * 0.5, trayW * 0.5)
+  const sofRear = bevelBox(ROOM_W, trayDrop, trayW, 0.004)
+  sofRear.translate(0, ROOM_H - trayDrop * 0.5, ROOM_D - trayW * 0.5)
+  const sofLeft = bevelBox(trayW, trayDrop, ROOM_D - trayW * 2, 0.004)
+  sofLeft.translate(-ROOM_HALF_X + trayW * 0.5, ROOM_H - trayDrop * 0.5, ROOM_D * 0.5)
+  const sofRight = bevelBox(trayW, trayDrop, ROOM_D - trayW * 2, 0.004)
+  sofRight.translate(ROOM_HALF_X - trayW * 0.5, ROOM_H - trayDrop * 0.5, ROOM_D * 0.5)
+  mouldParts.push(sofBack, sofRear, sofLeft, sofRight)
+
+  // Stepped plaster & gilded cove moulding bordering the recessed palace ceiling tray!
+  for (const cz of [trayW, ROOM_D - trayW]) {
+    const cb = bevelBox(ROOM_W - trayW * 2 + 0.08, 0.042, 0.068, 0.005)
+    cb.translate(0, ROOM_H - trayDrop + 0.012, cz)
     mouldParts.push(cb)
-    const gf = bevelBox(ROOM_W - 1.08, 0.012, 0.012, 0.002)
-    gf.translate(0, ROOM_H - 0.032, cz + (cz < 1 ? 0.025 : -0.025))
+    const gf = bevelBox(ROOM_W - trayW * 2, 0.016, 0.018, 0.003)
+    gf.translate(0, ROOM_H - trayDrop - 0.004, cz + (cz < 1 ? 0.032 : -0.032))
     giltTrimParts.push(gf)
   }
-  for (const cx of [-ROOM_HALF_X + 0.52, ROOM_HALF_X - 0.52]) {
-    const cb = bevelBox(0.055, 0.035, ROOM_D - 1.0, 0.004)
-    cb.translate(cx, ROOM_H - 0.018, ROOM_D * 0.5)
+  for (const cx of [-ROOM_HALF_X + trayW, ROOM_HALF_X - trayW]) {
+    const cb = bevelBox(0.068, 0.042, ROOM_D - trayW * 2 + 0.08, 0.005)
+    cb.translate(cx, ROOM_H - trayDrop + 0.012, ROOM_D * 0.5)
     mouldParts.push(cb)
-    const gf = bevelBox(0.012, 0.012, ROOM_D - 1.08, 0.002)
-    gf.translate(cx + (cx < 0 ? 0.025 : -0.025), ROOM_H - 0.032, ROOM_D * 0.5)
+    const gf = bevelBox(0.018, 0.016, ROOM_D - trayW * 2, 0.003)
+    gf.translate(cx + (cx < 0 ? 0.032 : -0.032), ROOM_H - trayDrop - 0.004, ROOM_D * 0.5)
     giltTrimParts.push(gf)
+  }
+
+  // Secondary inner recessed coffer frame + 4 corner carved stucco fan medallions!
+  for (const cz of [0.96, ROOM_D - 0.96]) {
+    const beam = bevelBox(ROOM_W - 1.92, 0.028, 0.052, 0.004)
+    beam.translate(0, ROOM_H - 0.014, cz)
+    mouldParts.push(beam)
+  }
+  for (const cx of [-ROOM_HALF_X + 0.96, ROOM_HALF_X - 0.96]) {
+    const beam = bevelBox(0.052, 0.028, ROOM_D - 1.92, 0.004)
+    beam.translate(cx, ROOM_H - 0.014, ROOM_D * 0.5)
+    mouldParts.push(beam)
+  }
+  for (const [fx, fz] of [
+    [-ROOM_HALF_X + 0.72, 0.72],
+    [ROOM_HALF_X - 0.72, 0.72],
+    [-ROOM_HALF_X + 0.72, ROOM_D - 0.72],
+    [ROOM_HALF_X - 0.72, ROOM_D - 0.72],
+  ]) {
+    const cBoss = new THREE.TorusGeometry(0.11, 0.012, 8, 20)
+    cBoss.rotateX(Math.PI / 2)
+    cBoss.translate(fx, ROOM_H - 0.014, fz)
+    mouldParts.push(cBoss)
+    const gDot = new THREE.SphereGeometry(0.032, 10, 8)
+    gDot.scale(1, 0.45, 1)
+    gDot.translate(fx, ROOM_H - 0.014, fz)
+    giltTrimParts.push(gDot)
   }
 
   // Boiserie panel frames on Back Wall (left bay, center hero bay, right bay)
@@ -492,23 +550,38 @@ export function createEuropeanRoom(
     giltTrimParts.push(handle)
   }
 
-  // Sculpted 3D Plaster Ceiling Rose Medallion at (0, ROOM_H, 2.02)
-  const roseOuter = new THREE.TorusGeometry(0.36, 0.024, 10, 36)
+  // Grand Multi-Ring Sculpted 3D Palace Ceiling Rosette (24 Acanthus Leaves + Gilded Beaded Wreath!) at (0, ROOM_H, 2.02)
+  const roseOuter = new THREE.TorusGeometry(0.48, 0.028, 12, 42)
   roseOuter.rotateX(Math.PI / 2)
-  roseOuter.translate(0, ROOM_H - 0.015, 2.02)
-  const roseMid = new THREE.TorusGeometry(0.22, 0.018, 10, 28)
+  roseOuter.translate(0, ROOM_H - 0.016, 2.02)
+  const roseGiltRing = new THREE.TorusGeometry(0.42, 0.011, 8, 36)
+  roseGiltRing.rotateX(Math.PI / 2)
+  roseGiltRing.translate(0, ROOM_H - 0.032, 2.02)
+  const roseMid = new THREE.TorusGeometry(0.26, 0.020, 10, 32)
   roseMid.rotateX(Math.PI / 2)
-  roseMid.translate(0, ROOM_H - 0.022, 2.02)
-  const roseDisc = new THREE.CylinderGeometry(0.35, 0.37, 0.022, 32)
-  roseDisc.translate(0, ROOM_H - 0.011, 2.02)
-  mouldParts.push(roseOuter, roseMid, roseDisc)
+  roseMid.translate(0, ROOM_H - 0.026, 2.02)
+  const roseDisc = new THREE.CylinderGeometry(0.46, 0.49, 0.024, 36)
+  roseDisc.translate(0, ROOM_H - 0.012, 2.02)
+  const roseBoss = new THREE.SphereGeometry(0.11, 16, 10)
+  roseBoss.scale(1, 0.42, 1)
+  roseBoss.translate(0, ROOM_H - 0.034, 2.02)
+  mouldParts.push(roseOuter, roseMid, roseDisc, roseBoss)
+  giltTrimParts.push(roseGiltRing)
+  for (let p = 0; p < 16; p++) {
+    const a = (p / 16) * Math.PI * 2
+    const outerLeaf = new THREE.SphereGeometry(0.068, 8, 6)
+    outerLeaf.scale(1.85, 0.34, 0.58)
+    outerLeaf.rotateY(-a)
+    outerLeaf.translate(Math.cos(a) * 0.32, ROOM_H - 0.030, 2.02 + Math.sin(a) * 0.32)
+    mouldParts.push(outerLeaf)
+  }
   for (let p = 0; p < 12; p++) {
-    const a = (p / 12) * Math.PI * 2
-    const pet = new THREE.SphereGeometry(0.055, 8, 6)
-    pet.scale(1.6, 0.35, 0.65)
-    pet.rotateY(-a)
-    pet.translate(Math.cos(a) * 0.14, ROOM_H - 0.026, 2.02 + Math.sin(a) * 0.14)
-    mouldParts.push(pet)
+    const a = (p / 12) * Math.PI * 2 + Math.PI / 12
+    const innerLeaf = new THREE.SphereGeometry(0.052, 8, 6)
+    innerLeaf.scale(1.6, 0.38, 0.62)
+    innerLeaf.rotateY(-a)
+    innerLeaf.translate(Math.cos(a) * 0.16, ROOM_H - 0.036, 2.02 + Math.sin(a) * 0.16)
+    mouldParts.push(innerLeaf)
   }
 
   const mouldMesh = new THREE.Mesh(mergeAndPush(mouldParts), mouldingMat)
@@ -694,103 +767,286 @@ export function createEuropeanRoom(
   group.add(winFrameMesh)
 
   // =========================================================================
-  // 4. RIGHT WALL: GRAND CARVED CARRARA MARBLE FIREPLACE + CRACKLING FIRE + LIVE REFLECTOR MIRROR!
+  // 4. RIGHT WALL: CARVED CARRARA MARBLE FIREPLACE + VOLUMETRIC GLSL FIRE + ARCHED BAROQUE MIRROR!
   // =========================================================================
   const fpZ = 2.05
   const fpMarbleParts: THREE.BufferGeometry[] = []
-  // Projecting marble hearth slab
-  const hearth = bevelBox(0.46, 0.045, 1.62, 0.006)
-  hearth.translate(ROOM_HALF_X - 0.23, 0.0225, fpZ)
-  // Left & right carved marble jamb pilasters
+  // Projecting dark-beveled Carrara marble hearth slab
+  const hearth = bevelBox(0.48, 0.048, 1.66, 0.008)
+  hearth.translate(ROOM_HALF_X - 0.24, 0.024, fpZ)
+  // Left & right carved marble jamb pilasters with classical vertical flutes & plinth/capitals!
   for (const sz of [-0.56, 0.56]) {
-    const jam = bevelBox(0.28, 1.06, 0.24, 0.006)
-    jam.translate(ROOM_HALF_X - 0.14, 0.55, fpZ + sz)
-    const cap = bevelBox(0.32, 0.08, 0.28, 0.005)
-    cap.translate(ROOM_HALF_X - 0.16, 1.06, fpZ + sz)
-    fpMarbleParts.push(jam, cap)
+    const plinth = bevelBox(0.31, 0.12, 0.27, 0.006)
+    plinth.translate(ROOM_HALF_X - 0.155, 0.09, fpZ + sz)
+    const jam = bevelBox(0.28, 0.94, 0.24, 0.006)
+    jam.translate(ROOM_HALF_X - 0.14, 0.60, fpZ + sz)
+    // 5 carved classical vertical pilaster ribs on each jamb face
+    for (let fl = -2; fl <= 2; fl++) {
+      const flute = bevelBox(0.014, 0.78, 0.018, 0.003)
+      flute.translate(ROOM_HALF_X - 0.282, 0.58, fpZ + sz + fl * 0.042)
+      fpMarbleParts.push(flute)
+    }
+    const cap = bevelBox(0.34, 0.085, 0.30, 0.006)
+    cap.translate(ROOM_HALF_X - 0.17, 1.06, fpZ + sz)
+    fpMarbleParts.push(plinth, jam, cap)
   }
-  // Carved frieze lintel + projecting mantel shelf (y = 1.18 m)
-  const lintel = bevelBox(0.28, 0.24, 1.38, 0.005)
+  // Carved frieze lintel + central raised marble tablet + projecting stepped ogee mantel shelf (y = 1.184 m)
+  const lintel = bevelBox(0.28, 0.24, 1.38, 0.006)
   lintel.translate(ROOM_HALF_X - 0.14, 0.98, fpZ)
-  const mantel = bevelBox(0.38, 0.068, 1.56, 0.008)
-  mantel.translate(ROOM_HALF_X - 0.19, 1.15, fpZ)
-  fpMarbleParts.push(hearth, lintel, mantel)
+  const friezeTab = bevelBox(0.024, 0.14, 0.42, 0.005)
+  friezeTab.translate(ROOM_HALF_X - 0.285, 0.98, fpZ)
+  const mantelSub = bevelBox(0.35, 0.036, 1.50, 0.006)
+  mantelSub.translate(ROOM_HALF_X - 0.175, 1.12, fpZ)
+  const mantel = bevelBox(0.41, 0.056, 1.60, 0.008)
+  mantel.translate(ROOM_HALF_X - 0.205, 1.158, fpZ)
+  fpMarbleParts.push(hearth, lintel, friezeTab, mantelSub, mantel)
+
+  // Gilded bronze Louis XVI central laurel rosette mounted on the marble frieze tablet!
+  const fpRosette = new THREE.SphereGeometry(0.044, 14, 10)
+  fpRosette.scale(0.35, 0.95, 1.85)
+  fpRosette.translate(ROOM_HALF_X - 0.302, 0.98, fpZ)
+  giltTrimParts.push(fpRosette)
 
   const fpMarbleMesh = new THREE.Mesh(mergeAndPush(fpMarbleParts), carraraMat)
   fpMarbleMesh.castShadow = true
   fpMarbleMesh.receiveShadow = true
   group.add(fpMarbleMesh)
 
-  // Dark cast-iron firebox recess, grate & antique brass fender + fireplace tools
-  const fireboxGeo = bevelBox(0.18, 0.84, 0.88, 0.003)
-  fireboxGeo.translate(ROOM_HALF_X - 0.08, 0.45, fpZ)
-  ironBalconyParts.push(fireboxGeo)
+  // Deep soot-darkened firebox recess + arched relief cast-iron fireback (plaque de cheminée) + grate!
+  const fireboxMat = new THREE.MeshStandardMaterial({ color: '#141110', roughness: 0.96, metalness: 0.12 })
+  mats.push(fireboxMat)
+  const fireboxGeo = bevelBox(0.22, 0.84, 0.88, 0.003)
+  fireboxGeo.translate(ROOM_HALF_X - 0.10, 0.45, fpZ)
+  geos.push(fireboxGeo)
+  group.add(new THREE.Mesh(fireboxGeo, fireboxMat))
+
+  // Sculpted arched cast-iron fireback relief plate against rear of firebox
+  const fbArch = new THREE.CylinderGeometry(0.28, 0.28, 0.022, 20, 1, false, 0, Math.PI)
+  fbArch.rotateZ(Math.PI / 2)
+  fbArch.translate(ROOM_HALF_X - 0.06, 0.56, fpZ)
+  const fbBase = bevelBox(0.022, 0.52, 0.56, 0.004)
+  fbBase.translate(ROOM_HALF_X - 0.06, 0.30, fpZ)
+  ironBalconyParts.push(fbArch, fbBase)
+
   // Cast-iron fire grate bars
-  for (let b = 0; b < 5; b++) {
-    const bar = bevelBox(0.22, 0.016, 0.016, 0.002)
-    bar.translate(ROOM_HALF_X - 0.20, 0.11, fpZ - 0.24 + b * 0.12)
+  for (let b = 0; b < 6; b++) {
+    const bar = bevelBox(0.24, 0.016, 0.016, 0.002)
+    bar.translate(ROOM_HALF_X - 0.20, 0.11, fpZ - 0.25 + b * 0.10)
     ironBalconyParts.push(bar)
   }
+
+  // Pair of sculpted French antique-brass & cast-iron Chenets (Andirons) flanking the logs!
+  for (const sz of [-0.30, 0.30]) {
+    const postProf = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.036, 0),
+      new THREE.Vector2(0.026, 0.045),
+      new THREE.Vector2(0.014, 0.12),
+      new THREE.Vector2(0.030, 0.18),
+      new THREE.Vector2(0.034, 0.23),
+      new THREE.Vector2(0.014, 0.28),
+      new THREE.Vector2(0.004, 0.32),
+    ]
+    const chenet = new THREE.LatheGeometry(postProf, 14)
+    chenet.translate(ROOM_HALF_X - 0.30, 0.048, fpZ + sz)
+    giltTrimParts.push(chenet)
+    const ironDog = bevelBox(0.26, 0.022, 0.022, 0.003)
+    ironDog.translate(ROOM_HALF_X - 0.19, 0.082, fpZ + sz)
+    ironBalconyParts.push(ironDog)
+  }
+
   // Ornate brass fireplace fender rail + corner urn finials
-  const fenderFront = bevelBox(0.022, 0.065, 1.32, 0.004)
-  fenderFront.translate(ROOM_HALF_X - 0.40, 0.072, fpZ)
+  const fenderFront = bevelBox(0.022, 0.065, 1.36, 0.004)
+  fenderFront.translate(ROOM_HALF_X - 0.42, 0.078, fpZ)
   giltTrimParts.push(fenderFront)
-  for (const sz of [-0.65, 0.65]) {
-    const fSide = bevelBox(0.32, 0.065, 0.022, 0.004)
-    fSide.translate(ROOM_HALF_X - 0.24, 0.072, fpZ + sz)
+  for (const sz of [-0.67, 0.67]) {
+    const fSide = bevelBox(0.34, 0.065, 0.022, 0.004)
+    fSide.translate(ROOM_HALF_X - 0.25, 0.078, fpZ + sz)
     const fin = new THREE.SphereGeometry(0.026, 12, 10)
-    fin.translate(ROOM_HALF_X - 0.40, 0.125, fpZ + sz)
+    fin.translate(ROOM_HALF_X - 0.42, 0.132, fpZ + sz)
     giltTrimParts.push(fSide, fin)
   }
 
-  // Charred oak firewood logs + glowing pulsing ember bed + flickering fire tongues!
-  const logMat = new THREE.MeshStandardMaterial({ color: '#322218', roughness: 0.94 })
-  const emberMat = new THREE.MeshStandardMaterial({
-    color: '#3a1608',
-    emissive: new THREE.Color('#ff5410'),
+  // Sculpted charred split oak logs with GLOWING incandescent ember cracks!
+  const logMat = new THREE.MeshStandardMaterial({
+    color: '#281b12',
+    roughness: 0.94,
+    emissive: new THREE.Color('#ff6a16'),
+    emissiveMap: tex.charredLogEmissive,
     emissiveIntensity: 2.2,
+  })
+  const emberMat = new THREE.MeshStandardMaterial({
+    color: '#2b0d04',
+    emissive: new THREE.Color('#ff5e12'),
+    emissiveMap: tex.charredLogEmissive,
+    emissiveIntensity: 3.0,
     roughness: 0.9,
   })
   mats.push(logMat, emberMat)
   const logParts: THREE.BufferGeometry[] = []
-  for (const [lz, ly, ry, rz] of [
-    [-0.12, 0.15, 0.22, 0.08],
-    [0.10, 0.16, -0.28, -0.06],
-    [0.0, 0.22, 0.08, 0.18],
+  for (const [lx, lz, ly, ry, rz, rad, len] of [
+    [-0.18, -0.14, 0.145, 0.24, 0.06, 0.048, 0.44],
+    [-0.22, 0.12, 0.152, -0.32, -0.05, 0.044, 0.42],
+    [-0.19, -0.02, 0.215, 0.14, 0.22, 0.040, 0.38],
+    [-0.23, 0.04, 0.205, -0.68, -0.18, 0.034, 0.34],
   ]) {
-    const lg = new THREE.CylinderGeometry(0.044, 0.052, 0.42, 10)
+    const lg = new THREE.CylinderGeometry(rad * 0.88, rad, len, 12)
     lg.rotateX(Math.PI / 2)
     lg.rotateY(ry)
     lg.rotateZ(rz)
-    lg.translate(ROOM_HALF_X - 0.21, ly, fpZ + lz)
+    lg.translate(ROOM_HALF_X + lx, ly, fpZ + lz)
     logParts.push(lg)
   }
   group.add(new THREE.Mesh(mergeAndPush(logParts), logMat))
-  const emberGeo = new THREE.SphereGeometry(0.24, 14, 10)
-  emberGeo.scale(0.55, 0.22, 1.15)
-  emberGeo.translate(ROOM_HALF_X - 0.21, 0.105, fpZ)
+
+  // Glowing pulsing bed of incandescent coals beneath the logs
+  const emberGeo = new THREE.SphereGeometry(0.24, 16, 10)
+  emberGeo.scale(0.58, 0.22, 1.25)
+  emberGeo.translate(ROOM_HALF_X - 0.20, 0.102, fpZ)
   geos.push(emberGeo)
   group.add(new THREE.Mesh(emberGeo, emberMat))
 
-  // Animated flickering hearth flames (InstancedMesh, zero GC allocations!)
-  const FIRE_COUNT = 22
-  const flameGeo = new THREE.ConeGeometry(0.032, 0.22, 6, 1, true)
-  flameGeo.translate(0, 0.11, 0)
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: '#ff962e',
+  // PHOTOREALISTIC VOLUMETRIC PROCEDURAL GLSL WOOD FIRE (7 organic curling flame ribbons, ZERO spiky cones!)
+  const fireUniforms = {
+    uTime: { value: 0 },
+    uPower: { value: 1 },
+  }
+  const fireShaderMat = new THREE.ShaderMaterial({
+    uniforms: fireUniforms,
     transparent: true,
-    opacity: 0.78,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      uniform float uTime;
+      uniform float uPower;
+      attribute float aSeed;
+      varying vec2 vUv;
+      varying float vSeed;
+      void main() {
+        vUv = uv;
+        vSeed = aSeed;
+        vec3 p = position;
+        float sway = sin(uTime * (3.6 + aSeed * 1.4) + p.y * 10.5 + aSeed * 12.0) * 0.028 * uv.y * uv.y;
+        float swayZ = cos(uTime * (2.9 + aSeed * 1.2) + p.y * 8.5 + aSeed * 7.0) * 0.024 * uv.y * uv.y;
+        p.x += sway;
+        p.z += swayZ;
+        p.y *= mix(0.2, 1.0, uPower);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uPower;
+      varying vec2 vUv;
+      varying float vSeed;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.52;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = p * 2.04 + vec2(1.7, 9.2);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        if (uPower <= 0.01) discard;
+        vec2 uv = vUv;
+        float t = uTime * (2.6 + vSeed * 0.65);
+        // Organic turbulent upward curl
+        vec2 q = vec2(uv.x * 2.8 + vSeed * 5.1, uv.y * 3.1 - t);
+        float n1 = fbm(q);
+        float n2 = fbm(vec2(uv.x * 5.2 - n1 * 0.9, uv.y * 4.8 - t * 1.45 + vSeed * 3.0));
+        float turb = n1 * 0.6 + n2 * 0.4;
+
+        // Natural teardrop wood-flame silhouette tapering smoothly at the top & edges
+        float cx = (uv.x - 0.5) * 2.0 + (turb - 0.5) * 0.68 * (0.25 + uv.y * 0.95);
+        float width = mix(0.88, 0.08, pow(uv.y, 0.72));
+        float shape = 1.0 - smoothstep(width * 0.35, width, abs(cx));
+        float heightFade = smoothstep(0.0, 0.14, uv.y) * (1.0 - smoothstep(0.32 + turb * 0.58, 0.96, uv.y));
+        float density = clamp(shape * heightFade * (0.65 + turb * 1.15), 0.0, 1.0);
+        if (density < 0.04) discard;
+
+        // Physically plausible blackbody wood-fire color ramp (white-gold core -> amber -> deep scarlet tips)
+        vec3 cRed = vec3(0.86, 0.14, 0.02);
+        vec3 cAmber = vec3(1.0, 0.54, 0.08);
+        vec3 cCore = vec3(1.0, 0.93, 0.70);
+        float heat = clamp(density * (1.35 - uv.y * 0.85), 0.0, 1.0);
+        vec3 col = mix(cRed, cAmber, smoothstep(0.12, 0.52, heat));
+        col = mix(col, cCore, smoothstep(0.56, 0.92, heat));
+
+        float alpha = smoothstep(0.05, 0.55, density) * uPower * 0.82;
+        gl_FragColor = vec4(col * alpha * 1.35, alpha);
+      }
+    `,
+  })
+  mats.push(fireShaderMat)
+
+  const flamePlanes: THREE.BufferGeometry[] = []
+  const flameSpecs: Array<[number, number, number, number, number, number, number]> = [
+    [-0.19, 0.0, 0.13, 0.36, 0.50, Math.PI * 0.5, 0.12],
+    [-0.20, -0.12, 0.13, 0.30, 0.42, Math.PI * 0.36, 0.37],
+    [-0.20, 0.13, 0.13, 0.30, 0.44, Math.PI * 0.64, 0.61],
+    [-0.17, -0.05, 0.15, 0.28, 0.40, Math.PI * 0.22, 0.83],
+    [-0.21, 0.06, 0.15, 0.28, 0.39, Math.PI * 0.78, 0.49],
+    [-0.18, 0.02, 0.17, 0.26, 0.54, Math.PI * 0.52, 0.91],
+    [-0.22, -0.07, 0.14, 0.26, 0.36, Math.PI * 0.45, 0.24],
+  ]
+  for (const [fx, fz, fy, fw, fh, ry, seed] of flameSpecs) {
+    const pg = new THREE.PlaneGeometry(fw, fh, 4, 10)
+    pg.translate(0, fh * 0.5, 0)
+    pg.rotateY(ry)
+    pg.translate(ROOM_HALF_X + fx, fy, fpZ + fz)
+    const cnt = pg.attributes.position.count
+    const seeds = new Float32Array(cnt).fill(seed)
+    pg.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1))
+    flamePlanes.push(pg)
+  }
+  const fireMesh = new THREE.Mesh(mergeAndPush(flamePlanes), fireShaderMat)
+  fireMesh.renderOrder = 3
+  group.add(fireMesh)
+
+  // Floating glowing wood-hearth ember sparks drifting lazily up the flue!
+  const SPARK_COUNT = 34
+  const sparkPos = new Float32Array(SPARK_COUNT * 3)
+  const sparkSeeds = new Float32Array(SPARK_COUNT * 3)
+  for (let i = 0; i < SPARK_COUNT; i++) {
+    sparkSeeds[i * 3] = ((i * 73) % 100) / 100 // phase
+    sparkSeeds[i * 3 + 1] = (((i * 37) % 100) / 100 - 0.5) * 0.34 // z base
+    sparkSeeds[i * 3 + 2] = 0.24 + (((i * 53) % 100) / 100) * 0.35 // speed
+  }
+  const sparkGeo = new THREE.BufferGeometry()
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3))
+  const sparkMat = new THREE.PointsMaterial({
+    color: '#ffae3c',
+    size: 0.012,
+    transparent: true,
+    opacity: 0.85,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    side: THREE.DoubleSide,
   })
-  geos.push(flameGeo)
-  mats.push(flameMat)
-  const fireInst = new THREE.InstancedMesh(flameGeo, flameMat, FIRE_COUNT)
-  fireInst.frustumCulled = false
-  group.add(fireInst)
+  geos.push(sparkGeo)
+  mats.push(sparkMat)
+  const sparkPoints = new THREE.Points(sparkGeo, sparkMat)
+  group.add(sparkPoints)
 
-  const fireplaceLight = new THREE.PointLight('#ff8432', 2.2, 6.2, 2.0)
+  const fireplaceLight = new THREE.PointLight('#ff8432', 2.4, 6.4, 1.9)
   fireplaceLight.position.set(ROOM_HALF_X - 0.34, 0.42, fpZ)
   group.add(fireplaceLight)
 
@@ -802,24 +1058,132 @@ export function createEuropeanRoom(
   fireplaceHit.name = 'fireplace-toggle-hit'
   group.add(fireplaceHit)
 
-  // GRAND BAROQUE GILDED OVERMANTEL MIRROR (LIVE THREE.JS REFLECTOR!)
-  const mirW = 1.06
-  const mirH = 1.28
-  const mirCY = 1.86
-  const mirGeo = new THREE.PlaneGeometry(mirW, mirH)
+  // GRAND ARCHED BAROQUE GILDED OVERMANTEL MIRROR (CRISP 768px LIVE THREE.JS REFLECTOR + BEVELED MERCURY GLASS!)
+  const mirW = 1.08
+  const mirRectH = 1.12
+  const mirArchR = 0.22
+  const mirBotY = 1.245
+  const mirShape = new THREE.Shape()
+  mirShape.moveTo(-mirW * 0.5, 0)
+  mirShape.lineTo(mirW * 0.5, 0)
+  mirShape.lineTo(mirW * 0.5, mirRectH)
+  mirShape.quadraticCurveTo(mirW * 0.5, mirRectH + mirArchR, 0, mirRectH + mirArchR)
+  mirShape.quadraticCurveTo(-mirW * 0.5, mirRectH + mirArchR, -mirW * 0.5, mirRectH)
+  mirShape.closePath()
+
+  const mirGeo = new THREE.ShapeGeometry(mirShape, 24)
+  // Normalize UVs cleanly to [0..1] for the antique beveled patina overlay
+  const mPos = mirGeo.attributes.position as THREE.BufferAttribute
+  const mUv = mirGeo.attributes.uv as THREE.BufferAttribute
+  for (let i = 0; i < mPos.count; i++) {
+    mUv.setXY(i, (mPos.getX(i) + mirW * 0.5) / mirW, mPos.getY(i) / (mirRectH + mirArchR))
+  }
+  mUv.needsUpdate = true
   geos.push(mirGeo)
-  const mirTexRes = quality === 'high' ? 512 : 256
+
+  const mirTexRes = quality === 'high' ? 768 : 384
   const reflector = new Reflector(mirGeo, {
     clipBias: 0.003,
     textureWidth: mirTexRes,
     textureHeight: mirTexRes,
-    color: 0xd8d2c6, // Subtle warm antique silvered mirror tint!
+    color: 0xe6e0d6, // Crisp luminous antique silvered mirror reflection!
   })
   reflector.rotation.y = -Math.PI / 2
-  reflector.position.set(ROOM_HALF_X - 0.032, mirCY, fpZ)
+  reflector.position.set(ROOM_HALF_X - 0.032, mirBotY, fpZ)
   group.add(reflector)
 
-  // Multi-stepped carved antique-gold baroque mirror frame + crest cartouche!
+  // Subtle beveled antique mercury-glass sheen & warm edge patina overlay (1.5mm in front of Reflector!)
+  const mirOverlayMat = new THREE.MeshBasicMaterial({
+    map: tex.mirrorBevelOverlay,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+  })
+  mats.push(mirOverlayMat)
+  const mirOverlayMesh = new THREE.Mesh(mirGeo, mirOverlayMat)
+  mirOverlayMesh.rotation.y = -Math.PI / 2
+  mirOverlayMesh.position.set(ROOM_HALF_X - 0.035, mirBotY, fpZ)
+  group.add(mirOverlayMesh)
+
+  // Sculpted Multi-Tiered Arched Baroque Giltwood Mirror Frame (extruded outer frame + inner beaded astragal + Louis XV Crest!)
+  const frameOuter = new THREE.Shape()
+  const fw = 0.088
+  frameOuter.moveTo(-mirW * 0.5 - fw, -fw * 0.7)
+  frameOuter.lineTo(mirW * 0.5 + fw, -fw * 0.7)
+  frameOuter.lineTo(mirW * 0.5 + fw, mirRectH + 0.02)
+  frameOuter.quadraticCurveTo(mirW * 0.5 + fw, mirRectH + mirArchR + fw * 1.15, 0, mirRectH + mirArchR + fw * 1.15)
+  frameOuter.quadraticCurveTo(-mirW * 0.5 - fw, mirRectH + mirArchR + fw * 1.15, -mirW * 0.5 - fw, mirRectH + 0.02)
+  frameOuter.closePath()
+  const frameHole = new THREE.Path()
+  frameHole.moveTo(-mirW * 0.5 + 0.006, 0.006)
+  frameHole.lineTo(mirW * 0.5 - 0.006, 0.006)
+  frameHole.lineTo(mirW * 0.5 - 0.006, mirRectH)
+  frameHole.quadraticCurveTo(mirW * 0.5 - 0.006, mirRectH + mirArchR - 0.006, 0, mirRectH + mirArchR - 0.006)
+  frameHole.quadraticCurveTo(-mirW * 0.5 + 0.006, mirRectH + mirArchR - 0.006, -mirW * 0.5 + 0.006, mirRectH)
+  frameHole.closePath()
+  frameOuter.holes.push(frameHole)
+
+  const archFrameGeo = new THREE.ExtrudeGeometry(frameOuter, {
+    depth: 0.048,
+    bevelEnabled: true,
+    bevelThickness: 0.016,
+    bevelSize: 0.014,
+    bevelSegments: 2,
+    curveSegments: 24,
+  })
+  archFrameGeo.rotateY(-Math.PI / 2)
+  archFrameGeo.translate(ROOM_HALF_X - 0.020, mirBotY, fpZ)
+  giltTrimParts.push(archFrameGeo)
+
+  // Inner beaded gilded pearl-astragal rim along the mirror arch & sides!
+  for (let b = 0; b <= 24; b++) {
+    const t = b / 24
+    const yL = mirBotY + t * mirRectH
+    for (const sz of [-mirW * 0.5 - 0.012, mirW * 0.5 + 0.012]) {
+      const bead = new THREE.SphereGeometry(0.010, 6, 5)
+      bead.translate(ROOM_HALF_X - 0.072, yL, fpZ + sz)
+      giltTrimParts.push(bead)
+    }
+  }
+  for (let b = 0; b <= 18; b++) {
+    const u = b / 18
+    const s = u * 2 - 1
+    const bz = fpZ + s * (mirW * 0.5 + 0.012)
+    const by = mirBotY + mirRectH + (1 - s * s) * (mirArchR + 0.012)
+    const bead = new THREE.SphereGeometry(0.010, 6, 5)
+    bead.translate(ROOM_HALF_X - 0.072, by, bz)
+    giltTrimParts.push(bead)
+  }
+
+  // Elaborate Louis XV Sculpted Scallop-Shell & Twin C-Scroll Acanthus Crest Cartouche crowning the arch!
+  const crestY = mirBotY + mirRectH + mirArchR + fw * 1.12
+  for (let r = -3; r <= 3; r++) {
+    const ray = new THREE.SphereGeometry(0.038, 10, 8)
+    ray.scale(0.35, 1.95 - Math.abs(r) * 0.16, 0.55)
+    ray.rotateX(r * 0.24)
+    ray.translate(ROOM_HALF_X - 0.068, crestY + 0.055, fpZ + r * 0.032)
+    giltTrimParts.push(ray)
+  }
+  const crestCab = new THREE.SphereGeometry(0.056, 14, 10)
+  crestCab.scale(0.42, 1.1, 1.35)
+  crestCab.translate(ROOM_HALF_X - 0.078, crestY + 0.025, fpZ)
+  giltTrimParts.push(crestCab)
+  for (const dir of [-1, 1]) {
+    const scrollCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(ROOM_HALF_X - 0.068, crestY + 0.04, fpZ + dir * 0.08),
+      new THREE.Vector3(ROOM_HALF_X - 0.074, crestY + 0.075, fpZ + dir * 0.20),
+      new THREE.Vector3(ROOM_HALF_X - 0.068, crestY + 0.005, fpZ + dir * 0.32),
+      new THREE.Vector3(ROOM_HALF_X - 0.064, crestY - 0.065, fpZ + dir * 0.42),
+    ])
+    giltTrimParts.push(new THREE.TubeGeometry(scrollCurve, 16, 0.016, 7, false))
+    // Lower Baroque corner rosette flourishes
+    const cornerFl = new THREE.SphereGeometry(0.036, 10, 8)
+    cornerFl.scale(0.45, 1.0, 1.0)
+    cornerFl.translate(ROOM_HALF_X - 0.076, mirBotY + 0.01, fpZ + dir * (mirW * 0.5 + fw * 0.5))
+    giltTrimParts.push(cornerFl)
+  }
+
+  // Helper for rectangular oil painting gilded frame
   const addFrameRect = (x: number, y: number, z: number, w: number, h: number, bar: number, depth: number, rotY: number) => {
     const p: THREE.BufferGeometry[] = []
     const top = bevelBox(w + bar * 2, bar, depth, 0.008)
@@ -837,12 +1201,6 @@ export function createEuropeanRoom(
       giltTrimParts.push(g)
     }
   }
-  addFrameRect(ROOM_HALF_X - 0.036, mirCY, fpZ, mirW, mirH, 0.072, 0.055, -Math.PI / 2)
-  // Baroque gilded crest medallion at top of mirror
-  const crest = new THREE.SphereGeometry(0.11, 14, 10)
-  crest.scale(0.32, 0.95, 1.65)
-  crest.translate(ROOM_HALF_X - 0.055, mirCY + mirH * 0.5 + 0.11, fpZ)
-  giltTrimParts.push(crest)
 
   // =========================================================================
   // 5. BACK WALL: GRAND GILDED CLASSICAL OIL PAINTING + WALL SCONCES + EUROPEAN BRASS SOCKET & PLUG
@@ -945,63 +1303,112 @@ export function createEuropeanRoom(
   group.add(new THREE.Mesh(cordGeo, velvetDrapeMat))
 
   // =========================================================================
-  // 6. 6-ARM ANTIQUE BRASS & CUT-CRYSTAL PARISIAN SALON CHANDELIER (y = 2.38..3.12, z = 2.02)
+  // 6. 8-ARM EMPIRE / LOUIS XVI GILT-BRONZE & CUT-CRYSTAL PARISIAN CHANDELIER (y = 2.34..3.12, z = 2.02)
   // =========================================================================
   const chandGroup = new THREE.Group()
   chandGroup.position.set(0, 2.52, 2.02)
   const chandBrass: THREE.BufferGeometry[] = []
   const chandCrystals: THREE.BufferGeometry[] = []
+  const chandSleeves: THREE.BufferGeometry[] = []
   const chandBulbs: THREE.BufferGeometry[] = []
 
-  // Central suspension chain rod + turned baluster body
-  const cStem = new THREE.CylinderGeometry(0.012, 0.018, 0.56, 12)
+  // Central ornamental suspension chain + turned crystal & gilt-bronze multi-tier baluster column!
+  const cStem = new THREE.CylinderGeometry(0.010, 0.015, 0.56, 12)
   cStem.translate(0, 0.30, 0)
-  const cBaluster = new THREE.SphereGeometry(0.068, 16, 12)
-  cBaluster.scale(1, 1.35, 1)
-  const cFinial = new THREE.SphereGeometry(0.032, 12, 10)
-  cFinial.translate(0, -0.14, 0)
-  chandBrass.push(cStem, cBaluster, cFinial)
-  chandCrystals.push(cFinial.clone())
+  const cCrownRing = new THREE.TorusGeometry(0.11, 0.011, 8, 24)
+  cCrownRing.rotateX(Math.PI / 2)
+  cCrownRing.translate(0, 0.34, 0)
+  const cMidRing = new THREE.TorusGeometry(0.24, 0.010, 8, 28)
+  cMidRing.rotateX(Math.PI / 2)
+  cMidRing.translate(0, -0.02, 0)
+  const cBaluster = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.012, -0.14),
+      new THREE.Vector2(0.052, -0.08),
+      new THREE.Vector2(0.076, -0.01),
+      new THREE.Vector2(0.032, 0.06),
+      new THREE.Vector2(0.058, 0.14),
+      new THREE.Vector2(0.020, 0.24),
+    ],
+    18
+  )
+  const cFinial = new THREE.OctahedronGeometry(0.044, 1)
+  cFinial.scale(0.85, 1.35, 0.85)
+  cFinial.translate(0, -0.19, 0)
+  chandBrass.push(cStem, cCrownRing, cMidRing)
+  chandCrystals.push(cBaluster, cFinial)
 
-  // 6 graceful S-curved chandelier arms with bobeches, candle sleeves, flame bulbs & crystal drops!
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2
+  // 8 graceful double-S scrolled arms with fluted crystal bobêches, beeswax sleeves, flame bulbs & draped crystal garlands!
+  const ARMS = 8
+  for (let i = 0; i < ARMS; i++) {
+    const a = (i / ARMS) * Math.PI * 2
+    const aNext = ((i + 1) / ARMS) * Math.PI * 2
     const ca = Math.cos(a)
     const sa = Math.sin(a)
     const armCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(ca * 0.05, -0.02, sa * 0.05),
-      new THREE.Vector3(ca * 0.22, -0.13, sa * 0.22),
-      new THREE.Vector3(ca * 0.36, -0.04, sa * 0.36),
-      new THREE.Vector3(ca * 0.38, 0.05, sa * 0.38),
+      new THREE.Vector3(ca * 0.06, -0.03, sa * 0.06),
+      new THREE.Vector3(ca * 0.24, -0.15, sa * 0.24),
+      new THREE.Vector3(ca * 0.40, -0.05, sa * 0.40),
+      new THREE.Vector3(ca * 0.43, 0.04, sa * 0.43),
     ])
-    chandBrass.push(new THREE.TubeGeometry(armCurve, 16, 0.007, 7, false))
-    const bobeche = new THREE.CylinderGeometry(0.045, 0.020, 0.018, 14)
-    bobeche.translate(ca * 0.38, 0.056, sa * 0.38)
-    chandBrass.push(bobeche)
+    chandBrass.push(new THREE.TubeGeometry(armCurve, 16, 0.0068, 7, false))
+    // Decorative upper scroll brace connecting arm to crown
+    const braceCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(ca * 0.11, 0.34, sa * 0.11),
+      new THREE.Vector3(ca * 0.25, 0.14, sa * 0.25),
+      new THREE.Vector3(ca * 0.39, 0.01, sa * 0.39),
+    ])
+    // Draped crystal bead festoon from upper crown to each arm!
+    for (let k = 1; k <= 6; k++) {
+      const pt = braceCurve.getPoint(k / 7)
+      const bead = new THREE.OctahedronGeometry(0.012, 0)
+      bead.translate(pt.x, pt.y, pt.z)
+      chandCrystals.push(bead)
+    }
 
-    // Glowing flame-tip candle bulb
-    const bulb = new THREE.SphereGeometry(0.016, 10, 8)
-    bulb.scale(0.85, 1.85, 0.85)
-    bulb.translate(ca * 0.38, 0.135, sa * 0.38)
+    // Sweeping catenary crystal bead swag connecting adjacent bobêches around the perimeter!
+    const p0 = new THREE.Vector3(ca * 0.41, 0.025, sa * 0.41)
+    const p1 = new THREE.Vector3(Math.cos(aNext) * 0.41, 0.025, Math.sin(aNext) * 0.41)
+    for (let k = 1; k <= 5; k++) {
+      const t = k / 6
+      const sag = Math.sin(t * Math.PI) * 0.095
+      const sx = THREE.MathUtils.lerp(p0.x, p1.x, t)
+      const sz = THREE.MathUtils.lerp(p0.z, p1.z, t)
+      const bead = new THREE.OctahedronGeometry(0.011, 0)
+      bead.translate(sx, 0.025 - sag, sz)
+      chandCrystals.push(bead)
+    }
+
+    // Gilded cup + cut-crystal bobêche drip saucer + ivory candle sleeve + glowing flame bulb!
+    const bobeche = new THREE.CylinderGeometry(0.048, 0.020, 0.016, 14)
+    bobeche.translate(ca * 0.43, 0.046, sa * 0.43)
+    chandCrystals.push(bobeche)
+    const sleeve = new THREE.CylinderGeometry(0.011, 0.012, 0.072, 10)
+    sleeve.translate(ca * 0.43, 0.088, sa * 0.43)
+    chandSleeves.push(sleeve)
+    const bulb = new THREE.SphereGeometry(0.015, 10, 8)
+    bulb.scale(0.82, 1.9, 0.82)
+    bulb.translate(ca * 0.43, 0.145, sa * 0.43)
     chandBulbs.push(bulb)
 
-    // Hanging faceted crystal prism drops under each bobeche & sweeping crystal garlands!
+    // Hanging faceted teardrop crystal prisms beneath each arm & central tier
     for (let d = 0; d < 3; d++) {
-      const da = a + (d - 1) * 0.28
-      const drop = new THREE.OctahedronGeometry(0.018, 0)
-      drop.scale(0.65, 1.8, 0.65)
-      drop.translate(ca * 0.38 + Math.cos(da) * 0.032, 0.012, sa * 0.38 + Math.sin(da) * 0.032)
+      const da = a + (d - 1) * 0.25
+      const drop = new THREE.OctahedronGeometry(0.017, 0)
+      drop.scale(0.62, 1.9, 0.62)
+      drop.translate(ca * 0.43 + Math.cos(da) * 0.036, 0.002, sa * 0.43 + Math.sin(da) * 0.036)
       chandCrystals.push(drop)
     }
-    const midDrop = new THREE.OctahedronGeometry(0.022, 0)
-    midDrop.scale(0.7, 1.9, 0.7)
-    midDrop.translate(ca * 0.22, -0.18, sa * 0.22)
-    chandCrystals.push(midDrop)
+    const lowDrop = new THREE.OctahedronGeometry(0.021, 0)
+    lowDrop.scale(0.66, 2.0, 0.66)
+    lowDrop.translate(ca * 0.24, -0.195, sa * 0.24)
+    chandCrystals.push(lowDrop)
   }
 
   chandGroup.add(
     new THREE.Mesh(mergeAndPush(chandBrass), giltMat),
     new THREE.Mesh(mergeAndPush(chandCrystals), crystalMat),
+    new THREE.Mesh(mergeAndPush(chandSleeves), creamSilkMat),
     new THREE.Mesh(mergeAndPush(chandBulbs), bulbGlowMat)
   )
 
@@ -1030,7 +1437,6 @@ export function createEuropeanRoom(
   let firePower = 1
   let plugAnim = 1 // 1 plugged in, 0 unplugged
   let targetPlug = 1
-  const dummy = new THREE.Object3D()
 
   return {
     group,
@@ -1070,23 +1476,31 @@ export function createEuropeanRoom(
       )
       plugGroup.rotation.x = (1 - plugAnim) * 0.55
 
-      // Animate cozy flickering hearth flames & ember glow
-      emberMat.emissiveIntensity = firePower * (1.8 + Math.sin(time * 9.5) * 0.35)
-      fireInst.visible = firePower > 0.01
+      // Animate volumetric GLSL wood fire, glowing charred log fissures & floating ember sparks!
+      const flick = Math.sin(time * 9.5) * 0.25 + Math.cos(time * 15.2) * 0.15
+      emberMat.emissiveIntensity = firePower * (2.6 + flick)
+      logMat.emissiveIntensity = firePower * (1.8 + flick * 0.8)
+      fireUniforms.uTime.value = time
+      fireUniforms.uPower.value = firePower
+      fireMesh.visible = firePower > 0.01
+      sparkPoints.visible = firePower > 0.04
       if (firePower > 0.01) {
-        for (let i = 0; i < FIRE_COUNT; i++) {
-          const u = i / FIRE_COUNT
-          const zOff = (u - 0.5) * 0.42 + Math.sin(time * 7 + i * 2.1) * 0.025
-          const xOff = Math.cos(i * 3.7) * 0.055
-          const flick = 0.65 + 0.45 * Math.sin(time * (11 + (i % 5) * 2.2) + i * 1.7)
-          dummy.position.set(ROOM_HALF_X - 0.21 + xOff, 0.14, fpZ + zOff)
-          dummy.rotation.set(Math.sin(time * 8 + i) * 0.18, i * 0.8, Math.cos(time * 9 + i) * 0.14)
-          dummy.scale.set(firePower * (0.7 + (i % 3) * 0.25), firePower * flick * (0.85 + (i % 4) * 0.22), firePower * 0.8)
-          dummy.updateMatrix()
-          fireInst.setMatrixAt(i, dummy.matrix)
+        if (sparkPoints.visible) {
+          const spAttr = sparkGeo.attributes.position as THREE.BufferAttribute
+          for (let i = 0; i < SPARK_COUNT; i++) {
+            const phase = sparkSeeds[i * 3]
+            const zBase = sparkSeeds[i * 3 + 1]
+            const spd = sparkSeeds[i * 3 + 2]
+            const life = (time * spd + phase) % 1
+            const sy = 0.16 + life * 0.62
+            const sz = fpZ + zBase + Math.sin(time * 3.8 + phase * 18.0) * 0.045 * life
+            const sx = ROOM_HALF_X - 0.19 + Math.cos(time * 4.5 + phase * 14.0) * 0.035 * life
+            spAttr.setXYZ(i, sx, sy, sz)
+          }
+          spAttr.needsUpdate = true
+          sparkMat.opacity = firePower * 0.82
         }
-        fireInst.instanceMatrix.needsUpdate = true
-        fireplaceLight.intensity = firePower * (2.6 + Math.sin(time * 16) * 0.28 + Math.cos(time * 23) * 0.18)
+        fireplaceLight.intensity = firePower * (2.5 + Math.sin(time * 14) * 0.26 + Math.cos(time * 21) * 0.16)
       } else {
         fireplaceLight.intensity = 0
       }

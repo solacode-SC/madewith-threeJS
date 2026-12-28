@@ -139,6 +139,10 @@ export interface SalonTextures {
   rugNormal: THREE.DataTexture
   oilPaintingColor: THREE.CanvasTexture
   parisVistaColor: THREE.CanvasTexture
+  ceilingFrescoColor: THREE.CanvasTexture
+  tuftedVelvetNormal: THREE.DataTexture
+  mirrorBevelOverlay: THREE.CanvasTexture
+  charredLogEmissive: THREE.CanvasTexture
   dispose: () => void
 }
 
@@ -741,6 +745,153 @@ export function generateSalonTextures(): SalonTextures {
 
   const parisVistaColor = makeTex(vC, true, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
 
+  // --- 8. PARISIAN PALACE COFFERED CEILING FRESCO & STUCCO RELIEF (512x512) ---
+  const cfW = 512
+  const cfC = document.createElement('canvas')
+  cfC.width = cfW
+  cfC.height = cfW
+  const cfc = cfC.getContext('2d')!
+  const cfG = cfc.createRadialGradient(256, 256, 24, 256, 256, 330)
+  cfG.addColorStop(0, '#f4ede0')
+  cfG.addColorStop(0.45, '#efe7d8')
+  cfG.addColorStop(0.82, '#e6dcc9')
+  cfG.addColorStop(1, '#dad0bc')
+  cfc.fillStyle = cfG
+  cfc.fillRect(0, 0, cfW, cfW)
+  // Soft classical ceiling fresco pearl-blue sky wash inside central medallion bay
+  const skyWash = cfc.createRadialGradient(256, 256, 18, 256, 256, 152)
+  skyWash.addColorStop(0, 'rgba(218, 226, 232, 0.55)')
+  skyWash.addColorStop(0.65, 'rgba(232, 224, 212, 0.35)')
+  skyWash.addColorStop(1, 'rgba(232, 224, 212, 0)')
+  cfc.fillStyle = skyWash
+  cfc.beginPath()
+  cfc.arc(256, 256, 152, 0, Math.PI * 2)
+  cfc.fill()
+  // Delicate antique-gold double border lines & classical frieze rings
+  cfc.strokeStyle = 'rgba(184, 146, 74, 0.55)'
+  cfc.lineWidth = 4
+  cfc.strokeRect(24, 24, cfW - 48, cfW - 48)
+  cfc.lineWidth = 1.6
+  cfc.strokeRect(36, 36, cfW - 72, cfW - 72)
+  cfc.beginPath()
+  cfc.arc(256, 256, 162, 0, Math.PI * 2)
+  cfc.stroke()
+  cfc.strokeStyle = 'rgba(176, 138, 68, 0.38)'
+  cfc.lineWidth = 3
+  cfc.beginPath()
+  cfc.arc(256, 256, 146, 0, Math.PI * 2)
+  cfc.stroke()
+  // Corner Baroque gilt arabesque fan flourishes
+  for (const [cx, cy, ang] of [
+    [54, 54, Math.PI * 0.25],
+    [cfW - 54, 54, Math.PI * 0.75],
+    [cfW - 54, cfW - 54, -Math.PI * 0.75],
+    [54, cfW - 54, -Math.PI * 0.25],
+  ]) {
+    cfc.save()
+    cfc.translate(cx, cy)
+    cfc.rotate(ang)
+    cfc.strokeStyle = 'rgba(176, 138, 68, 0.52)'
+    cfc.lineWidth = 2.2
+    for (let s = -2; s <= 2; s++) {
+      cfc.beginPath()
+      cfc.moveTo(0, 0)
+      cfc.quadraticCurveTo(22, s * 10, 44, s * 18)
+      cfc.stroke()
+    }
+    cfc.restore()
+  }
+  const ceilingFrescoColor = makeTex(cfC, true, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
+
+  // --- 9. DIAMOND-TUFTED VELVET CUSHION NORMAL MAP (256x256) ---
+  const tvN = 256
+  const tvC = document.createElement('canvas')
+  tvC.width = tvN
+  tvC.height = tvN
+  const tvc = tvC.getContext('2d', { willReadFrequently: true })!
+  const tvImg = tvc.createImageData(tvN, tvN)
+  const cells = 4
+  for (let y = 0; y < tvN; y++) {
+    for (let x = 0; x < tvN; x++) {
+      const u = (x / tvN) * cells
+      const v = (y / tvN) * cells
+      // Rotate 45 deg for classic French diamond capitonné tufting
+      const du = (u + v) * 0.5
+      const dv = (u - v + cells) * 0.5
+      const fu = du - Math.floor(du) - 0.5
+      const fv = dv - Math.floor(dv) - 0.5
+      const d = Math.hypot(fu, fv)
+      // Puffed diamond pillow with pinched crease channels and deep dimple at tuft button
+      const puff = Math.max(0, 1 - Math.pow(d * 1.65, 2.2))
+      const crease = Math.min(Math.abs(fu), Math.abs(fv))
+      const pinch = Math.min(1, crease * 6.5)
+      const hVal = Math.round(Math.max(0, Math.min(255, (0.28 + 0.72 * puff * (0.65 + 0.35 * pinch)) * 255)))
+      const idx = (y * tvN + x) * 4
+      tvImg.data[idx] = hVal
+      tvImg.data[idx + 1] = hVal
+      tvImg.data[idx + 2] = hVal
+      tvImg.data[idx + 3] = 255
+    }
+  }
+  tvc.putImageData(tvImg, 0, 0)
+  const tuftedVelvetNormal = heightToNormal(tvC, 2.4, true, 256)
+  tuftedVelvetNormal.repeat.set(1.6, 1.8)
+
+  // --- 10. ANTIQUE BEVELED MERCURY-SILVERED MIRROR OVERLAY (512x512 RGBA) ---
+  const mpN = 512
+  const mpC = document.createElement('canvas')
+  mpC.width = mpN
+  mpC.height = mpN
+  const mpc = mpC.getContext('2d')!
+  mpc.clearRect(0, 0, mpN, mpN)
+  // Soft warm antique mercury-silver edge foxing vignette
+  const edgeGrad = mpc.createRadialGradient(256, 256, 175, 256, 256, 265)
+  edgeGrad.addColorStop(0, 'rgba(180, 165, 138, 0.0)')
+  edgeGrad.addColorStop(0.75, 'rgba(128, 110, 82, 0.06)')
+  edgeGrad.addColorStop(1, 'rgba(62, 50, 34, 0.32)')
+  mpc.fillStyle = edgeGrad
+  mpc.fillRect(0, 0, mpN, mpN)
+  // Subtle diagonal glass specular reflection streak
+  const diag = mpc.createLinearGradient(40, 20, 440, 480)
+  diag.addColorStop(0, 'rgba(255,250,240,0.0)')
+  diag.addColorStop(0.42, 'rgba(255,250,240,0.06)')
+  diag.addColorStop(0.5, 'rgba(255,252,244,0.11)')
+  diag.addColorStop(0.58, 'rgba(255,250,240,0.0)')
+  mpc.fillStyle = diag
+  mpc.fillRect(0, 0, mpN, mpN)
+  // Crisp bright beveled edge line inset 18px from perimeter
+  mpc.strokeStyle = 'rgba(255, 248, 232, 0.34)'
+  mpc.lineWidth = 3.5
+  mpc.strokeRect(18, 18, mpN - 36, mpN - 36)
+  const mirrorBevelOverlay = makeTex(mpC, true, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping)
+
+  // --- 11. GLOWING CHARRED OAK LOG EMBER FISSURES (256x256) ---
+  const clN = 256
+  const clC = document.createElement('canvas')
+  clC.width = clN
+  clC.height = clN
+  const clc = clC.getContext('2d')!
+  clc.fillStyle = '#070403'
+  clc.fillRect(0, 0, clN, clN)
+  const clRng = createRng(7711)
+  // Hot glowing glowing bark cracks on lower half of split oak logs
+  for (let i = 0; i < 65; i++) {
+    const x = clRng() * clN
+    const y = clN * (0.25 + clRng() * 0.75)
+    const len = 18 + clRng() * 52
+    const g = clc.createLinearGradient(x, y, x + len, y + 6)
+    g.addColorStop(0, 'rgba(255, 70, 8, 0)')
+    g.addColorStop(0.5, i % 3 === 0 ? 'rgba(255, 195, 55, 0.95)' : 'rgba(255, 92, 16, 0.85)')
+    g.addColorStop(1, 'rgba(255, 60, 6, 0)')
+    clc.strokeStyle = g
+    clc.lineWidth = 1.5 + clRng() * 3.2
+    clc.beginPath()
+    clc.moveTo(x, y)
+    clc.quadraticCurveTo(x + len * 0.5, y + (clRng() - 0.5) * 14, x + len, y + (clRng() - 0.5) * 8)
+    clc.stroke()
+  }
+  const charredLogEmissive = makeTex(clC, true, THREE.RepeatWrapping, THREE.RepeatWrapping)
+
   all.push(
     parquetColor,
     parquetNormal,
@@ -754,7 +905,11 @@ export function generateSalonTextures(): SalonTextures {
     rugColor,
     rugNormal,
     oilPaintingColor,
-    parisVistaColor
+    parisVistaColor,
+    ceilingFrescoColor,
+    tuftedVelvetNormal,
+    mirrorBevelOverlay,
+    charredLogEmissive
   )
 
   return {
@@ -771,6 +926,10 @@ export function generateSalonTextures(): SalonTextures {
     rugNormal,
     oilPaintingColor,
     parisVistaColor,
+    ceilingFrescoColor,
+    tuftedVelvetNormal,
+    mirrorBevelOverlay,
+    charredLogEmissive,
     dispose: () => {
       for (const t of all) t.dispose()
     },
