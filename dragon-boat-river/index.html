@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dragon Boat River — Song-Dynasty Shan Shui Scroll</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&display=swap" />
+</head>
+<body>
+  <canvas id="view" role="img" aria-label="Animated Chinese ink-wash river scroll for the Dragon Boat Festival: dragon boats race past misty karst peaks while players compete in ancient Cuju kickball on the willow bank."></canvas>
+
+  <button class="plaque" data-x="972" data-y="324" data-do="sprint" title="Trigger Dragon Boat Sprint">
+    <b>赛龙舟</b>
+    <span>Sprint</span>
+  </button>
+  <button class="plaque" data-x="1364" data-y="296" data-do="goal" title="Shoot Cuju Volley Through the Golden Ring">
+    <b>蹴鞠</b>
+    <span>Shoot</span>
+  </button>
+  <button class="plaque" data-x="426" data-y="256" data-do="petals" title="Release Plum Blossom Blessing Shower">
+    <b>祈福</b>
+    <span>Petals</span>
+  </button>
+
+  <nav class="scroll-dock" aria-label="Scroll controls">
+    <div class="mood-group" role="group" aria-label="Atmosphere mood">
+      <button type="button" class="dock-btn is-active" data-mood="morning">晨雾 Morning</button>
+      <button type="button" class="dock-btn" data-mood="dusk">暮霞 Dusk</button>
+      <button type="button" class="dock-btn" data-mood="night">灯夜 Lanterns</button>
+    </div>
+    <button type="button" class="dock-btn" id="sound-btn" aria-pressed="false">Sound Off</button>
+    <button type="button" class="dock-btn" id="play">Pause</button>
+  </nav>
+
+  <div class="hint-toast" id="hint">Click plaques for Sprint, Goal or Petals · Tap river for ripples · Drag to pan scroll</div>
+  <div id="fail">This ink-wash river scene requires WebGL, which is disabled in this browser.</div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

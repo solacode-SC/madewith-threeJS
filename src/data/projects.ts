@@ -38,6 +38,7 @@ export interface ProjectWorld {
     | 'crane-and-plum-lamp'
     | 'painted-floral-kitchen'
     | 'ruby-salon-lamp'
+    | 'dragon-boat-river'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -1194,6 +1195,69 @@ const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
       portalGround: '#6B4E36',
       portalHighlight: '#D9AD5C',
       inkAccent: '#8D1524',
+    },
+  },
+  {
+    id: '19',
+    slug: 'dragon-boat-river',
+    worldUrl: '/worlds/dragon-boat-river/',
+    screenshotUrl: '/screenshots/dragon-boat-river.png',
+    categoryJp: '// 水墨端午・賽龍舟と蹴鞠の絵巻 • 19',
+    categoryEn: 'SONG-DYNASTY INK-WASH SCROLL',
+    sheetTitle: 'Dragon Boat River',
+    fullTitle: 'Dragon Boat River — Living Shan Shui Festival Scroll',
+    shortSummary:
+      'Drift through an animated Song-dynasty Chinese ink-wash river scroll painted entirely in WebGL shaders and calligraphy brushwork—featuring three racing imperial dragon boats with 4-phase biomechanical rowers, a live Cuju kickball match shooting through a golden ring, cranes, blooming plum blossoms, and Morning, Dusk & Lantern Night atmospheres.',
+    pillLeft: 'Living Shan Shui',
+    pillRight: 'WebGL Ink & Reflections',
+    toolBadges: ['WebGL GLSL', 'Shan Shui Ink', '2-Bone IK'],
+    tags: ['Chinese Ink-Wash', 'Dragon Boat Race', 'Cuju Kickball', 'Water Reflections', 'Dusk & Lantern Night'],
+    highlights: [
+      { label: 'Artistry', value: '2560px Karst Peaks · Live Reflections' },
+      { label: 'Characters', value: '4-Phase Rowing · Cuju Goal · Family' },
+      { label: 'Atmospheres', value: 'Morning Mist · Golden Dusk · Lantern Night' },
+    ],
+    conceptHeadlineJp: '霧の山水を駆ける賽龍舟と、川辺に舞う蹴鞠・梅花の動く水墨絵巻！！',
+    conceptHeadlineEn: 'Animated Song-Dynasty Shan Shui Ink Scroll × Dragon Boat Race & Cuju Festival',
+    conceptLead:
+      'Press the calligraphy name plaques for a roaring dragon-boat Sprint, a golden-arc Cuju goal shot through the Fengliuyan ring, or a drifting plum-blossom petal shower—and shift seamlessly from Morning Mist to Golden Dusk and Lantern Night.',
+    featureBracketHeadline: 'WEBGL SHAN SHUI REFLECTIONS × EXPRESSIVE 2-BONE IK CHARACTERS',
+    featureStory: [
+      'Renders a 2560×1440 procedural Song-dynasty Shan Shui karst mountain landscape with hemp-fiber cun brushwork, misty hilltop pagoda, layered valley fog, and a real-time WebGL river shader reflecting every swaying willow, dragon boat, lantern, and character with animated wave ripples and fine silk weave.',
+      'Rebuilds every festival figure with expressive blinking portraits, fluttering silk headband and sash ribbons, layered cross-collar Hanfu tunics, 4-phase biomechanical dragon-boat rowing with rhythmic war-drummer strikes, athletic Cuju players launching golden-trail volleys through the rippling net ring, a bamboo-raft fisherman with an animated drying cormorant, and a mother and pinwheel-waving child cheering on the mossy rocks.',
+      'Includes three handcrafted ink-scroll atmospheres—Morning Mist, Golden Dusk, and Moonlit Lantern Night with glowing boat/plum-tree lanterns and rising Kongming sky lanterns—paired with optional synthesized pentatonic chimes and war-drum audio.',
+    ],
+    protagonist: {
+      name: 'Dragon Boat Crews',
+      titleJp: '端午の龍舟と蹴鞠',
+      role: 'Living Silk-Scroll Festival',
+      badgeColor: '#9A2C1E',
+      accentColor: '#DFB654',
+      trait: '4-Phase Rowing, Cuju Goal Shots & Lantern Night',
+    },
+    landmarks: [
+      'Three Racing Imperial Dragon Boats with Articulated Crew & Drummers',
+      'Willow-Bank Cuju Kickball Pitch & Rippling Fengliuyan Golden Goal Ring',
+      'Gnarled Plum Blossom Tree, Hanging Crimson Lanterns & Blooming Lotuses',
+      'Misty Karst Peaks, Hilltop 3-Tier Pagoda & Bamboo-Raft Cormorant Fisherman',
+      'Foreground Mossy Rocks with Fanning Mother, Pinwheel Child & Soaring Cranes',
+    ],
+    controls: [
+      { keys: '赛龙舟 Sprint Plaque', action: 'Accelerate all 3 dragon boats with double-time drums & chanting rowers' },
+      { keys: '蹴鞠 Shoot Plaque', action: 'Launch a golden-trail Cuju volley straight through the rippling goal ring' },
+      { keys: '祈福 Petals Plaque', action: 'Release a sweeping plum-blossom petal shower across the river' },
+      { keys: 'Morning / Dusk / Night', action: 'Shift silk scroll lighting, glowing lanterns & rising sky lanterns' },
+      { keys: 'Click River / Drag', action: 'Spawn concentric ink-water ripples & pan horizontally across the scroll' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#9A2C1E',
+      portalOuterRing: '#262B26',
+      portalSkyTop: '#D8D6C4',
+      portalSkyBottom: '#E6E3D2',
+      portalGround: '#6F7752',
+      portalHighlight: '#DFB654',
+      inkAccent: '#8E2418',
     },
   },
 ]

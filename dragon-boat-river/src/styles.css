@@ -1,0 +1,198 @@
+:root {
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #d8d6c4;
+  font: 14px/1.3 "Gill Sans", "Gill Sans MT", Candara, Optima, "Segoe UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+#view:active {
+  cursor: grabbing;
+}
+
+.plaque {
+  position: fixed;
+  left: 0;
+  top: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  color: #f6f0de;
+  text-align: center;
+  transform-origin: 50% 0;
+  will-change: transform;
+  transition: filter 0.22s ease;
+}
+
+.plaque b {
+  display: block;
+  margin: 0 auto;
+  width: 46px;
+  padding: 13px 0 28px;
+  font: 400 26px/1.12 "Ma Shan Zheng", "KaiTi", "STKaiti", "Kaiti SC", serif;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  line-height: 46px;
+  background: linear-gradient(180deg, rgba(35, 40, 35, 0.94) 0%, rgba(44, 50, 44, 0.88) 64%, rgba(44, 50, 44, 0) 100%);
+  box-shadow: inset 0 0 0 1px rgba(244, 239, 223, 0.28), 0 6px 18px rgba(20, 24, 20, 0.16);
+  -webkit-mask: linear-gradient(#000 72%, transparent);
+  mask: linear-gradient(#000 72%, transparent);
+  border-radius: 3px 3px 0 0;
+  transition: background 0.22s ease, transform 0.18s ease, box-shadow 0.22s ease;
+}
+
+.plaque span {
+  display: block;
+  margin-top: -17px;
+  color: #262c26;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-shadow: 0 0 8px rgba(240, 236, 220, 0.95), 0 0 4px rgba(240, 236, 220, 0.95);
+  transition: color 0.22s ease;
+}
+
+.plaque:hover b,
+.plaque.is-triggered b {
+  background: linear-gradient(180deg, rgba(154, 38, 24, 0.96) 0%, rgba(142, 36, 24, 0.9) 64%, rgba(142, 36, 24, 0) 100%);
+  box-shadow: inset 0 0 0 1px rgba(244, 214, 148, 0.55), 0 8px 20px rgba(130, 28, 18, 0.28);
+  transform: translateY(-2px);
+}
+
+.plaque:hover span,
+.plaque.is-triggered span {
+  color: #8e2418;
+}
+
+body.mood-night .plaque span {
+  color: #efe4c8;
+  text-shadow: 0 1px 6px rgba(12, 18, 28, 0.95), 0 0 4px rgba(12, 18, 28, 0.9);
+}
+
+body.mood-night .plaque:hover span {
+  color: #f3c478;
+}
+
+.scroll-dock {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: rgba(34, 39, 34, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(18, 22, 18, 0.24), inset 0 0 0 1px rgba(244, 236, 212, 0.16);
+}
+
+.mood-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  border-right: 1px solid rgba(244, 236, 212, 0.18);
+}
+
+.dock-btn {
+  min-height: 34px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(244, 239, 223, 0.86);
+  font: 500 13px/1 "Gill Sans", "Gill Sans MT", Candara, Optima, sans-serif;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease;
+  white-space: nowrap;
+}
+
+.dock-btn:hover {
+  background: rgba(244, 239, 223, 0.14);
+  color: #fffaf0;
+}
+
+.dock-btn.is-active {
+  background: #9a2c1e;
+  color: #fbf4e2;
+  box-shadow: inset 0 0 0 1px rgba(246, 214, 146, 0.42);
+}
+
+.dock-btn:active {
+  transform: scale(0.97);
+}
+
+.hint-toast {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(34, 39, 34, 0.7);
+  backdrop-filter: blur(8px);
+  color: rgba(244, 239, 223, 0.92);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+
+.hint-toast.is-hidden {
+  opacity: 0;
+}
+
+body.is-clean .plaque,
+body.is-clean .scroll-dock,
+body.is-clean .hint-toast {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2.5px solid #b53422;
+  outline-offset: 3px;
+}
+
+#fail {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: #2a302a;
+}
+
+@media (max-width: 680px) {
+  .scroll-dock {
+    left: 12px;
+    right: 12px;
+    justify-content: space-between;
+    overflow-x: auto;
+  }
+  .hint-toast {
+    display: none;
+  }
+}
