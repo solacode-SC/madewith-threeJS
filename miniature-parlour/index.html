@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Miniature Parlour — Victorian Papercraft Diorama</title>
+</head>
+<body>
+  <canvas id="view" tabindex="0" role="img" aria-label="3D miniature Victorian parlour dollhouse diorama. Drag to orbit, scroll or pinch to zoom, tap any crafted piece to inspect it."></canvas>
+
+  <div id="wait" role="status">
+    <div class="wait-card">
+      <div class="wait-title">Miniature Parlour</div>
+      <div class="wait-sub">Papering the rose walls &amp; setting the tea service…</div>
+    </div>
+  </div>
+
+  <div id="inspect-card" role="status" aria-live="polite">
+    <div class="inspect-title" id="inspect-title"></div>
+    <div class="inspect-desc" id="inspect-desc"></div>
+  </div>
+
+  <div id="hint" role="note">Tap any piece to inspect · Drag to orbit · Slide to take apart</div>
+
+  <nav id="bar" aria-label="Miniature parlour controls">
+    <button type="button" id="fire" aria-pressed="false" title="Toggle fireplace (F)">Light fire</button>
+    <button type="button" id="mood" class="quiet" title="Cycle studio lighting mood (M)">Studio Day</button>
+    <label for="apart" class="slider-wrap">
+      <span>Take apart</span>
+      <input id="apart" type="range" min="0" max="100" value="0" />
+    </label>
+    <button type="button" id="spin" class="quiet" aria-pressed="false" title="Gentle turntable spin (R)">Turntable</button>
+    <button type="button" id="sound" class="quiet" aria-pressed="false" title="Toggle miniature audio">Sound Off</button>
+    <button type="button" id="home" class="quiet" title="Reset to whole room (Esc)">Whole room</button>
+    <button type="button" id="snap" class="quiet" title="Download PNG photograph">Photo</button>
+  </nav>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -39,6 +39,7 @@ export interface ProjectWorld {
     | 'painted-floral-kitchen'
     | 'ruby-salon-lamp'
     | 'dragon-boat-river'
+    | 'miniature-parlour'
   worldUrl: string
   screenshotUrl: string
   categoryJp: string
@@ -1258,6 +1259,69 @@ const PROJECT_WORLDS_CHRONOLOGICAL: ProjectWorld[] = [
       portalGround: '#6F7752',
       portalHighlight: '#DFB654',
       inkAccent: '#8E2418',
+    },
+  },
+  {
+    id: '20',
+    slug: 'miniature-parlour',
+    worldUrl: '/worlds/miniature-parlour/',
+    screenshotUrl: '/screenshots/miniature-parlour.png',
+    categoryJp: '// ヴィクトリア朝のミニチュア客間 • 20',
+    categoryEn: 'PAPERCRAFT MINIATURE DIORAMA',
+    sheetTitle: 'Miniature Parlour',
+    fullTitle: 'Miniature Parlour — Victorian Dollhouse Room Box',
+    shortSummary:
+      'Orbit a studio-photographed 3D miniature Victorian papercraft parlour with hand-painted coral-rose wallpaper, carved mahogany fireplace, arched corner shelves, rose-chintz & striped cabriole loveseats, painted tole tea table, tea service, live flickering hearth fire, Candlelit Evening mode, tap-to-inspect collector plaques, and an exploded Take Apart view.',
+    pillLeft: 'Miniature Diorama',
+    pillRight: 'Progressive Studio AO',
+    toolBadges: ['Three.js', 'Progressive Softbox', 'Procedural Paper'],
+    tags: ['Victorian Miniature', 'Papercraft Dollhouse', 'Exploded View', 'Tap to Inspect', 'Fireplace'],
+    highlights: [
+      { label: 'Lighting', value: 'Progressive Studio Softbox · 3 Moods' },
+      { label: 'Craft', value: '18 Inspectable Handcrafted Pieces' },
+      { label: 'Interaction', value: 'Exploded View · Live Fire · Turntable' },
+    ],
+    conceptHeadlineJp: '薔薇の壁紙と暖炉が息づく、手で触れられるヴィクトリア朝ミニチュア客間！！',
+    conceptHeadlineEn: 'Handcrafted Victorian Papercraft Parlour × Progressive Studio Softbox & Exploded View',
+    conceptLead:
+      'Orbit 360° around an archival-card dollhouse room box photographed under progressive studio softbox lighting—tap any of the 18 miniature pieces to inspect its craftsmanship, light the hearth fire, shift to Golden Tea or Candlelit Evening, or slide Take Apart to explode the entire diorama.',
+    featureBracketHeadline: 'PROGRESSIVE STUDIO SOFT SHADOWS × 18 INSPECTABLE MINIATURE PIECES',
+    featureStory: [
+      'Generates every Victorian surface procedurally on Canvas2D—seamless coral-rose botanical wallpaper, chintz and Regency-stripe upholstery, woven pink rose Aubusson rug with cream fringe, dark-green painted floral toleware, linen and cotton-paper bump maps, a celadon chrysanthemum plate, and antique cabinet portraits.',
+      'Uses a progressive 4-light studio softbox and sky-dome accumulator that resolves velvety photographic contact shadows and dark ambient-occlusion creases at rest—then sleeps completely at 0% CPU/GPU until you move, switch moods, or light the fireplace.',
+      'Lets you tap any of the 18 handcrafted pieces (loveseats, pierced side chair, scalloped tole tea table, bone-china tea service with sponge cake, carved wreath fireplace, mantel portraits, corner shelves, blue coffee pot, and miniature rosebuds) to fly in for a close-up collector view, or slide Take Apart to separate every layer cleanly in 3D space.',
+    ],
+    protagonist: {
+      name: 'Victorian Parlour',
+      titleJp: '薔薇壁紙のミニチュア客間',
+      role: 'Heirloom Dollhouse Room Box',
+      badgeColor: '#7D3527',
+      accentColor: '#E39A86',
+      trait: 'Progressive Studio Photography & Exploded View',
+    },
+    landmarks: [
+      'Carved Fluted Mahogany Fireplace with Painted Tole Arch, Glowing Embers & Live Fire',
+      'Coral-Rose Wallpapered Room Box with Twin Arched Corner Cupboards & Card Easel Struts',
+      'Rose-Chintz Camelback Loveseat, Regency-Stripe Settee & Pierced Side Chair on Cabriole Legs',
+      'Scalloped Painted-Tole Tea Table with Bone-China Tea Service, Iced Sponge Cake & Gilt Cups',
+      'Mantel Botanical Plate, Silver & Bronze Cabinet Portraits, Taper Candle & Miniature Rosebuds',
+    ],
+    controls: [
+      { keys: 'Click / Tap Piece', action: 'Glide in to inspect any of the 18 miniature pieces with collector notes' },
+      { keys: 'Take Apart Slider / E', action: 'Smoothly explode all 18 room pieces apart in 3D space' },
+      { keys: 'Light Fire / F', action: 'Kindle volumetric fireplace flames, glowing ember bed & rising sparks' },
+      { keys: 'Mood Button / M', action: 'Switch between Studio Day, Golden Tea & Candlelit Evening' },
+      { keys: 'Drag / Scroll / R', action: '360° orbit, zoom, gentle turntable spin & Esc for whole room' },
+    ],
+    sketchCallouts: [],
+    palette: {
+      accentBar: '#7D3527',
+      portalOuterRing: '#462018',
+      portalSkyTop: '#F6F2E8',
+      portalSkyBottom: '#E8C2B2',
+      portalGround: '#93503D',
+      portalHighlight: '#E39A86',
+      inkAccent: '#7D3527',
     },
   },
 ]
