@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-export type CameraViewId = 'lamp' | 'salon' | 'fireplace' | 'window' | 'embroidery' | 'ruby' | 'ceiling'
+export type CameraViewId = 'lamp' | 'salon' | 'fireplace' | 'window' | 'embroidery' | 'ruby' | 'ceiling' | 'socket'
 export type QualityTier = 'high' | 'low'
 
 export interface SalonState {
@@ -45,7 +45,7 @@ export function loadSavedState(): SalonState {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return d
     const p = JSON.parse(raw) as Partial<SalonState>
-    const validViews: CameraViewId[] = ['lamp', 'salon', 'fireplace', 'window', 'embroidery', 'ruby', 'ceiling']
+    const validViews: CameraViewId[] = ['lamp', 'salon', 'fireplace', 'window', 'embroidery', 'ruby', 'ceiling', 'socket']
     return {
       lampOn: typeof p.lampOn === 'boolean' ? p.lampOn : d.lampOn,
       dimmer: typeof p.dimmer === 'number' && Number.isFinite(p.dimmer) ? THREE.MathUtils.clamp(p.dimmer, 0, 1) : d.dimmer,

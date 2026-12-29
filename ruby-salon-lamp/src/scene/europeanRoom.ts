@@ -14,10 +14,13 @@ export interface EuropeanRoomHandle {
   fireplaceHit: THREE.Mesh
   chandelierHit: THREE.Mesh
   plugHit: THREE.Mesh
+  socketHit: THREE.Mesh
+  inlineSwitchHit: THREE.Mesh
+  isElectricallySeated: () => boolean
   setDaylight: (day01: number) => void
   setChandelier: (on: boolean) => void
   setPluggedIn: (plugged: boolean) => void
-  update: (dt: number, time: number, fireplaceOn: boolean, lampLit01: number) => number
+  update: (dt: number, time: number, fireplaceOn: boolean, lampLit01: number, lampYaw?: number, lampSwitchOn?: boolean) => number
   dispose: () => void
 }
 
@@ -1261,46 +1264,371 @@ export function createEuropeanRoom(
   addWallSconce(ROOM_HALF_X - 0.012, 1.88, fpZ - 0.86, -Math.PI / 2)
   addWallSconce(ROOM_HALF_X - 0.012, 1.88, fpZ + 0.86, -Math.PI / 2)
 
-  // VINTAGE EUROPEAN BRASS WALL SOCKET + CLICKABLE IVORY CERAMIC 2-PIN PLUG + BRAIDED SILK CORD!
-  const sockX = 0.56
+  // =========================================================================
+  // 5B. PARISIAN TYPE-E BRASS & PORCELAIN WALL SOCKET + 2-STAGE PLUG + INLINE SWITCH + VERLET SILK CORD!
+  //     Positioned cleanly on the plaster wall right of the console (x = 0.78, y = 0.34) for full visibility!
+  // =========================================================================
+  const sockX = 0.78
   const sockY = 0.34
-  const sockPlate = bevelBox(0.086, 0.086, 0.010, 0.0025)
-  sockPlate.translate(sockX, sockY, 0.008)
-  giltTrimParts.push(sockPlate)
-  const sockRecess = new THREE.CylinderGeometry(0.024, 0.024, 0.008, 20)
-  sockRecess.rotateX(Math.PI / 2)
-  sockRecess.translate(sockX, sockY, 0.011)
-  ironBalconyParts.push(sockRecess)
 
+  // Procedural twisted braided antique-gold & burgundy silk fabric cord texture
+  const cordCanvas = document.createElement('canvas')
+  cordCanvas.width = 128
+  cordCanvas.height = 256
+  const cc = cordCanvas.getContext('2d')!
+  cc.fillStyle = '#4c141d'
+  cc.fillRect(0, 0, 128, 256)
+  for (let y = -128; y < 384; y += 16) {
+    // Diagonal intertwined burgundy & antique-gold silk herringbone braid
+    cc.strokeStyle = '#7e2030'
+    cc.lineWidth = 6
+    cc.beginPath()
+    cc.moveTo(0, y)
+    cc.lineTo(128, y + 64)
+    cc.stroke()
+
+    cc.strokeStyle = '#c49648'
+    cc.lineWidth = 3.2
+    cc.beginPath()
+    cc.moveTo(0, y + 6)
+    cc.lineTo(128, y + 70)
+    cc.stroke()
+
+    cc.strokeStyle = '#2d0a10'
+    cc.lineWidth = 2.5
+    cc.beginPath()
+    cc.moveTo(128, y)
+    cc.lineTo(0, y + 64)
+    cc.stroke()
+  }
+  const braidedCordTex = new THREE.CanvasTexture(cordCanvas)
+  braidedCordTex.colorSpace = THREE.SRGBColorSpace
+  braidedCordTex.wrapS = braidedCordTex.wrapT = THREE.RepeatWrapping
+  braidedCordTex.repeat.set(1, 22)
+  extraTex.push(braidedCordTex)
+
+  const braidedCordMat = new THREE.MeshStandardMaterial({
+    map: braidedCordTex,
+    roughness: 0.76,
+    metalness: 0.14,
+    envMapIntensity: 0.75,
+  })
+  const porcelainPlugMat = new THREE.MeshPhysicalMaterial({
+    color: '#f2eadb',
+    roughness: 0.16,
+    metalness: 0.0,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.12,
+  })
+  const darkContactMat = new THREE.MeshStandardMaterial({ color: '#141210', roughness: 0.85, metalness: 0.2 })
+  const rubberBootMat = new THREE.MeshStandardMaterial({ color: '#2b2420', roughness: 0.78, metalness: 0.05 })
+  const socketLedMat = new THREE.MeshStandardMaterial({
+    color: '#5a3818',
+    emissive: new THREE.Color('#ffaa44'),
+    emissiveIntensity: 0.8,
+    roughness: 0.25,
+  })
+  mats.push(braidedCordMat, porcelainPlugMat, darkContactMat, rubberBootMat, socketLedMat)
+
+  // --- Vintage Parisian Brass Escutcheon Wall Socket (French Type-E recessed ceramic well + earth pin + 4 screws) ---
+  const sockPlate = bevelBox(0.094, 0.094, 0.011, 0.003)
+  sockPlate.translate(sockX, sockY, 0.0085)
+  giltTrimParts.push(sockPlate)
+
+  // Raised chamfered brass bezel ring framing the recessed porcelain socket cup
+  const sockBezel = new THREE.TorusGeometry(0.0275, 0.0042, 10, 28)
+  sockBezel.translate(sockX, sockY, 0.014)
+  giltTrimParts.push(sockBezel)
+
+  // 4 slotted antique-brass corner mounting screws on the socket faceplate
+  for (const sx of [-0.036, 0.036]) {
+    for (const sy of [-0.036, 0.036]) {
+      const screw = new THREE.CylinderGeometry(0.0036, 0.0036, 0.003, 10)
+      screw.rotateX(Math.PI / 2)
+      screw.translate(sockX + sx, sockY + sy, 0.0145)
+      giltTrimParts.push(screw)
+    }
+  }
+
+  // Recessed glazed ivory-porcelain cylindrical socket well (side wall + inner recessed face)
+  const wellWall = new THREE.CylinderGeometry(0.0255, 0.0245, 0.012, 24, 1, true)
+  wellWall.rotateX(Math.PI / 2)
+  wellWall.translate(sockX, sockY, 0.014)
+  const wellBack = new THREE.CircleGeometry(0.0248, 24)
+  wellBack.translate(sockX, sockY, 0.0135)
+  geos.push(wellWall, wellBack)
+  group.add(new THREE.Mesh(wellWall, porcelainPlugMat), new THREE.Mesh(wellBack, porcelainPlugMat))
+
+  // Twin dark recessed pin receptacles (European 19 mm spacing) + brass contact collars + Type-E top earth pin!
+  for (const hx of [-0.0095, 0.0095]) {
+    const hole = new THREE.CircleGeometry(0.0034, 12)
+    hole.translate(sockX + hx, sockY, 0.0144)
+    const rim = new THREE.TorusGeometry(0.0037, 0.0008, 6, 14)
+    rim.translate(sockX + hx, sockY, 0.0146)
+    geos.push(hole)
+    giltTrimParts.push(rim)
+    group.add(new THREE.Mesh(hole, darkContactMat))
+  }
+  // Authentic French Type-E protruding brass earth grounding pin (upper center of well)
+  const earthPin = new THREE.CylinderGeometry(0.0022, 0.0022, 0.016, 10)
+  earthPin.rotateX(Math.PI / 2)
+  earthPin.translate(sockX, sockY + 0.0115, 0.021)
+  giltTrimParts.push(earthPin)
+
+  // Tiny warm amber jewel indicator at top of brass socket plate (glows softly when plug is seated!)
+  const jewelGeo = new THREE.SphereGeometry(0.0032, 10, 8)
+  jewelGeo.translate(sockX, sockY + 0.036, 0.0145)
+  geos.push(jewelGeo)
+  group.add(new THREE.Mesh(jewelGeo, socketLedMat))
+
+  // Clickable hit target on the wall socket itself (works even when unplugged!)
+  const sockHitGeo = new THREE.BoxGeometry(0.13, 0.13, 0.07)
+  geos.push(sockHitGeo)
+  const socketHit = new THREE.Mesh(sockHitGeo, hitInvisibleMat)
+  socketHit.position.set(sockX, sockY, 0.035)
+  socketHit.name = 'european-wall-socket-hit'
+  group.add(socketHit)
+
+  // --- Sculpted Vintage Ivory-Porcelain & Brass European 2-Pin Plug (with finger flutes & strain-relief boot!) ---
   const plugGroup = new THREE.Group()
   plugGroup.position.set(sockX, sockY, 0.024)
-  const plugBody = new THREE.CylinderGeometry(0.018, 0.020, 0.028, 18)
-  plugBody.rotateX(Math.PI / 2)
-  const plugPinL = new THREE.CylinderGeometry(0.0022, 0.0022, 0.018, 8)
-  plugPinL.rotateX(Math.PI / 2)
-  plugPinL.translate(-0.0095, 0, -0.016)
-  const plugPinR = new THREE.CylinderGeometry(0.0022, 0.0022, 0.018, 8)
-  plugPinR.rotateX(Math.PI / 2)
-  plugPinR.translate(0.0095, 0, -0.016)
-  const plugHitGeo = new THREE.SphereGeometry(0.075, 10, 8)
-  geos.push(plugBody, plugPinL, plugPinR, plugHitGeo)
-  plugGroup.add(new THREE.Mesh(plugBody, creamSilkMat), new THREE.Mesh(plugPinL, agedBrassMat), new THREE.Mesh(plugPinR, agedBrassMat))
+
+  // Stepped cylindrical ergonomic European plug body (local -Z enters wall, +Z exits toward cord tail)
+  const plugProf = [
+    new THREE.Vector2(0, -0.010),
+    new THREE.Vector2(0.0195, -0.010),
+    new THREE.Vector2(0.0205, -0.004),
+    new THREE.Vector2(0.0205, 0.006),
+    new THREE.Vector2(0.0235, 0.010),
+    new THREE.Vector2(0.0230, 0.020),
+    new THREE.Vector2(0.0175, 0.027),
+    new THREE.Vector2(0.0105, 0.030),
+    new THREE.Vector2(0, 0.030),
+  ]
+  const plugBodyGeo = new THREE.LatheGeometry(plugProf, 24)
+  plugBodyGeo.rotateX(Math.PI / 2)
+  // Brass trim ring around plug waist + ribbed flexible strain-relief cord boot at rear (+Z)
+  const plugCollar = new THREE.TorusGeometry(0.0225, 0.0020, 8, 24)
+  plugCollar.translate(0, 0, 0.012)
+  const plugBoot = new THREE.CylinderGeometry(0.0085, 0.0052, 0.020, 12)
+  plugBoot.rotateX(Math.PI / 2)
+  plugBoot.translate(0, 0, 0.037)
+  // Twin solid machined antique-brass European cylindrical contact pins (rounded tips!)
+  const pinParts: THREE.BufferGeometry[] = []
+  for (const px of [-0.0095, 0.0095]) {
+    const shaft = new THREE.CylinderGeometry(0.0024, 0.0024, 0.020, 10)
+    shaft.rotateX(Math.PI / 2)
+    shaft.translate(px, 0, -0.020)
+    const tip = new THREE.SphereGeometry(0.0024, 8, 6)
+    tip.translate(px, 0, -0.030)
+    pinParts.push(shaft, tip)
+  }
+  const earthHole = new THREE.CircleGeometry(0.0030, 10)
+  earthHole.rotateY(Math.PI)
+  earthHole.translate(0, 0.0115, -0.0104)
+
+  const plugHitGeo = new THREE.SphereGeometry(0.072, 10, 8)
+  geos.push(plugBodyGeo, plugCollar, plugBoot, earthHole, plugHitGeo)
+  plugGroup.add(
+    new THREE.Mesh(plugBodyGeo, porcelainPlugMat),
+    new THREE.Mesh(plugCollar, agedBrassMat),
+    new THREE.Mesh(plugBoot, rubberBootMat),
+    new THREE.Mesh(mergeAndPush(pinParts), agedBrassMat),
+    new THREE.Mesh(earthHole, darkContactMat)
+  )
   const plugHit = new THREE.Mesh(plugHitGeo, hitInvisibleMat)
   plugHit.name = 'european-wall-plug-hit'
   plugGroup.add(plugHit)
   group.add(plugGroup)
 
-  // Braided burgundy-gold silk power cord draping gracefully from behind lamp base down behind console into wall plug!
-  const cordCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.02, 0.768, 0.32),
-    new THREE.Vector3(0.08, 0.762, 0.14),
-    new THREE.Vector3(0.22, 0.62, 0.08),
-    new THREE.Vector3(0.40, 0.34, 0.08),
-    new THREE.Vector3(sockX, sockY, 0.042),
-  ])
-  const cordGeo = new THREE.TubeGeometry(cordCurve, 36, 0.0038, 8, false)
+  // --- Clickable Vintage Ivory-Porcelain & Brass Inline Torpedo Cord Switch on Marble Console! ---
+  const swX = 0.178
+  const swY = 0.768
+  const swZ = 0.226
+  const swYaw = 0.56 // Positive Y rotation aligns local -X toward lamp foot & local +X toward rear-right console drop!
+  const inlineSwitchGroup = new THREE.Group()
+  inlineSwitchGroup.position.set(swX, swY, swZ)
+  inlineSwitchGroup.rotation.y = swYaw
+
+  const swBody = bevelBox(0.056, 0.016, 0.024, 0.0055)
+  const swBezel = bevelBox(0.024, 0.004, 0.013, 0.0012)
+  swBezel.translate(0, 0.0085, 0)
+  const swCapL = new THREE.CylinderGeometry(0.0055, 0.0072, 0.008, 10)
+  swCapL.rotateZ(Math.PI / 2)
+  swCapL.translate(-0.030, 0, 0)
+  const swCapR = new THREE.CylinderGeometry(0.0055, 0.0072, 0.008, 10)
+  swCapR.rotateZ(Math.PI / 2)
+  swCapR.translate(0.030, 0, 0)
+  const swRockerGeo = bevelBox(0.018, 0.008, 0.009, 0.0018)
+  swRockerGeo.translate(0, 0.003, 0)
+  const swHitGeo = new THREE.SphereGeometry(0.052, 8, 8)
+  geos.push(swBody, swBezel, swCapL, swCapR, swRockerGeo, swHitGeo)
+
+  const swBodyMesh = new THREE.Mesh(swBody, porcelainPlugMat)
+  swBodyMesh.castShadow = true
+  const swRockerPivot = new THREE.Group()
+  swRockerPivot.position.set(0, 0.009, 0)
+  const swRockerMesh = new THREE.Mesh(swRockerGeo, agedBrassMat)
+  swRockerPivot.add(swRockerMesh)
+
+  const inlineSwitchHit = new THREE.Mesh(swHitGeo, hitInvisibleMat)
+  inlineSwitchHit.name = 'inline-cord-switch-hit'
+  inlineSwitchGroup.add(
+    swBodyMesh,
+    new THREE.Mesh(swBezel, agedBrassMat),
+    new THREE.Mesh(swCapL, agedBrassMat),
+    new THREE.Mesh(swCapR, agedBrassMat),
+    swRockerPivot,
+    inlineSwitchHit
+  )
+  group.add(inlineSwitchGroup)
+
+  // --- REAL 20-NODE VERLET PHYSICS BRAIDED SILK POWER CORD + ZERO-ALLOCATION DYNAMIC TUBE! ---
+  const ROPE_N = 20
+  const ROPE_ANCHOR = new THREE.Vector3(0.285, 0.742, 0.104)
+  const ROPE_SEG_LEN = 0.88 / (ROPE_N - 1) // ~0.88 m hanging cord gives realistic Parisian catenary drape!
+  const ropePos: THREE.Vector3[] = []
+  const ropePrev: THREE.Vector3[] = []
+  const initTail = new THREE.Vector3(sockX, sockY, 0.070)
+  for (let i = 0; i < ROPE_N; i++) {
+    const t = i / (ROPE_N - 1)
+    const p = new THREE.Vector3().lerpVectors(ROPE_ANCHOR, initTail, t)
+    p.y -= Math.sin(t * Math.PI) * 0.24
+    p.z += Math.sin(t * Math.PI) * 0.025
+    ropePos.push(p)
+    ropePrev.push(p.clone())
+  }
+
+  // Pre-allocated dynamic TubeGeometry buffer (48 rings × 8 radial sides -> zero per-frame allocations!)
+  const CORD_RINGS = 48
+  const CORD_RADIAL = 8
+  const CORD_RADIUS = 0.0042
+  const cCols = CORD_RADIAL + 1
+  const cVerts = (CORD_RINGS + 1) * cCols
+  const cordPosArr = new Float32Array(cVerts * 3)
+  const cordNormArr = new Float32Array(cVerts * 3)
+  const cordUvArr = new Float32Array(cVerts * 2)
+  const cordIdx: number[] = []
+  const cCos = new Float32Array(cCols)
+  const cSin = new Float32Array(cCols)
+  for (let j = 0; j <= CORD_RADIAL; j++) {
+    const a = (j / CORD_RADIAL) * Math.PI * 2
+    cCos[j] = Math.cos(a)
+    cSin[j] = Math.sin(a)
+  }
+  for (let i = 0; i <= CORD_RINGS; i++) {
+    for (let j = 0; j <= CORD_RADIAL; j++) {
+      const k = i * cCols + j
+      cordUvArr[k * 2] = j / CORD_RADIAL
+      cordUvArr[k * 2 + 1] = i / CORD_RINGS
+    }
+  }
+  for (let i = 0; i < CORD_RINGS; i++) {
+    for (let j = 0; j < CORD_RADIAL; j++) {
+      const a = i * cCols + j
+      const b = a + 1
+      const c = (i + 1) * cCols + j
+      const d = c + 1
+      cordIdx.push(a, c, b, b, c, d)
+    }
+  }
+  const cordGeo = new THREE.BufferGeometry()
+  const cordPosAttr = new THREE.BufferAttribute(cordPosArr, 3)
+  const cordNormAttr = new THREE.BufferAttribute(cordNormArr, 3)
+  cordPosAttr.setUsage(THREE.DynamicDrawUsage)
+  cordNormAttr.setUsage(THREE.DynamicDrawUsage)
+  cordGeo.setAttribute('position', cordPosAttr)
+  cordGeo.setAttribute('normal', cordNormAttr)
+  cordGeo.setAttribute('uv', new THREE.BufferAttribute(cordUvArr, 2))
+  cordGeo.setIndex(cordIdx)
   geos.push(cordGeo)
-  group.add(new THREE.Mesh(cordGeo, velvetDrapeMat))
+
+  const cordMesh = new THREE.Mesh(cordGeo, braidedCordMat)
+  cordMesh.castShadow = true
+  cordMesh.frustumCulled = false
+  group.add(cordMesh)
+
+  // Scratch vectors for zero-allocation Verlet & tube rebuild
+  // Note: Three.js +Y rotation maps local (+dx, 0, 0) -> (+dx*cos(yaw), 0, -dx*sin(yaw))!
+  const swDirX = Math.cos(swYaw)
+  const swDirZ = -Math.sin(swYaw)
+  const tmpTailWorld = new THREE.Vector3()
+  const tmpSwPre = new THREE.Vector3(swX - swDirX * 0.056, 0.7644, swZ - swDirZ * 0.056)
+  const tmpSwIn = new THREE.Vector3(swX - swDirX * 0.032, 0.7662, swZ - swDirZ * 0.032)
+  const tmpSwOut = new THREE.Vector3(swX + swDirX * 0.032, 0.7662, swZ + swDirZ * 0.032)
+  const tmpSwPost = new THREE.Vector3(swX + swDirX * 0.060, 0.7644, swZ + swDirZ * 0.060)
+  const tmpConsoleDrop = new THREE.Vector3(0.268, 0.7632, 0.122)
+  const tmpDelta = new THREE.Vector3()
+  const tmpT = new THREE.Vector3()
+  const tmpN = new THREE.Vector3()
+  const tmpB = new THREE.Vector3()
+  const tmpPrevT = new THREE.Vector3()
+  const tmpRotAxis = new THREE.Vector3()
+  const tmpQuat = new THREE.Quaternion()
+  const cordSamplePts: THREE.Vector3[] = Array.from({ length: CORD_RINGS + 1 }, () => new THREE.Vector3())
+
+  const updateCordMeshGeometry = (lampYaw: number) => {
+    // 1. Lamp base brass grommet exit (rotates cleanly with lampYaw, wrapping outside brass foot if spun front!)
+    const gx = -Math.sin(lampYaw) * 0.084
+    const gz = 0.40 - Math.cos(lampYaw) * 0.084
+    const pts: THREE.Vector3[] = [new THREE.Vector3(gx, 0.7688, gz)]
+    if (gz > 0.36) {
+      // Smoothly route around right side of brass foot on marble tabletop so cord NEVER passes through base!
+      pts.push(new THREE.Vector3(0.108, 0.7644, 0.36))
+    } else {
+      pts.push(new THREE.Vector3(gx * 0.52 + 0.052, 0.7644, Math.min(0.32, gz - 0.025)))
+    }
+    pts.push(tmpSwPre, tmpSwIn, tmpSwOut, tmpSwPost, tmpConsoleDrop)
+    for (let i = 0; i < ROPE_N; i++) pts.push(ropePos[i])
+
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.4)
+    for (let i = 0; i <= CORD_RINGS; i++) {
+      curve.getPoint(i / CORD_RINGS, cordSamplePts[i])
+    }
+
+    // Parallel-transport Frenet frames for twist-free smooth braided silk cylinder
+    tmpT.subVectors(cordSamplePts[1], cordSamplePts[0]).normalize()
+    tmpN.set(0, 1, 0)
+    if (Math.abs(tmpT.dot(tmpN)) > 0.92) tmpN.set(1, 0, 0)
+    tmpB.crossVectors(tmpT, tmpN).normalize()
+    tmpN.crossVectors(tmpB, tmpT).normalize()
+    tmpPrevT.copy(tmpT)
+
+    for (let i = 0; i <= CORD_RINGS; i++) {
+      const p = cordSamplePts[i]
+      if (i > 0 && i < CORD_RINGS) {
+        tmpT.subVectors(cordSamplePts[i + 1], cordSamplePts[i - 1]).normalize()
+      } else if (i === CORD_RINGS) {
+        tmpT.subVectors(cordSamplePts[i], cordSamplePts[i - 1]).normalize()
+      }
+      if (i > 0) {
+        tmpRotAxis.crossVectors(tmpPrevT, tmpT)
+        const sinA = tmpRotAxis.length()
+        if (sinA > 1e-5) {
+          tmpRotAxis.divideScalar(sinA)
+          const cosA = THREE.MathUtils.clamp(tmpPrevT.dot(tmpT), -1, 1)
+          tmpQuat.setFromAxisAngle(tmpRotAxis, Math.atan2(sinA, cosA))
+          tmpN.applyQuaternion(tmpQuat).normalize()
+          tmpB.crossVectors(tmpT, tmpN).normalize()
+        }
+        tmpPrevT.copy(tmpT)
+      }
+      for (let j = 0; j <= CORD_RADIAL; j++) {
+        const nx = tmpN.x * cCos[j] + tmpB.x * cSin[j]
+        const ny = tmpN.y * cCos[j] + tmpB.y * cSin[j]
+        const nz = tmpN.z * cCos[j] + tmpB.z * cSin[j]
+        const idx3 = (i * cCols + j) * 3
+        cordPosArr[idx3] = p.x + nx * CORD_RADIUS
+        cordPosArr[idx3 + 1] = p.y + ny * CORD_RADIUS
+        cordPosArr[idx3 + 2] = p.z + nz * CORD_RADIUS
+        cordNormArr[idx3] = nx
+        cordNormArr[idx3 + 1] = ny
+        cordNormArr[idx3 + 2] = nz
+      }
+    }
+    cordPosAttr.needsUpdate = true
+    cordNormAttr.needsUpdate = true
+  }
 
   // =========================================================================
   // 6. 8-ARM EMPIRE / LOUIS XVI GILT-BRONZE & CUT-CRYSTAL PARISIAN CHANDELIER (y = 2.34..3.12, z = 2.02)
@@ -1435,14 +1763,47 @@ export function createEuropeanRoom(
 
   // Runtime animation state
   let firePower = 1
-  let plugAnim = 1 // 1 plugged in, 0 unplugged
+  let plugAnim = 1 // 1.0 = fully seated in brass contacts, 0.0 = withdrawn & dangling on Verlet silk cord
   let targetPlug = 1
+  let plugSwing = 0
+  let plugSwingVel = 0
+
+  // Initial settle of Verlet braided silk cord so frame 0 is already a graceful physical catenary!
+  for (let s = 0; s < 40; s++) {
+    ropePos[0].copy(ROPE_ANCHOR)
+    ropePos[ROPE_N - 1].set(sockX, sockY, 0.068)
+    for (let i = 1; i < ROPE_N - 1; i++) {
+      ropePos[i].y -= 0.0009
+    }
+    for (let it = 0; it < 12; it++) {
+      for (let i = 0; i < ROPE_N - 1; i++) {
+        tmpDelta.subVectors(ropePos[i + 1], ropePos[i])
+        const d = tmpDelta.length()
+        if (d > 1e-5) {
+          const diff = (d - ROPE_SEG_LEN) / d
+          if (i > 0) ropePos[i].addScaledVector(tmpDelta, diff * 0.5)
+          if (i + 1 < ROPE_N - 1) ropePos[i + 1].addScaledVector(tmpDelta, -diff * 0.5)
+        }
+      }
+      ropePos[0].copy(ROPE_ANCHOR)
+      ropePos[ROPE_N - 1].set(sockX, sockY, 0.068)
+      for (let i = 1; i < ROPE_N - 1; i++) {
+        ropePos[i].y = Math.max(0.012, ropePos[i].y)
+        ropePos[i].z = Math.max(0.026, ropePos[i].z)
+      }
+    }
+  }
+  for (let i = 0; i < ROPE_N; i++) ropePrev[i].copy(ropePos[i])
+  updateCordMeshGeometry(0)
 
   return {
     group,
     fireplaceHit,
     chandelierHit,
     plugHit,
+    socketHit,
+    inlineSwitchHit,
+    isElectricallySeated: () => plugAnim >= 0.86,
 
     setDaylight: (day01) => {
       const d = THREE.MathUtils.clamp(day01, 0, 1)
@@ -1459,22 +1820,108 @@ export function createEuropeanRoom(
     },
 
     setPluggedIn: (plugged) => {
-      targetPlug = plugged ? 1 : 0
+      const next = plugged ? 1 : 0
+      if (next !== targetPlug) {
+        targetPlug = next
+        // Tactile physical impulse on the hanging braided silk cord & dangling plug!
+        plugSwingVel += plugged ? -1.4 : 2.1
+        for (let i = 5; i < ROPE_N - 1; i++) {
+          ropePrev[i].x += (plugged ? 0.0018 : -0.0022) * (i / ROPE_N)
+          ropePrev[i].z -= (plugged ? -0.0015 : 0.0020) * (i / ROPE_N)
+        }
+      }
     },
 
-    update: (dt, time, fireplaceOn, _lampLit01) => {
+    update: (dt, time, fireplaceOn, _lampLit01, lampYaw = 0, lampSwitchOn = true) => {
       const safeDt = Math.min(0.05, Math.max(0.001, dt))
       firePower += ((fireplaceOn ? 1 : 0) - firePower) * Math.min(1, safeDt * 5.0)
       if (firePower < 0.005 && !fireplaceOn) firePower = 0
 
-      // Animate smooth European plug slide in/out of brass wall socket
-      plugAnim += (targetPlug - plugAnim) * Math.min(1, safeDt * 9.0)
-      plugGroup.position.set(
-        sockX + (1 - plugAnim) * 0.04,
-        sockY - (1 - plugAnim) * 0.08,
-        0.024 + (1 - plugAnim) * 0.09
-      )
-      plugGroup.rotation.x = (1 - plugAnim) * 0.55
+      // Animate inline porcelain/brass cord switch rocker!
+      const rockerTarget = lampSwitchOn ? -0.26 : 0.26
+      swRockerPivot.rotation.z += (rockerTarget - swRockerPivot.rotation.z) * Math.min(1, safeDt * 18)
+
+      // 2-STAGE PRECISION MECHANICAL EUROPEAN PLUG MOTION:
+      // Stage 1 (plugAnim 1.0 -> 0.62): pure straight-out withdrawal along +Z so twin brass pins clear holes cleanly!
+      // Stage 2 (plugAnim 0.62 -> 0.00): smooth gravity arc down & gentle damped pendulum hang on Verlet silk cord!
+      const prevPlug = plugAnim
+      const rate = targetPlug > plugAnim ? 4.2 : 3.6
+      plugAnim += (targetPlug - plugAnim) * Math.min(1, safeDt * rate)
+      if (Math.abs(targetPlug - plugAnim) < 0.002) plugAnim = targetPlug
+
+      // Damped harmonic pendulum sway for the dangling unplugged plug
+      const acc = -24 * plugSwing - 4.2 * plugSwingVel
+      plugSwingVel += acc * safeDt
+      plugSwing = THREE.MathUtils.clamp(plugSwing + plugSwingVel * safeDt, -0.35, 0.35)
+
+      if (plugAnim >= 0.62) {
+        // Pure axial pin engagement along Z (zero sideways clipping through brass socket well!)
+        const s = (plugAnim - 0.62) / 0.38 // 1 seated, 0 pins just cleared well
+        plugGroup.position.set(sockX, sockY, THREE.MathUtils.lerp(0.072, 0.024, s))
+        plugGroup.rotation.set(0, 0, 0)
+      } else {
+        // Smooth gravity arc from front of socket down to resting dangle beside wainscoting!
+        const d = 1 - plugAnim / 0.62 // 0 just cleared, 1 hanging freely
+        const ease = d * d * (3 - 2 * d)
+        const swayX = plugSwing * ease * 0.032
+        plugGroup.position.set(
+          sockX - ease * 0.055 + swayX,
+          sockY - ease * 0.175,
+          THREE.MathUtils.lerp(0.072, 0.118, ease)
+        )
+        // Natural gravity droop: plug tilts gently downward & angled along cord tension so twin brass pins point down-forward!
+        plugGroup.rotation.set(-ease * 0.42, -ease * 0.24, ease * 0.18 + plugSwing * ease * 0.45)
+      }
+      plugGroup.updateMatrixWorld()
+      socketLedMat.emissiveIntensity = plugAnim >= 0.86 ? 1.15 : 0.0
+
+      // Compute exact world mouth of plug's rubber strain-relief tail boot (cord stays 100% locked inside!)
+      tmpTailWorld.set(0, 0, 0.044).applyMatrix4(plugGroup.matrixWorld)
+
+      // Advance 20-node Verlet physics braided silk cable (2 substeps for crisp, zero-jitter catenary physics!)
+      const subSteps = 2
+      const h = safeDt / subSteps
+      const gravY = -9.6 * h * h
+      const damp = 0.965
+      for (let st = 0; st < subSteps; st++) {
+        for (let i = 1; i < ROPE_N - 1; i++) {
+          const p = ropePos[i]
+          const pr = ropePrev[i]
+          const vx = (p.x - pr.x) * damp
+          const vy = (p.y - pr.y) * damp
+          const vz = (p.z - pr.z) * damp
+          pr.copy(p)
+          p.x += vx
+          p.y += vy + gravY
+          p.z += vz
+        }
+        ropePos[0].copy(ROPE_ANCHOR)
+        ropePos[ROPE_N - 1].copy(tmpTailWorld)
+
+        for (let it = 0; it < 10; it++) {
+          for (let i = 0; i < ROPE_N - 1; i++) {
+            tmpDelta.subVectors(ropePos[i + 1], ropePos[i])
+            const dist = tmpDelta.length()
+            if (dist > 1e-5) {
+              const corr = (dist - ROPE_SEG_LEN) / dist
+              if (i > 0) ropePos[i].addScaledVector(tmpDelta, corr * 0.5)
+              if (i + 1 < ROPE_N - 1) ropePos[i + 1].addScaledVector(tmpDelta, -corr * 0.5)
+            }
+          }
+          ropePos[0].copy(ROPE_ANCHOR)
+          ropePos[ROPE_N - 1].copy(tmpTailWorld)
+          for (let i = 1; i < ROPE_N - 1; i++) {
+            const p = ropePos[i]
+            // Hard wall, baseboard, floor & console-apron collision constraints (zero clipping!)
+            if (p.y < 0.010) p.y = 0.010
+            if (p.z < 0.026) p.z = 0.026
+            if (p.y > 0.62 && p.x < 0.65 && p.z > 0.112) p.z = 0.112
+          }
+        }
+      }
+      if (Math.abs(prevPlug - plugAnim) > 1e-5 || Math.abs(plugSwingVel) > 1e-3 || true) {
+        updateCordMeshGeometry(lampYaw)
+      }
 
       // Animate volumetric GLSL wood fire, glowing charred log fissures & floating ember sparks!
       const flick = Math.sin(time * 9.5) * 0.25 + Math.cos(time * 15.2) * 0.15

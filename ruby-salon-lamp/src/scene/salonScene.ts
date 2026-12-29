@@ -42,6 +42,10 @@ export const CAMERA_PRESETS: Record<CameraViewId, CameraPreset> = {
     pos: new THREE.Vector3(-0.88, 1.44, 3.48),
     target: new THREE.Vector3(0.0, 2.74, 2.02),
   },
+  socket: {
+    pos: new THREE.Vector3(0.92, 0.46, 1.04),
+    target: new THREE.Vector3(0.68, 0.30, 0.08),
+  },
 }
 
 export interface SalonSceneHandle {

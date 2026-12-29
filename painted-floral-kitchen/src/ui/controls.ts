@@ -53,7 +53,9 @@ export function createKitchenControls(
   store: KitchenStore,
   cb: KitchenControlsCallbacks
 ): KitchenControlsHandle {
-  const isCleanCapture = typeof window !== 'undefined' && window.location.search.includes('clean=1')
+  const isCleanCapture =
+    typeof window !== 'undefined' &&
+    (window.location.search.includes('clean=1') || window.location.search.includes('record=1'))
   const hint = document.createElement('button')
   hint.type = 'button'
   hint.className = isCleanCapture ? 'hint-pill is-hidden' : 'hint-pill'

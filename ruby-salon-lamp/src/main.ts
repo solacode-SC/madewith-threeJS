@@ -44,11 +44,17 @@ async function bootstrap(): Promise<void> {
   audio.setVolume(store.get().soundVolume)
 
   const salonTex = generateSalonTextures()
-  // Support optional ?view=salon|lamp|fireplace|window|embroidery|ruby|ceiling deep-link!
-  const urlView = new URLSearchParams(window.location.search).get('view')
-  const validViews = new Set(['lamp', 'salon', 'fireplace', 'window', 'embroidery', 'ruby', 'ceiling'])
+  const urlParams = new URLSearchParams(window.location.search)
+  const isRecordMode = urlParams.has('record')
+  const urlView = urlParams.get('view')
+  const validViews = new Set(['lamp', 'salon', 'fireplace', 'window', 'embroidery', 'ruby', 'ceiling', 'socket'])
   if (urlView && validViews.has(urlView)) {
     store.set('cameraView', urlView as 'lamp')
+  }
+  if (isRecordMode) {
+    store.reset()
+    store.set('quality', 'high')
+    store.set('soundVolume', 0)
   }
   const salonScene = createSalonScene(viewport, store.get().quality, store.get().cameraView)
   ;(window as unknown as { __setSalonView?: (v: string) => void; __setCamera?: (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => void }).__setSalonView = (v: string) => {
@@ -136,7 +142,7 @@ async function bootstrap(): Promise<void> {
     ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1
   }
 
-  const interactiveHits = [rubyLamp.lampHit, room.fireplaceHit, room.chandelierHit, room.plugHit]
+  const interactiveHits = [rubyLamp.lampHit, room.fireplaceHit, room.chandelierHit, room.plugHit, room.socketHit, room.inlineSwitchHit]
 
   const onPointerDown = (ev: PointerEvent) => {
     salonScene.cancelGlide()
@@ -152,10 +158,10 @@ async function bootstrap(): Promise<void> {
     if (hits.length === 0) return
     const target = hits[0].object
     controlsUI.dismissHint()
-    if (target === rubyLamp.lampHit) store.set('lampOn', !store.get().lampOn)
+    if (target === rubyLamp.lampHit || target === room.inlineSwitchHit) store.set('lampOn', !store.get().lampOn)
     else if (target === room.fireplaceHit) store.set('fireplaceOn', !store.get().fireplaceOn)
     else if (target === room.chandelierHit) store.set('chandelierOn', !store.get().chandelierOn)
-    else if (target === room.plugHit) store.set('pluggedIn', !store.get().pluggedIn)
+    else if (target === room.plugHit || target === room.socketHit) store.set('pluggedIn', !store.get().pluggedIn)
   }
 
   const onPointerMove = (ev: PointerEvent) => {
@@ -187,7 +193,7 @@ async function bootstrap(): Promise<void> {
       store.set('pluggedIn', !store.get().pluggedIn)
       return
     }
-    const viewHotkeys: Array<'lamp' | 'salon' | 'fireplace' | 'window' | 'embroidery' | 'ruby' | 'ceiling'> = [
+    const viewHotkeys: Array<'lamp' | 'salon' | 'fireplace' | 'window' | 'embroidery' | 'ruby' | 'ceiling' | 'socket'> = [
       'lamp',
       'salon',
       'fireplace',
@@ -195,6 +201,7 @@ async function bootstrap(): Promise<void> {
       'embroidery',
       'ruby',
       'ceiling',
+      'socket',
     ]
     const numIdx = Number(k) - 1
     if (k.length === 1 && numIdx >= 0 && numIdx < viewHotkeys.length) {
@@ -236,7 +243,7 @@ async function bootstrap(): Promise<void> {
   // Initial warm filament & first-frame render before fading loading screen
   let litCurrent = store.get().lampOn && store.get().pluggedIn ? store.get().dimmer : 0
   rubyLamp.setState(litCurrent, store.get().daylight)
-  room.update(0.016, 0, store.get().fireplaceOn, litCurrent)
+  room.update(0.016, 0, store.get().fireplaceOn, litCurrent, store.get().lampYaw, store.get().lampOn)
   salonScene.update(0)
   salonScene.render()
   console.info(`[RubySalonLamp] Boot ${(performance.now() - t0).toFixed(0)}ms`)
@@ -247,26 +254,28 @@ async function bootstrap(): Promise<void> {
   let rafId = 0
   let lastMs = performance.now()
   let elapsed = 0
+  let prevSeated = true
 
-  const tick = (nowMs: number) => {
-    rafId = requestAnimationFrame(tick)
-    if (paused) return
-    const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000))
-    lastMs = nowMs
+  const stepSimulation = (dt: number) => {
     elapsed += dt
-
     const s = store.get()
-    const targetLit = s.lampOn && s.pluggedIn ? s.dimmer : 0
+    const firePow = room.update(dt, elapsed, s.fireplaceOn, litCurrent, s.lampYaw, s.lampOn)
+    // True electrical pin-contact logic: lamp receives power ONLY when twin brass pins are physically seated!
+    const seated = room.isElectricallySeated()
+    if (seated !== prevSeated) {
+      prevSeated = seated
+      const anyInterior = (s.lampOn && seated && s.dimmer > 0.02) || s.fireplaceOn || s.chandelierOn
+      salonScene.setDaylight(s.daylight, anyInterior)
+    }
+    const targetLit = s.lampOn && seated ? s.dimmer : 0
     if (prefersReducedMotion()) {
       litCurrent = targetLit
     } else {
-      const rate = targetLit > litCurrent ? 9.5 : 5.5
+      const rate = targetLit > litCurrent ? 10.5 : 7.5
       litCurrent += (targetLit - litCurrent) * (1 - Math.exp(-dt * rate))
       if (Math.abs(targetLit - litCurrent) < 0.002) litCurrent = targetLit
     }
-
     rubyLamp.setState(litCurrent, s.daylight)
-    const firePow = room.update(dt, elapsed, s.fireplaceOn, litCurrent)
     audio.updateFireplace(firePow)
 
     const fwd = (pressedKeys.has('ArrowUp') || pressedKeys.has('w') ? 1 : 0) - (pressedKeys.has('ArrowDown') || pressedKeys.has('s') ? 1 : 0)
@@ -280,7 +289,40 @@ async function bootstrap(): Promise<void> {
     salonScene.render()
   }
 
-  rafId = requestAnimationFrame(tick)
+  // Deterministic native-2K studio recorder hook (activated only with ?record=1!)
+  if (isRecordMode) {
+    ;(window as unknown as { __studioRecorder?: unknown }).__studioRecorder = {
+      ready: true,
+      canvas: salonScene.renderer.domElement,
+      setCamera: (px: number, py: number, pz: number, tx: number, ty: number, tz: number, fov?: number) => {
+        salonScene.cancelGlide()
+        salonScene.camera.position.set(px, py, pz)
+        salonScene.controls.target.set(tx, ty, tz)
+        if (typeof fov === 'number' && Math.abs(salonScene.camera.fov - fov) > 0.01) {
+          salonScene.camera.fov = fov
+          salonScene.camera.updateProjectionMatrix()
+        }
+        salonScene.controls.update()
+      },
+      setState: (partial: Record<string, unknown>) => {
+        for (const [k, v] of Object.entries(partial)) {
+          store.set(k as keyof ReturnType<typeof store.get>, v as never)
+        }
+      },
+      step: (dt: number) => {
+        stepSimulation(dt)
+      },
+    }
+  } else {
+    const tick = (nowMs: number) => {
+      rafId = requestAnimationFrame(tick)
+      if (paused) return
+      const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000))
+      lastMs = nowMs
+      stepSimulation(dt)
+    }
+    rafId = requestAnimationFrame(tick)
+  }
 
   window.addEventListener(
     'beforeunload',

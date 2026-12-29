@@ -412,6 +412,17 @@ export function createRubyGlassLamp(
     for (let i = 0; i < 9; i++) brassParts.push(leaf((i / 9) * TAU, 0.93, 0.33, 0.02))
   }
 
+  // Turned antique-brass rear cord exit grommet / strain-relief bushing on back rim of foot (rotates with lampYaw!)
+  {
+    const grom = new THREE.CylinderGeometry(0.11, 0.145, 0.24, 14)
+    grom.rotateX(Math.PI / 2)
+    grom.translate(0, 0.15, -1.32)
+    brassParts.push(paint(grom, 0.85))
+    const ring = new THREE.TorusGeometry(0.125, 0.032, 8, 16)
+    ring.translate(0, 0.15, -1.24)
+    brassParts.push(paint(ring, 0.92))
+  }
+
   const brassMesh = new THREE.Mesh(mergeParts(brassParts), brass)
   brassMesh.castShadow = true
   brassMesh.receiveShadow = true

@@ -20,6 +20,7 @@ const VIEWS: Array<{ id: CameraViewId; label: string }> = [
   { id: 'embroidery', label: 'Embroidery' },
   { id: 'ruby', label: 'Ruby Glass' },
   { id: 'ceiling', label: 'Chandelier' },
+  { id: 'socket', label: 'Wall Socket' },
 ]
 
 export function createSalonControls(
@@ -27,7 +28,9 @@ export function createSalonControls(
   store: SalonStore,
   cb: SalonControlsCallbacks
 ): SalonControlsHandle {
-  const isClean = typeof window !== 'undefined' && window.location.search.includes('clean=1')
+  const isClean =
+    typeof window !== 'undefined' &&
+    (window.location.search.includes('clean=1') || window.location.search.includes('record=1'))
 
   const hint = document.createElement('button')
   hint.type = 'button'

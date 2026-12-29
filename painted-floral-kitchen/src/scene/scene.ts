@@ -281,7 +281,7 @@ export function createKitchenScene(
       const indoorGlow = (pendantOn ? 0.10 : 0) + (underLightOn ? 0.06 : 0)
       scene.environmentIntensity = 0.42 * dayW + 0.16 * eveW + (0.03 + indoorGlow) * nightW
       renderer.toneMappingExposure = 1.02 * dayW + 1.02 * eveW + 1.04 * nightW
-      bloomStrengthTarget = 0.06 * dayW + (0.12 + (pendantOn || underLightOn ? 0.06 : 0)) * (eveW + nightW)
+      bloomStrengthTarget = 0.04 * dayW + (0.065 + (pendantOn || underLightOn ? 0.025 : 0)) * (eveW + nightW)
       useBloom = currentQuality === 'high' && (eveW + nightW > 0.04 || pendantOn || underLightOn)
       if (useBloom) {
         ensureComposer()

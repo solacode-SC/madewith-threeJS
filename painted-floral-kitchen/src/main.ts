@@ -57,7 +57,13 @@ async function bootstrap(): Promise<void> {
   viewport.id = 'viewport'
   app.appendChild(viewport)
 
+  const isRecordMode = new URLSearchParams(window.location.search).has('record')
   const store = new KitchenStore()
+  if (isRecordMode) {
+    store.reset()
+    store.set('quality', 'high')
+    store.set('soundVolume', 0)
+  }
   const audio = new KitchenAudio()
   audio.setVolume(store.get().soundVolume)
 
@@ -612,15 +618,10 @@ async function bootstrap(): Promise<void> {
   let autoFallbacked = false
   let uiThermalTimer = 0
 
-  const tick = (nowMs: number) => {
-    rafId = requestAnimationFrame(tick)
-    if (paused) return
-
-    const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000))
-    lastMs = nowMs
+  const stepSimulation = (dt: number) => {
     elapsed += dt
 
-    if (!autoFallbacked && store.get().quality === 'high') {
+    if (!isRecordMode && !autoFallbacked && store.get().quality === 'high') {
       if (dt > 0.044) {
         slowFrames++
         if (slowFrames > 45) {
@@ -640,7 +641,7 @@ async function bootstrap(): Promise<void> {
     placement.update(dt)
 
     uiThermalTimer += dt
-    if (uiThermalTimer >= 0.35) {
+    if (!isRecordMode && uiThermalTimer >= 0.35) {
       uiThermalTimer = 0
       const tRound = Math.round(stoveStatus.maxWaterTemp)
       const nextReadout =
@@ -680,7 +681,73 @@ async function bootstrap(): Promise<void> {
     kitchenScene.render()
   }
 
-  rafId = requestAnimationFrame(tick)
+  if (isRecordMode) {
+    ;(window as unknown as { __studioRecorder?: unknown }).__studioRecorder = {
+      ready: true,
+      canvas: kitchenScene.renderer.domElement,
+      setCamera: (px: number, py: number, pz: number, tx: number, ty: number, tz: number, fov?: number) => {
+        kitchenScene.cancelGlide()
+        kitchenScene.camera.position.set(px, py, pz)
+        kitchenScene.controls.target.set(tx, ty, tz)
+        if (typeof fov === 'number' && Math.abs(kitchenScene.camera.fov - fov) > 0.01) {
+          kitchenScene.camera.fov = fov
+          kitchenScene.camera.updateProjectionMatrix()
+        }
+        kitchenScene.controls.update()
+      },
+      setState: (partial: Record<string, unknown>) => {
+        for (const [k, v] of Object.entries(partial)) {
+          store.set(k as keyof ReturnType<typeof store.get>, v as never)
+        }
+      },
+      setOpenAll: (open: boolean) => cabinetry.setAllOpen(open),
+      setOpenTarget: (id: string, amount: number) => cabinetry.setOpenTarget(id, amount),
+      interactPlant: (itemId: string) => {
+        const it = propsLib.items.find((x) => x.id === itemId && !x.removed)
+        if (it) propsLib.triggerPlantInteract(it)
+      },
+      waterPlant: (itemId: string, amount: number) => {
+        const it = propsLib.items.find((x) => x.id === itemId && !x.removed)
+        if (it) propsLib.waterPlant(it, amount)
+      },
+      placeItem: (itemId: string, zoneId: string, x: number, y: number, z: number, rotY?: number) => {
+        const it = propsLib.items.find((p) => p.id === itemId && !p.removed)
+        if (!it) return
+        const zone = placement.zones.find((zn) => zn.id === zoneId)
+        if (zone && it.group.parent !== zone.parentGroup) zone.parentGroup.add(it.group)
+        it.zoneId = zoneId
+        it.group.position.set(x, y, z)
+        if (typeof rotY === 'number') it.group.rotation.y = rotY
+      },
+      setItemFill: (itemId: string, fillLevel: number, tempC?: number) => {
+        const it = propsLib.items.find((p) => p.id === itemId && !p.removed)
+        if (!it) return
+        it.fillLevel = THREE.MathUtils.clamp(fillLevel, 0, 1)
+        if (it.waterMesh && it.waterMinY !== undefined && it.waterMaxY !== undefined) {
+          it.waterMesh.visible = it.fillLevel > 0.02
+          it.waterMesh.position.y = THREE.MathUtils.lerp(it.waterMinY, it.waterMaxY, it.fillLevel)
+        }
+        if (typeof tempC === 'number') it.waterTempC = tempC
+      },
+      pourItem: (itemId: string) => {
+        placement.selectItem(itemId)
+        placement.pourSelected()
+        placement.selectItem(null)
+      },
+      step: (dt: number) => {
+        stepSimulation(dt)
+      },
+    }
+  } else {
+    const tick = (nowMs: number) => {
+      rafId = requestAnimationFrame(tick)
+      if (paused) return
+      const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000))
+      lastMs = nowMs
+      stepSimulation(dt)
+    }
+    rafId = requestAnimationFrame(tick)
+  }
 
   window.addEventListener(
     'beforeunload',
