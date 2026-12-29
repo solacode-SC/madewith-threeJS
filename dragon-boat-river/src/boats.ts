@@ -1,7 +1,6 @@
 import { drawHead, drawTorso, limb2 } from './characters'
 import {
   INK,
-  INK_SOFT,
   PI,
   SKIN,
   SKIN_SHADE,
@@ -14,6 +13,7 @@ import {
   floor,
   lerp,
   line,
+  mkCanvas,
   oval,
   ribbon,
   shape,
@@ -217,31 +217,104 @@ export function drawFlag(
   }
 }
 
-function drawBoatLantern(g: CanvasRenderingContext2D, x: number, y: number, t: number, glowAmt: number, phase: number): void {
+// Pre-baked glowing radial lantern halo sprite (avoids allocating createRadialGradient every frame!)
+let lanternHaloSprite: HTMLCanvasElement | null = null
+export function getLanternHaloSprite(): HTMLCanvasElement {
+  if (lanternHaloSprite) return lanternHaloSprite
+  const [c, g] = mkCanvas(96, 96, 1)
+  const gr = g.createRadialGradient(48, 48, 2, 48, 48, 46)
+  gr.addColorStop(0, 'rgba(255, 220, 120, 0.9)')
+  gr.addColorStop(0.45, 'rgba(244, 130, 44, 0.36)')
+  gr.addColorStop(1, 'rgba(244, 130, 44, 0)')
+  g.fillStyle = gr
+  g.fillRect(0, 0, 96, 96)
+  lanternHaloSprite = c
+  return c
+}
+
+// Pre-baked painted dragon boat hulls (eliminates 684 scale strokes + 6 clip() + 6 gradients EVERY frame!)
+const hullCache = new Map<number, { c: HTMLCanvasElement; x: number; y: number; w: number; h: number }>()
+
+function getHullSprite(b: BoatLane): { c: HTMLCanvasElement; x: number; y: number; w: number; h: number } {
+  const cached = hullCache.get(b.id)
+  if (cached) return cached
+  const x = -270
+  const y = -68
+  const w = 568
+  const h = 90
+  const k = b.s >= 0.8 ? 1.5 : 1.0
+  const [c, g] = mkCanvas(w, h, k)
+  g.translate(-x, -y)
+  const [red, deep, gold] = b.paint
+  g.beginPath()
+  g.moveTo(-254, -40)
+  g.bezierCurveTo(-222, -16, -120, -18, 0, -18)
+  g.bezierCurveTo(120, -18, 222, -18, 288, -62)
+  g.bezierCurveTo(268, -6, 214, 14, 110, 14)
+  g.lineTo(-150, 14)
+  g.bezierCurveTo(-216, 12, -250, -4, -262, -34)
+  g.closePath()
+  const gr = g.createLinearGradient(0, -40, 0, 12)
+  gr.addColorStop(0, red)
+  gr.addColorStop(0.62, red)
+  gr.addColorStop(1, deep)
+  g.fillStyle = gr
+  g.fill()
+  g.strokeStyle = INK
+  g.lineWidth = 1.25
+  g.stroke()
+
+  g.save()
+  g.clip()
+  g.strokeStyle = gold
+  g.lineWidth = 1.15
+  g.globalAlpha = 0.66
+  g.beginPath()
+  for (let r = 0; r < 3; r++) {
+    for (let px = -250 + (r % 2) * 7; px < 270; px += 14) {
+      const lift = px > 140 ? -32 * ((px - 140) / 130) ** 2 : px < -190 ? -16 * ((-190 - px) / 70) ** 2 : 0
+      const py = -10 + r * 7 + lift
+      g.moveTo(px + 7 * cos(0.1), py + 7 * sin(0.1))
+      g.arc(px, py, 7, 0.1, PI - 0.1)
+    }
+  }
+  g.stroke()
+  g.globalAlpha = 1
+  g.restore()
+
+  line(g, gold, 3.0, -250, -38, -222, -15, -120, -17, 0, -17)
+  line(g, gold, 3.0, 0, -17, 120, -17, 222, -17, 286, -60)
+
+  const entry = { c, x, y, w, h }
+  hullCache.set(b.id, entry)
+  return entry
+}
+
+function drawBoatLantern(g: CanvasRenderingContext2D, x: number, y: number, t: number, glowAmt: number, phase: number, simple = false): void {
   const sw = sin(t * 2.4 + phase) * 0.14
   g.save()
   g.translate(x, y)
-  // Curved brass lantern bracket
   line(g, '#523420', 1.6, 12, 4, 4, -2, 0, 2)
   g.rotate(sw)
   line(g, '#4a3022', 1.2, 0, 2, 0, 11)
   if (glowAmt > 0.04) {
-    const gr = g.createRadialGradient(0, 19, 2, 0, 19, 40)
-    gr.addColorStop(0, `rgba(255, 214, 108, ${0.82 * glowAmt})`)
-    gr.addColorStop(0.45, `rgba(244, 124, 42, ${0.38 * glowAmt})`)
-    gr.addColorStop(1, 'rgba(244, 124, 42, 0)')
-    oval(g, gr, 0, 19, 40, 40)
+    const prevA = g.globalAlpha
+    g.globalAlpha = prevA * glowAmt * 0.9
+    g.drawImage(getLanternHaloSprite(), -40, 19 - 40, 80, 80)
+    g.globalAlpha = prevA
   }
   oval(g, glowAmt > 0.25 ? '#ec5824' : '#b82e1e', 0, 19, 7.2, 8.8)
-  if (glowAmt > 0.12) {
-    g.globalAlpha = 0.88 * glowAmt
-    oval(g, '#ffd974', 0, 19, 4.4, 5.8)
-    g.globalAlpha = 1
+  if (!simple) {
+    if (glowAmt > 0.12) {
+      g.globalAlpha = 0.88 * glowAmt
+      oval(g, '#ffd974', 0, 19, 4.4, 5.8)
+      g.globalAlpha = 1
+    }
+    g.fillStyle = '#d8a846'
+    g.fillRect(-4.2, 10.2, 8.4, 2.3)
+    g.fillRect(-4.2, 26.5, 8.4, 2.3)
+    line(g, '#c83b26', 1.3, 0, 28.8, -sw * 12, 38)
   }
-  g.fillStyle = '#d8a846'
-  g.fillRect(-4.2, 10.2, 8.4, 2.3)
-  g.fillRect(-4.2, 26.5, 8.4, 2.3)
-  line(g, '#c83b26', 1.3, 0, 28.8, -sw * 12, 38)
   g.restore()
 }
 
@@ -354,45 +427,8 @@ function drawDragonHeadAndTail(g: CanvasRenderingContext2D, b: BoatLane, t: numb
 }
 
 function drawHull(g: CanvasRenderingContext2D, b: BoatLane): void {
-  const [red, deep, gold] = b.paint
-  g.beginPath()
-  g.moveTo(-254, -40)
-  g.bezierCurveTo(-222, -16, -120, -18, 0, -18)
-  g.bezierCurveTo(120, -18, 222, -18, 288, -62)
-  g.bezierCurveTo(268, -6, 214, 14, 110, 14)
-  g.lineTo(-150, 14)
-  g.bezierCurveTo(-216, 12, -250, -4, -262, -34)
-  g.closePath()
-  const gr = g.createLinearGradient(0, -40, 0, 12)
-  gr.addColorStop(0, red)
-  gr.addColorStop(0.62, red)
-  gr.addColorStop(1, deep)
-  g.fillStyle = gr
-  g.fill()
-  g.strokeStyle = INK
-  g.lineWidth = 1.25
-  g.stroke()
-
-  // Gleaming gilded imperial dragon scales along hull flanks
-  g.save()
-  g.clip()
-  g.strokeStyle = gold
-  g.lineWidth = 1.15
-  g.globalAlpha = 0.66
-  for (let r = 0; r < 3; r++) {
-    for (let x = -250 + (r % 2) * 7; x < 270; x += 14) {
-      const lift = x > 140 ? -32 * ((x - 140) / 130) ** 2 : x < -190 ? -16 * ((-190 - x) / 70) ** 2 : 0
-      g.beginPath()
-      g.arc(x, -10 + r * 7 + lift, 7, 0.1, PI - 0.1)
-      g.stroke()
-    }
-  }
-  g.globalAlpha = 1
-  g.restore()
-
-  // Embossed gilded gunwale trim rail
-  line(g, gold, 3.0, -250, -38, -222, -15, -120, -17, 0, -17)
-  line(g, gold, 3.0, 0, -17, 120, -17, 222, -17, 286, -60)
+  const sp = getHullSprite(b)
+  g.drawImage(sp.c, sp.x, sp.y, sp.w, sp.h)
 }
 
 function drawRowerBody(
@@ -403,23 +439,25 @@ function drawRowerBody(
   i: number,
   far: boolean,
   t: number,
-  sprint01: number
+  sprint01: number,
+  simple = false
 ): [number, number] {
   const hy = -19
   const sx = x - sin(s.lean) * 28.5 + (far ? s.shoulderTwist * 0.45 : -s.shoulderTwist * 0.45)
   const sy = hy - cos(s.lean) * 27.5 + s.spineCurve * 0.35
   const c = far ? b.cloth[1] : b.cloth[0]
-  drawTorso(g, x, hy, sx, sy, 7.8, c, b.sash, b.paint[2])
-  // Neck & expressive head with fluttering headband tails & sprint chant!
-  line(g, SKIN_SHADE, 4.8, sx, sy, sx - 2, sy - 8.5)
+  const lowDetail = simple || b.s < 0.55
+  drawTorso(g, x, hy, sx, sy, 7.8, c, b.sash, b.paint[2], lowDetail)
+  if (!lowDetail) line(g, SKIN_SHADE, 4.8, sx, sy, sx - 2, sy - 8.5)
   const mood = sprint01 > 0.35 && s.exertion > 0.65 ? 'chant' : sprint01 > 0.25 ? 'smile' : 'calm'
   drawHead(g, sx - sin(s.lean) * 6.5 - 2, sy - 15 + s.headBob, 8.1, -1, s.lean * -0.22, b.sash, {
     bun: i % 3 !== 1,
     t,
     blinkSeed: b.id * 11 + i * 1.37 + (far ? 4.2 : 0),
     mood,
-    ribbonTail: far ? 8 : 13 + sprint01 * 5,
+    ribbonTail: lowDetail ? 0 : far ? 8 : 13 + sprint01 * 5,
     windBoost: 1 + sprint01 * 1.3,
+    simple: lowDetail,
   })
   return [sx, sy]
 }
@@ -430,48 +468,61 @@ function drawRowerPaddleAndArms(
   s: RowingPose,
   b: BoatLane,
   sh: [number, number],
-  far: boolean
+  far: boolean,
+  simple = false
 ): void {
   const tx = x + s.tx
   const ty = s.ty
   const a = atan2(s.by - ty, x + s.bx - tx)
+  const ca = cos(a)
+  const sa = sin(a)
   const L = 58
-  const ex = tx + cos(a) * L
-  const ey = ty + sin(a) * L
-  const lx = tx + cos(a) * 21.5
-  const ly = ty + sin(a) * 21.5
+  const ex = tx + ca * L
+  const ey = ty + sa * L
+  const lx = tx + ca * 21.5
+  const ly = ty + sa * 21.5
   const c = far ? b.cloth[1] : b.cloth[0]
+  const lowDetail = simple || b.s < 0.55
 
-  const renderPaddle = () => {
-    line(g, INK, 3.7, tx, ty, ex - cos(a) * 18, ey - sin(a) * 18)
-    line(g, '#be9155', 2.4, tx, ty, ex - cos(a) * 18, ey - sin(a) * 18)
+  // Analytical waterline clip at y = 3 (eliminates 96 expensive Canvas2D g.clip() calls per frame!)
+  const waterY = 3
+  const shaftEndX = ex - ca * 18
+  const shaftEndY = ey - sa * 18
+  if (shaftEndY <= waterY) {
+    if (!lowDetail) line(g, INK, 3.7, tx, ty, shaftEndX, shaftEndY)
+    line(g, '#be9155', 2.4, tx, ty, shaftEndX, shaftEndY)
+  } else if (ty < waterY) {
+    const f = (waterY - ty) / (shaftEndY - ty)
+    const wx = tx + (shaftEndX - tx) * f
+    if (!lowDetail) line(g, INK, 3.7, tx, ty, wx, waterY)
+    line(g, '#be9155', 2.4, tx, ty, wx, waterY)
+  }
+
+  if (ey <= waterY + 2) {
     g.save()
     g.translate(ex, ey)
     g.rotate(a)
-    shape(g, '#cb9f60', [-20, -1.6, -13, -5.2, -2, -4.8, 3.2, 0, -2, 4.8, -13, 5.2, -20, 1.6], INK, 0.85)
-    line(g, b.paint[2], 1.7, -10.5, -3.8, -10.5, 3.8)
+    shape(g, '#cb9f60', [-20, -1.6, -13, -5.2, -2, -4.8, 3.2, 0, -2, 4.8, -13, 5.2, -20, 1.6], lowDetail ? undefined : INK, 0.85)
+    if (!lowDetail) line(g, b.paint[2], 1.7, -10.5, -3.8, -10.5, 3.8)
     g.restore()
-  }
-
-  g.save()
-  g.beginPath()
-  g.rect(x - 125, -145, 250, 148)
-  g.clip()
-  renderPaddle()
-  g.restore()
-
-  if (ey > 3) {
+  } else if (!lowDetail) {
+    // Faint submerged paddle blade visible through clear water (no clip needed!)
+    const prevA = g.globalAlpha
+    g.globalAlpha = prevA * 0.16
+    line(g, '#be9155', 2.4, tx, ty, shaftEndX, shaftEndY)
     g.save()
-    g.globalAlpha *= 0.16
-    renderPaddle()
+    g.translate(ex, ey)
+    g.rotate(a)
+    shape(g, '#cb9f60', [-20, -1.6, -13, -5.2, -2, -4.8, 3.2, 0, -2, 4.8, -13, 5.2, -20, 1.6])
     g.restore()
+    g.globalAlpha = prevA
   }
 
   // Articulated top & bottom arms gripping the wooden paddle shaft!
-  limb2(g, sh[0], sh[1] + 1, tx, ty, 14.5, 15.5, -1, 5.1, c, SKIN, b.paint[2])
-  oval(g, SKIN_SHADE, tx, ty, 2.7)
-  limb2(g, sh[0] + 2, sh[1] + 3, lx, ly, 15.5, 16.5, -1, 5.1, c, SKIN, b.paint[2])
-  oval(g, SKIN_SHADE, lx, ly, 2.8)
+  limb2(g, sh[0], sh[1] + 1, tx, ty, 14.5, 15.5, -1, 5.1, c, SKIN, b.paint[2], lowDetail)
+  if (!lowDetail) oval(g, SKIN_SHADE, tx, ty, 2.7)
+  limb2(g, sh[0] + 2, sh[1] + 3, lx, ly, 15.5, 16.5, -1, 5.1, c, SKIN, b.paint[2], lowDetail)
+  if (!lowDetail) oval(g, SKIN_SHADE, lx, ly, 2.8)
 }
 
 function drawDrummer(g: CanvasRenderingContext2D, b: BoatLane, beat: number, t: number, sprint01: number): void {
@@ -578,7 +629,8 @@ export function drawDragonBoat(
   b: BoatLane,
   t: number,
   sprint01: number,
-  lanternGlow: number
+  lanternGlow: number,
+  isReflection = false
 ): void {
   const beat = b.ph - floor(b.ph)
   const surge = sin(b.ph * TAU - 0.6)
@@ -589,51 +641,44 @@ export function drawDragonBoat(
   g.rotate(sin(t * 1.1 + b.id) * 0.006 - surge * 0.0048)
 
   // Dragon head & carved tail
-  g.save()
-  g.beginPath()
-  g.rect(-440, -260, 860, 264)
-  g.clip()
   drawDragonHeadAndTail(g, b, t, sprint01)
-  g.restore()
 
-  // Far-side crew (8 rowers with graceful bow-to-stern wave propagation!)
-  SEATS.forEach((x, i) => {
-    const s = rowingPose(b.ph - i * 0.018 + 0.01, sprint01)
-    const X = x + 9
-    g.save()
-    g.translate(0, -6)
-    const sh = drawRowerBody(g, X, s, b, i + 1, true, t, sprint01)
-    drawRowerPaddleAndArms(g, X, s, b, sh, true)
-    g.restore()
-  })
+  // Far-side crew (skip in blurred reflection pass for 2x reflection speed!)
+  if (!isReflection) {
+    SEATS.forEach((x, i) => {
+      const s = rowingPose(b.ph - i * 0.018 + 0.01, sprint01)
+      const X = x + 9
+      g.save()
+      g.translate(0, -6)
+      const sh = drawRowerBody(g, X, s, b, i + 1, true, t, sprint01, false)
+      drawRowerPaddleAndArms(g, X, s, b, sh, true, false)
+      g.restore()
+    })
+  }
 
   // Bow drummer
   drawDrummer(g, b, beat, t, sprint01)
 
-  // Near-side crew torsos & heads
-  const shs = SEATS.map((x, i) => drawRowerBody(g, x, rowingPose(b.ph - i * 0.018, sprint01), b, i, false, t, sprint01))
+  // Cache near-side poses once (avoids computing rowingPose twice per rower!)
+  const poses = SEATS.map((_, i) => rowingPose(b.ph - i * 0.018, sprint01))
+  const shs = SEATS.map((x, i) => drawRowerBody(g, x, poses[i], b, i, false, t, sprint01, isReflection))
 
   // Stern steersman
   drawSteersman(g, b, t, surge, sprint01)
 
   // Calligraphy silk festival banners & glowing festival bow/stern lanterns!
-  drawFlag(g, -222, -34, 74, b.flag, t, 1, b.bannerChar)
-  drawFlag(g, 196, -24, 86, b.flag, t + 1.3, 1.05, b.bannerChar)
+  drawFlag(g, -222, -34, 74, b.flag, t, 1, isReflection ? undefined : b.bannerChar)
+  drawFlag(g, 196, -24, 86, b.flag, t + 1.3, 1.05, isReflection ? undefined : b.bannerChar)
   if (lanternGlow > 0.03) {
-    drawBoatLantern(g, -234, -84, t, lanternGlow, b.id * 1.7)
-    drawBoatLantern(g, 184, -84, t, lanternGlow, b.id * 2.3 + 1.1)
+    drawBoatLantern(g, -234, -84, t, lanternGlow, b.id * 1.7, isReflection)
+    drawBoatLantern(g, 184, -84, t, lanternGlow, b.id * 2.3 + 1.1, isReflection)
   }
 
-  // Painted scalloped hull
-  g.save()
-  g.beginPath()
-  g.rect(-440, -160, 860, 164)
-  g.clip()
+  // Pre-baked gilded-scale hull sprite (1 drawImage instead of 115 paths + clip!)
   drawHull(g, b)
-  g.restore()
 
   // Near-side paddles & arms layered cleanly over the gilded gunwale!
-  SEATS.forEach((x, i) => drawRowerPaddleAndArms(g, x, rowingPose(b.ph - i * 0.018, sprint01), b, shs[i], false))
+  SEATS.forEach((x, i) => drawRowerPaddleAndArms(g, x, poses[i], b, shs[i], false, isReflection))
 
   g.restore()
 }
@@ -644,34 +689,45 @@ export function drawBoatWake(g: CanvasRenderingContext2D, b: BoatLane, t: number
   const x1 = b.x + 260 * s
   const boost = 1 + sprint01 * 0.45
 
+  // Zero-allocation wake strokes (eliminates 45 createLinearGradient heap objects every frame!)
   g.save()
   g.lineCap = 'round'
-  for (let i = 0; i < 9; i++) {
-    const u = i / 8
+  for (let i = 0; i < 7; i++) {
+    const u = i / 6
     const y = b.y + (3 + u * 24) * s
-    const len = (300 + 260 * sin(i * 2.1 + 1) ** 2) * s * boost
+    const len = (280 + 220 * sin(i * 2.1 + 1) ** 2) * s * boost
     const sx = x0 + u * 210 * s + sin(t * 2 + i * 1.7) * 8 * s
-    const gr = g.createLinearGradient(sx, 0, sx + len * 1.6, 0)
     const c = i % 3 === 2 ? '64,78,70' : '250,248,236'
-    gr.addColorStop(0, `rgba(${c},0)`)
-    gr.addColorStop(0.18, `rgba(${c},${0.52 - u * 0.3})`)
-    gr.addColorStop(1, `rgba(${c},0)`)
-    line(g, gr, (2.2 - u) * s + 0.4, sx, y, sx + len * 0.5, y + (4 + sin(t * 3 + i) * 2.5) * s, sx + len, y + (3 + u * 7) * s, sx + len * 1.6, y + (5 + u * 12) * s)
+    const baseA = 0.36 - u * 0.22
+    const mx = sx + len * 0.55
+    const my = y + (3.5 + sin(t * 3 + i) * 2.2) * s
+    const ex = sx + len * 1.35
+    const ey = y + (4.5 + u * 10) * s
+    line(g, `rgba(${c},${baseA.toFixed(2)})`, (2.0 - u * 0.9) * s + 0.4, sx, y, mx, my, ex, ey)
   }
-  for (let i = 0; i < 6; i++) {
-    const y = b.y + (i * 4.2 - 4) * s
-    const gr = g.createLinearGradient(x1 - 60 * s, 0, x1 + 360 * s * boost, 0)
-    gr.addColorStop(0, 'rgba(250,248,236,0)')
-    gr.addColorStop(0.22, `rgba(250,248,236,${0.52 - i * 0.05})`)
-    gr.addColorStop(1, 'rgba(250,248,236,0)')
-    line(g, gr, 1.8 * s, x1 - 60 * s, y, x1 + 120 * s, y + sin(t * 4 + i) * 4 * s, x1 + 240 * s * boost, y + (i - 2.5) * 5 * s, x1 + 360 * s * boost, y + (i - 2.5) * 9 * s)
+  for (let i = 0; i < 4; i++) {
+    const y = b.y + (i * 5.2 - 4) * s
+    const al = (0.36 - i * 0.05).toFixed(2)
+    line(
+      g,
+      `rgba(250,248,236,${al})`,
+      1.7 * s,
+      x1 - 50 * s,
+      y,
+      x1 + 110 * s,
+      y + sin(t * 4 + i) * 3.5 * s,
+      x1 + 230 * s * boost,
+      y + (i - 1.5) * 6 * s,
+      x1 + 330 * s * boost,
+      y + (i - 1.5) * 9 * s
+    )
   }
   // Crisp foaming bow wave
   for (let i = 0; i < 3; i++) {
     line(
       g,
-      `rgba(252,250,240,${0.78 - i * 0.2})`,
-      (2.7 - i * 0.6) * s * (1 + sprint01 * 0.25),
+      `rgba(252,250,240,${(0.76 - i * 0.2).toFixed(2)})`,
+      (2.6 - i * 0.6) * s * (1 + sprint01 * 0.25),
       x0 - (6 - i * 5) * s,
       b.y + (1 + i * 3) * s,
       x0 + 20 * s,

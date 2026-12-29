@@ -71,17 +71,23 @@ export function limb2(
   w: number,
   c1: string,
   c2: string,
-  cuff?: string
+  cuff?: string,
+  simple = false
 ): [number, number, number, number] {
   const [ex, ey, hx, hy] = joint(ax, ay, bx, by, l1, l2, bend)
+  if (simple) {
+    line(g, c1, w, ax, ay, ex, ey)
+    line(g, c2, w * 0.78, ex, ey, hx, hy)
+    return [hx, hy, ex, ey]
+  }
   // Soft ink outline for upper and lower segments
   line(g, INK, w + 1.4, ax, ay, ex, ey)
   line(g, INK, w * 0.78 + 1.3, ex, ey, hx, hy)
   line(g, c1, w, ax, ay, ex, ey)
-  // Subtle fabric/muscle highlight along upper limb
-  g.globalAlpha *= 0.22
+  const prevA = g.globalAlpha
+  g.globalAlpha = prevA * 0.22
   line(g, '#fff9ea', w * 0.28, ax, ay - 0.6, ex, ey - 0.6)
-  g.globalAlpha = min(1, g.globalAlpha / 0.22)
+  g.globalAlpha = prevA
   line(g, c2, w * 0.78, ex, ey, hx, hy)
   if (cuff) {
     const ang = atan2(hy - ey, hx - ex)
@@ -103,6 +109,7 @@ export interface HeadOptions {
   ribbonTail?: number
   hairpin?: boolean
   windBoost?: number
+  simple?: boolean
 }
 
 /** Expressive Song-dynasty scroll portrait head with blinking almond eyes, blush, hair bun & fluttering headband */
@@ -116,7 +123,16 @@ export function drawHead(
   band: string | null,
   opt: HeadOptions = {}
 ): void {
-  const { bun = true, look = 0, t = 0, blinkSeed = 0, mood = 'calm', ribbonTail = 0, hairpin = false, windBoost = 1 } = opt
+  const { bun = true, look = 0, t = 0, blinkSeed = 0, mood = 'calm', ribbonTail = 0, hairpin = false, windBoost = 1, simple = false } = opt
+
+  // Fast silhouette path for blurred reflections & distant rowers (cuts ~14 micro-calls per head!)
+  if (simple) {
+    oval(g, SKIN, x, y, r * 0.88, r * 0.94)
+    oval(g, HAIR, x - dir * r * 0.14, y - r * 0.28, r * 0.92, r * 0.72)
+    if (bun) oval(g, HAIR, x - dir * r * 0.34, y - r * 1.14, r * 0.4, r * 0.34)
+    if (band) line(g, band, r * 0.28, x - r * 0.85, y - r * 0.32, x + r * 0.85, y - r * 0.42)
+    return
+  }
 
   // Natural periodic blink (~every 3.8–5.2s)
   const bCycle = (t * 0.24 + blinkSeed * 1.73) % 1
@@ -216,8 +232,14 @@ export function drawTorso(
   w: number,
   col: string,
   sash?: string,
-  collarTrim?: string
+  collarTrim?: string,
+  simple = false
 ): void {
+  if (simple) {
+    line(g, col, w * 1.75, hx, hy, sx, sy)
+    if (sash) line(g, sash, 2.8, hx - w * 0.85, hy - 3, hx + w * 0.85, hy - 3)
+    return
+  }
   const a = atan2(sy - hy, sx - hx)
   const nx = -sin(a) * w
   const ny = cos(a) * w

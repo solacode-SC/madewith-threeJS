@@ -1,6 +1,6 @@
 import './styles.css'
 import { FestivalAudio } from './audio'
-import { SEATS, createBoatLanes, drawBoatWake, drawDragonBoat, drawFlag } from './boats'
+import { SEATS, createBoatLanes, drawBoatWake, drawDragonBoat, drawFlag, getLanternHaloSprite } from './boats'
 import {
   CUJU_PLAYERS,
   CraneEntity,
@@ -62,7 +62,14 @@ function bootstrap(): void {
   if (isClean) document.body.classList.add('is-clean')
 
   const view = document.getElementById('view') as HTMLCanvasElement
-  const rawGl = view.getContext('webgl', { alpha: false, antialias: false, preserveDrawingBuffer: true })
+  const rawGl = view.getContext('webgl', {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    preserveDrawingBuffer: false,
+    powerPreference: 'default',
+  })
   if (!rawGl) {
     const fail = document.getElementById('fail')
     if (fail) fail.style.display = 'grid'
@@ -109,10 +116,10 @@ function bootstrap(): void {
   const rflTex = newTex()
   const finalProg = compileProg(FINAL_FS)
 
-  // Paint crisp 2560x1440 karst mountain Shan Shui backdrop once into bgTex!
+  // Paint crisp 1920x1080 karst mountain Shan Shui backdrop once into bgTex (44% less VRAM & faster startup!)
   {
-    const w = 2560
-    const h = 1440
+    const w = 1920
+    const h = 1080
     const pr = compileProg(PAINT_FS)
     const fb = gl.createFramebuffer()
     gl.bindTexture(gl.TEXTURE_2D, bgTex)
@@ -124,10 +131,12 @@ function bootstrap(): void {
     gl.uniform2f(pr.u('res'), w, h)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.deleteFramebuffer(fb)
+    gl.deleteProgram(pr.p)
   }
 
   /* ---------- Pre-Painted Crisp Still Layers (Moved Smoothly by Wind) ---------- */
-  const K = min(2, max(1.25, max(window.innerWidth / W, window.innerHeight / H) * min(window.devicePixelRatio || 1, 2)))
+  const K = min(1.5, max(1.0, max(window.innerWidth / W, window.innerHeight / H) * min(window.devicePixelRatio || 1, 1.5)))
   const GREEN = ['#4d5b41', '#3d4a38', '#6d7750', '#848a5c', '#2f3a2f'] as const
 
   const still = (x: number, y: number, w: number, h: number, paintFn: (g: CanvasRenderingContext2D) => void): StillLayer => {
@@ -138,17 +147,16 @@ function bootstrap(): void {
   }
   const put = (g: CanvasRenderingContext2D, l: StillLayer, dx = 0) => g.drawImage(l.c, l.x + dx, l.y, l.w, l.h)
 
-  function sway(g: CanvasRenderingContext2D, l: StillLayer, t: number, amp: number, ph: number): void {
-    const n = 64
+  function sway(g: CanvasRenderingContext2D, l: StillLayer, t: number, amp: number, ph: number, slices = 20): void {
     const H0 = l.c.height
     const m = g.getTransform()
     const snap = (y: number) => (Math.round(y * m.d + m.f) - m.f) / m.d
     let a = 0
     let ya = snap(l.y)
-    for (let i = 1; i <= n; i++) {
-      const b = Math.round((i / n) * H0)
+    for (let i = 1; i <= slices; i++) {
+      const b = Math.round((i / slices) * H0)
       const yb = snap(l.y + (b / H0) * l.h)
-      const u = 1 - (i - 0.5) / n
+      const u = 1 - (i - 0.5) / slices
       const o = (sin(t * 0.9 + ph + u * 1.4) + 0.45 * sin(t * 2.1 + ph * 2 + u * 3)) * amp * u * u
       g.drawImage(l.c, 0, a, l.c.width, b - a, l.x + o, ya, l.w, yb - ya)
       a = b
@@ -445,21 +453,21 @@ function bootstrap(): void {
   /* ---------- Sky, Water Laps, Charms & Lotus Drawing ---------- */
   const drawBirds = (g: CanvasRenderingContext2D, t: number) => {
     g.globalAlpha = 0.68
+    g.strokeStyle = INK
+    g.lineWidth = 1.15
+    g.beginPath()
     for (const F of flocks) {
       for (let i = F.a; i < F.n; i++) {
         const b = flock[i]
         const f = sin(t * 7 + b.p) * b.s * 0.75
         const x = F.x + b.x + sin(t * 0.5 + b.p) * 9
         const y = F.y + b.y + cos(t * 0.4 + b.p) * 7
-        g.strokeStyle = INK
-        g.lineWidth = 1.15
-        g.beginPath()
         g.moveTo(x - b.s * 1.6, y - f)
         g.quadraticCurveTo(x - b.s * 0.6, y - f * 0.6 - 1, x, y + 1)
         g.quadraticCurveTo(x + b.s * 0.6, y - f * 0.6 - 1, x + b.s * 1.6, y - f)
-        g.stroke()
       }
     }
+    g.stroke()
     g.globalAlpha = 1
   }
 
@@ -500,21 +508,20 @@ function bootstrap(): void {
 
   const drawSkyLanterns = (g: CanvasRenderingContext2D, t: number, glowAmt: number) => {
     if (glowAmt < 0.04) return
+    const halo = getLanternHaloSprite()
     for (const L of skyLanterns) {
       const swayX = sin(t * 0.9 + L.ph) * 6
       const x = L.x + swayX
       const y = L.y
       const r = 10 * L.s
-      const gr = g.createRadialGradient(x, y, 1, x, y, r * 3.4)
-      gr.addColorStop(0, `rgba(255, 224, 136, ${0.72 * glowAmt})`)
-      gr.addColorStop(0.45, `rgba(244, 142, 54, ${0.28 * glowAmt})`)
-      gr.addColorStop(1, 'rgba(244, 142, 54, 0)')
-      oval(g, gr, x, y, r * 3.4, r * 3.4)
+      const hr = r * 3.4
+      g.globalAlpha = 0.8 * glowAmt
+      g.drawImage(halo, x - hr, y - hr, hr * 2, hr * 2)
       g.globalAlpha = 0.92 * glowAmt
       shape(g, '#e87834', [x - r * 0.55, y - r * 0.75, x + r * 0.55, y - r * 0.75, x + r * 0.38, y + r * 0.68, x - r * 0.38, y + r * 0.68])
       oval(g, '#fff0b8', x, y + r * 0.35, r * 0.3, r * 0.42)
-      g.globalAlpha = 1
     }
+    g.globalAlpha = 1
   }
 
   const LAP: ReadonlyArray<readonly [number, number, number, number]> = [
@@ -525,15 +532,35 @@ function bootstrap(): void {
   ]
 
   const drawLaps = (g: CanvasRenderingContext2D, t: number, [a, b, y, s]: readonly [number, number, number, number]) => {
-    for (let i = 0; i < (b - a) / 16; i++) {
+    const count = floor((b - a) / 18)
+    g.lineWidth = 1.3 * s
+    // Batch all light water laps into 1 single stroke path, and dark laps into 1 single stroke path!
+    g.globalAlpha = 0.35
+    g.strokeStyle = '#faf8ec'
+    g.beginPath()
+    for (let i = 0; i < count; i++) {
+      if (i % 4 === 0) continue
       const u = (i * 0.618) % 1
       const x = lerp(a, b, u)
       const o = sin(t * 1.3 + i * 2.4)
       const l = (14 + 18 * ((i * 0.37) % 1)) * s
-      g.globalAlpha = 0.2 + (0.3 * (o + 1)) / 2
       const Y = y + (1 + ((i * 0.73) % 1) * 7 + o * 1.6) * s
-      line(g, i % 4 ? '#faf8ec' : '#4c5c54', 1.3 * s, x - l + o * 5, Y, x, Y + 1.6 * s, x + l + o * 5, Y)
+      g.moveTo(x - l + o * 5, Y)
+      g.quadraticCurveTo(x, Y + 1.6 * s, x + l + o * 5, Y)
     }
+    g.stroke()
+    g.strokeStyle = '#4c5c54'
+    g.beginPath()
+    for (let i = 0; i < count; i += 4) {
+      const u = (i * 0.618) % 1
+      const x = lerp(a, b, u)
+      const o = sin(t * 1.3 + i * 2.4)
+      const l = (14 + 18 * ((i * 0.37) % 1)) * s
+      const Y = y + (1 + ((i * 0.73) % 1) * 7 + o * 1.6) * s
+      g.moveTo(x - l + o * 5, Y)
+      g.quadraticCurveTo(x, Y + 1.6 * s, x + l + o * 5, Y)
+    }
+    g.stroke()
     g.globalAlpha = 1
   }
 
@@ -549,6 +576,7 @@ function bootstrap(): void {
   }
 
   const drawCharms = (g: CanvasRenderingContext2D, t: number, lanternGlow: number) => {
+    const halo = lanternGlow > 0.04 ? getLanternHaloSprite() : null
     hang.forEach(([x, y], i) => {
       const a = sin(t * 1.7 + i * 1.9) * 0.17 + sin(t * 0.8 + i) * 0.08
       g.save()
@@ -556,12 +584,10 @@ function bootstrap(): void {
       g.rotate(a)
       line(g, '#5b2b22', 1.1, 0, 0, 0, 17)
       if (i % 2) {
-        if (lanternGlow > 0.04) {
-          const gr = g.createRadialGradient(0, 27, 2, 0, 27, 34)
-          gr.addColorStop(0, `rgba(255, 210, 110, ${0.65 * lanternGlow})`)
-          gr.addColorStop(0.5, `rgba(235, 108, 46, ${0.26 * lanternGlow})`)
-          gr.addColorStop(1, 'rgba(235, 108, 46, 0)')
-          oval(g, gr, 0, 27, 34, 34)
+        if (halo) {
+          g.globalAlpha = 0.72 * lanternGlow
+          g.drawImage(halo, -34, 27 - 34, 68, 68)
+          g.globalAlpha = 1
         }
         oval(g, lanternGlow > 0.25 ? '#df4222' : '#b8301f', 0, 27, 8.8, 10.4)
         if (lanternGlow > 0.12) {
@@ -601,16 +627,42 @@ function bootstrap(): void {
   let time = 0
   let sprint = 0
   let sprintSmooth = 0
+  let frameCount = 0
+  let rflDirty = true
+  const RFL_DIV = 3 // 1/3 scale reflection canvas (55% fewer pixels; indistinguishable after shader water ripples!)
   const plaques = [...document.querySelectorAll<HTMLButtonElement>('.plaque')]
 
+  // Pre-bind static uniform sampler slots once!
+  gl.useProgram(finalProg.p)
+  gl.uniform1i(finalProg.u('bg'), 0)
+  gl.uniform1i(finalProg.u('obj'), 1)
+  gl.uniform1i(finalProg.u('rfl'), 2)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+
   function layout(): void {
-    dpr = min(window.devicePixelRatio || 1, 2, sqrt(3.6e6 / Math.max(1, window.innerWidth * window.innerHeight)))
-    const w = (view.width = Math.round(window.innerWidth * dpr))
-    const h = (view.height = Math.round(window.innerHeight * dpr))
-    S[0].width = w
-    S[0].height = h
-    R[0].width = max(1, w >> 1)
-    R[0].height = max(1, h >> 1)
+    // Cap pixel budget cleanly (~2.1M px max, dpr <= 1.5) for silky 60fps & low GPU/CPU power draw!
+    dpr = min(window.devicePixelRatio || 1, 1.5, sqrt(2.1e6 / Math.max(1, window.innerWidth * window.innerHeight)))
+    const w = Math.round(window.innerWidth * dpr)
+    const h = Math.round(window.innerHeight * dpr)
+    const rw = max(1, Math.round(w / RFL_DIV))
+    const rh = max(1, Math.round(h / RFL_DIV))
+    if (view.width !== w || view.height !== h) {
+      view.width = w
+      view.height = h
+      S[0].width = w
+      S[0].height = h
+      R[0].width = rw
+      R[0].height = rh
+      // Allocate GPU texture storage ONCE on resize so per-frame updates use fast zero-alloc texSubImage2D!
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D, objTex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D, rflTex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, rw, rh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    }
+    rflDirty = true
+
     sc = max(w / W, h / H)
     const m = max(0, (W - w / sc) / 2)
     panX = clamp(panX, -m, m)
@@ -635,16 +687,13 @@ function bootstrap(): void {
     g.restore()
   }
 
-  function paint(t: number): void {
+  function paint(t: number, updateReflection: boolean): void {
     const [cs, g] = S
     const [cr, r] = R
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.clearRect(0, 0, cs.width, cs.height)
     g.setTransform(sc, 0, 0, sc, -ox * sc, -oy * sc)
-    r.setTransform(1, 0, 0, 1, 0, 0)
-    r.clearRect(0, 0, cr.width, cr.height)
-    r.setTransform(sc / 2, 0, 0, sc / 2, (-ox * sc) / 2, (-oy * sc) / 2)
-    g.lineCap = g.lineJoin = r.lineCap = r.lineJoin = 'round'
+    g.lineCap = g.lineJoin = 'round'
 
     const ballSample = sampleCujuBall(cuju, t, bankTop)
     const [far, mid, near] = lanes
@@ -662,27 +711,34 @@ function bootstrap(): void {
       }
     }
 
-    // Reflections (each mirrored about its own waterline!)
-    mirror(r, 563, () => put(r, foot))
-    mirror(r, raft.y, () => drawRaftman(r, raft, t))
-    mirror(r, 630, () => {
-      sway(r, willow, t, 5, 2)
-      put(r, bank)
-      drawCujuGoal(r, t, cuju, bankTop, drawFlag)
-      CUJU_PLAYERS.forEach((p, i) => drawCujuPlayer(r, p, i, t, ballSample, cuju, bankTop))
-    })
-    mirror(r, far.y, () => drawDragonBoat(r, far, t, sprintSmooth, lanternGlow))
-    mirror(r, 697, () => {
-      sway(r, plum, t, 6, 0)
-      drawCharms(r, t, lanternGlow)
-      put(r, isle)
-    })
-    mirror(r, mid.y, () => drawDragonBoat(r, mid, t, sprintSmooth, lanternGlow))
-    mirror(r, near.y, () => drawDragonBoat(r, near, t, sprintSmooth, lanternGlow))
-    mirror(r, 888, () => {
-      put(r, perch)
-      drawFamily(r, t, nearestX, boatExcitement, cuju.cheer)
-    })
+    // Blurred water reflection canvas updated at 30 Hz (cuts 50% reflection CPU + GPU uploads; water ripples stay 60fps!)
+    if (updateReflection) {
+      r.setTransform(1, 0, 0, 1, 0, 0)
+      r.clearRect(0, 0, cr.width, cr.height)
+      r.setTransform(sc / RFL_DIV, 0, 0, sc / RFL_DIV, (-ox * sc) / RFL_DIV, (-oy * sc) / RFL_DIV)
+      r.lineCap = r.lineJoin = 'round'
+
+      mirror(r, 563, () => put(r, foot))
+      mirror(r, raft.y, () => drawRaftman(r, raft, t))
+      mirror(r, 630, () => {
+        sway(r, willow, t, 5, 2, 10)
+        put(r, bank)
+        drawCujuGoal(r, t, cuju, bankTop, drawFlag)
+        CUJU_PLAYERS.forEach((p, i) => drawCujuPlayer(r, p, i, t, ballSample, cuju, bankTop))
+      })
+      mirror(r, far.y, () => drawDragonBoat(r, far, t, sprintSmooth, lanternGlow, true))
+      mirror(r, 697, () => {
+        sway(r, plum, t, 6, 0, 10)
+        drawCharms(r, t, lanternGlow)
+        put(r, isle)
+      })
+      mirror(r, mid.y, () => drawDragonBoat(r, mid, t, sprintSmooth, lanternGlow, true))
+      mirror(r, near.y, () => drawDragonBoat(r, near, t, sprintSmooth, lanternGlow, true))
+      mirror(r, 888, () => {
+        put(r, perch)
+        drawFamily(r, t, nearestX, boatExcitement, cuju.cheer)
+      })
+    }
 
     // Foreground scene (far to near)
     put(g, pagoda)
@@ -694,7 +750,7 @@ function bootstrap(): void {
     drawSmoke(g, t)
     drawRaftman(g, raft, t)
 
-    sway(g, willow, t, 5, 2)
+    sway(g, willow, t, 5, 2, 20)
     put(g, bank)
     drawLaps(g, t, LAP[1])
     drawCujuGoal(g, t, cuju, bankTop, drawFlag)
@@ -724,20 +780,20 @@ function bootstrap(): void {
 
     drawRingsBand(0, 680)
     drawBoatWake(g, far, t, sprintSmooth)
-    drawDragonBoat(g, far, t, sprintSmooth, lanternGlow)
+    drawDragonBoat(g, far, t, sprintSmooth, lanternGlow, false)
 
     put(g, isle)
     drawLaps(g, t, LAP[0])
-    sway(g, plum, t, 6, 0)
+    sway(g, plum, t, 6, 0, 20)
     drawCharms(g, t, lanternGlow)
 
     drawRingsBand(680, 760)
     drawBoatWake(g, mid, t, sprintSmooth)
-    drawDragonBoat(g, mid, t, sprintSmooth, lanternGlow)
+    drawDragonBoat(g, mid, t, sprintSmooth, lanternGlow, false)
 
     drawRingsBand(760, 840)
     drawBoatWake(g, near, t, sprintSmooth)
-    drawDragonBoat(g, near, t, sprintSmooth, lanternGlow)
+    drawDragonBoat(g, near, t, sprintSmooth, lanternGlow, false)
 
     drawRingsBand(840, 999)
     for (const d of drops) {
@@ -767,7 +823,7 @@ function bootstrap(): void {
     put(g, perch)
     drawLaps(g, t, LAP[3])
     drawFamily(g, t, nearestX, boatExcitement, cuju.cheer)
-    sway(g, reeds, t, 13, 1)
+    sway(g, reeds, t, 13, 1, 18)
 
     for (const p of petals) {
       g.globalAlpha = clamp(p.life)
@@ -877,21 +933,19 @@ function bootstrap(): void {
     }
   }
 
-  function show(): void {
+  function show(uploadReflection: boolean): void {
     gl.viewport(0, 0, view.width, view.height)
     gl.useProgram(finalProg.p)
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-    const binds: Array<[WebGLTexture, string, HTMLCanvasElement | undefined]> = [
-      [bgTex, 'bg', undefined],
-      [objTex, 'obj', S[0]],
-      [rflTex, 'rfl', R[0]],
-    ]
-    binds.forEach(([t, n, c], i) => {
-      gl.activeTexture(gl.TEXTURE0 + i)
-      gl.bindTexture(gl.TEXTURE_2D, t)
-      if (c) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c)
-      gl.uniform1i(finalProg.u(n), i)
-    })
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, bgTex)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, objTex)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, S[0])
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, rflTex)
+    if (uploadReflection) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, R[0])
+    }
     gl.uniform2f(finalProg.u('res'), view.width, view.height)
     gl.uniform2f(finalProg.u('off'), ox, oy)
     gl.uniform1f(finalProg.u('sc'), sc)
@@ -901,9 +955,12 @@ function bootstrap(): void {
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
-  const draw = () => {
-    paint(time)
-    show()
+  const draw = (forceRfl = false) => {
+    const doRfl = forceRfl || rflDirty || (frameCount & 1) === 0
+    frameCount++
+    rflDirty = false
+    paint(time, doRfl)
+    show(doRfl)
   }
 
   /* ---------- Interactive Controls & Direct Canvas Clicks ---------- */
@@ -912,17 +969,38 @@ function bootstrap(): void {
   window.setTimeout(dismissHint, 8000)
 
   let playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  let rafId = 0
   let last = 0
   const playBtn = document.getElementById('play') as HTMLButtonElement
   const syncPlayLabel = () => {
     playBtn.textContent = playing ? 'Pause' : 'Play'
   }
   syncPlayLabel()
+
+  const scheduleLoop = () => {
+    if (!playing || document.hidden || rafId) return
+    last = 0
+    rafId = requestAnimationFrame(tick)
+  }
+  const stopLoop = () => {
+    if (rafId) {
+      cancelAnimationFrame(rafId)
+      rafId = 0
+    }
+    last = 0
+  }
+
   playBtn.onclick = () => {
     playing = !playing
-    last = 0
     syncPlayLabel()
+    if (playing) scheduleLoop()
+    else stopLoop()
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopLoop()
+    else if (playing) scheduleLoop()
+  })
 
   const soundBtn = document.getElementById('sound-btn') as HTMLButtonElement
   soundBtn.onclick = () => {
@@ -937,7 +1015,8 @@ function bootstrap(): void {
     b.onclick = () => {
       dismissHint()
       setMood((b.dataset.mood as Mood) || 'morning')
-      if (!playing) draw()
+      rflDirty = true
+      if (!playing) draw(true)
     }
   })
 
@@ -964,8 +1043,8 @@ function bootstrap(): void {
       window.setTimeout(() => p.classList.remove('is-triggered'), 650)
       if (!playing) {
         playing = true
-        last = 0
         syncPlayLabel()
+        scheduleLoop()
       }
     }
   })
@@ -995,7 +1074,7 @@ function bootstrap(): void {
     if (grab) {
       panX = grab[1] - ((e.clientX - grab[0]) * dpr) / sc
       layout()
-      if (!playing) draw()
+      if (!playing) draw(true)
     }
   }
   view.onpointerup = view.onpointercancel = () => {
@@ -1003,31 +1082,33 @@ function bootstrap(): void {
   }
   window.addEventListener('resize', () => {
     layout()
-    draw()
+    draw(true)
   })
 
   layout()
   for (let i = 0; i < 165; i++) step(1 / 30)
-  draw()
+  draw(true)
 
-  const tick = (now: number) => {
-    requestAnimationFrame(tick)
-    if (!playing) return
+  function tick(now: number): void {
+    rafId = 0
+    if (!playing || document.hidden) return
     const dt = last ? min(0.05, (now - last) / 1000) : 1 / 60
     last = now
     step(dt)
-    draw()
+    draw(false)
+    rafId = requestAnimationFrame(tick)
   }
-  requestAnimationFrame(tick)
+  scheduleLoop()
 
   ;(window as unknown as { river?: unknown }).river = {
     step,
-    draw,
+    draw: () => draw(true),
     lanes,
     setMood,
     trigger: (k: string) => ACT[k]?.(),
     pause: () => {
       playing = false
+      stopLoop()
       syncPlayLabel()
     },
   }

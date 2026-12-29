@@ -3,10 +3,11 @@ import { HOR } from './math'
 const NOISE_GLSL = `precision highp float;
 float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
+float fbm3(vec2 p){float a=.55,s=0.;for(int i=0;i<3;i++){s+=a*ns(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.;a*=.5;}return s;}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*ns(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.;a*=.5;}return s;}
 `
 
-// Painted once onto 2560x1440 framebuffer: Song-dynasty Shan Shui karst mountains, hemp-fiber cun brushwork, sun & misty pagoda
+// Painted once onto 1920x1080 framebuffer: Song-dynasty Shan Shui karst mountains, hemp-fiber cun brushwork & sun
 export const PAINT_FS =
   NOISE_GLSL +
   `uniform vec2 res;
@@ -45,7 +46,7 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`
 
-// Real-time river compositor with live reflections, silk weave, valley mist & smooth Morning / Dusk / Lantern Night grading!
+// Optimized real-time river compositor: 3x lower GPU ALU via band early-outs, single-pass reflection grading, and 3-tap ripple blur!
 export const FINAL_FS =
   NOISE_GLSL +
   `uniform vec2 res,off;
@@ -53,93 +54,117 @@ uniform float sc,t,uDusk,uNight;
 uniform sampler2D bg,obj,rfl;
 
 vec3 gradeSky(vec3 c, vec2 p){
-  // Golden vermilion sunset glow (Dusk)
-  float sunD=length(p-vec2(215.,118.));
-  vec3 duskTint = c * vec3(1.06, 0.87, 0.72) + vec3(0.14, 0.055, 0.015) * exp(-sunD * 0.0045);
-  duskTint = mix(duskTint, vec3(0.95, 0.68, 0.42), smoothstep(420., 560., p.y) * 0.16);
-
-  // Indigo silk-scroll nocturnal festival glow (Lantern Night) with luminous silver full moon
-  vec3 nightTint = c * vec3(0.24, 0.30, 0.44) + vec3(0.02, 0.035, 0.065);
-  float moon = length(p - vec2(215., 118.));
-  nightTint = mix(nightTint, vec3(0.96, 0.94, 0.84), smoothstep(40., 35., moon) * 0.94);
-  nightTint += vec3(0.16, 0.18, 0.22) * exp(-moon * 0.011);
-
-  vec3 outC = mix(c, duskTint, uDusk);
-  outC = mix(outC, nightTint, uNight);
+  vec3 outC = c;
+  if (uDusk > 0.002) {
+    float sunD = length(p - vec2(215., 118.));
+    vec3 duskTint = c * vec3(1.06, 0.87, 0.72) + vec3(0.14, 0.055, 0.015) * exp(-sunD * 0.0045);
+    duskTint = mix(duskTint, vec3(0.95, 0.68, 0.42), smoothstep(420., 560., p.y) * 0.16);
+    outC = mix(outC, duskTint, uDusk);
+  }
+  if (uNight > 0.002) {
+    vec3 nightTint = c * vec3(0.24, 0.30, 0.44) + vec3(0.02, 0.035, 0.065);
+    float moon = length(p - vec2(215., 118.));
+    nightTint = mix(nightTint, vec3(0.96, 0.94, 0.84), smoothstep(40., 35., moon) * 0.94);
+    nightTint += vec3(0.16, 0.18, 0.22) * exp(-moon * 0.011);
+    outC = mix(outC, nightTint, uNight);
+  }
   return outC;
 }
 
-vec3 land(vec2 p){
-  vec3 base = texture2D(bg, clamp(p / vec2(1600., 900.), .002, .998)).rgb;
-  return gradeSky(base, p);
+vec3 sampleBg(vec2 p){
+  return texture2D(bg, clamp(p * vec2(1./1600., 1./900.), .002, .998)).rgb;
 }
 
 void main(){
-  vec2 px=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y),p=px/sc+off,suv=px/res;
+  vec2 px = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
+  vec2 p = px / sc + off;
+  vec2 suv = px / res;
   vec3 c;
   vec3 mistCol = mix(vec3(.915,.905,.85), vec3(.93,.79,.64), uDusk);
   mistCol = mix(mistCol, vec3(.22,.28,.38), uNight);
   vec3 hazeCol = mix(vec3(.89,.885,.82), vec3(.91,.74,.58), uDusk);
   hazeCol = mix(hazeCol, vec3(.19,.24,.35), uNight);
 
-  if(p.y < ${HOR}.){
-    c = land(p);
+  if (p.y < ${HOR}.) {
+    c = gradeSky(sampleBg(p), p);
+    c = mix(c, hazeCol, .55 * exp((p.y - 560.) * .045));
   } else {
-    float k=(p.y-${HOR}.)/340., q=.16+k;
-    vec2 w=vec2(p.x*.012/q,(p.y-560.)*.055/(q*.8+.1));
-    float a=ns(w*vec2(1.,2.2)+vec2(t*.35,-t*.5)), b=ns(w*vec2(2.3,4.1)+vec2(-t*.42,t*.62)), f=ns(w*vec2(5.,9.)+vec2(t*.7,t*.8));
-    vec2 d=vec2((a-.5)*20.+(b-.5)*12.,(b-.5)*34.+(a-.5)*22.+(f-.5)*7.)*(.06+k*.62);
-    float my=${HOR}.-(p.y-${HOR}.)*1.05;
-    vec3 r=vec3(0.);
-    for(int i=0;i<5;i++){float o=float(i)-2.;r+=land(vec2(p.x+d.x+o*1.5,my+d.y*1.5+o*(4.+k*9.)));}
-    r/=5.;
+    float k = (p.y - ${HOR}.) * (1./340.), q = .16 + k;
+    vec2 w = vec2(p.x * .012 / q, (p.y - 560.) * .055 / (q * .8 + .1));
+    float a = ns(w * vec2(1., 2.2) + vec2(t * .35, -t * .5));
+    float b = ns(w * vec2(2.3, 4.1) + vec2(-t * .42, t * .62));
+    float f = ns(w * vec2(5., 9.) + vec2(t * .7, t * .8));
+    vec2 d = vec2((a - .5) * 20. + (b - .5) * 12., (b - .5) * 34. + (a - .5) * 22. + (f - .5) * 7.) * (.06 + k * .62);
+    float my = ${HOR}. - (p.y - ${HOR}.) * 1.05;
+
+    // 3-tap soft reflected mountain average + single gradeSky call (cuts reflection ALU 3x!)
+    vec2 rp = vec2(p.x + d.x, my + d.y * 1.5);
+    float spread = 6. + k * 14.;
+    vec3 r = (sampleBg(rp + vec2(-2.2, -spread)) + sampleBg(rp) * 2. + sampleBg(rp + vec2(2.2, spread))) * 0.25;
+    r = gradeSky(r, rp);
+
     vec3 waterTint = mix(vec3(.80,.815,.745), vec3(.78,.64,.52), uDusk);
     waterTint = mix(waterTint, vec3(.14,.19,.28), uNight);
-    c = mix(r, waterTint, .34+.3*k);
-    c -= vec3(.05,.035,.03)*smoothstep(.55,.9,b)*(.3+k)*(1.-uNight*.55);
+    c = mix(r, waterTint, .34 + .3 * k);
+    c -= vec3(.05,.035,.03) * smoothstep(.55,.9,b) * (.3 + k) * (1. - uNight * .55);
     vec3 sheenCol = mix(vec3(.10,.10,.085), vec3(.18,.11,.05), uDusk);
     sheenCol = mix(sheenCol, vec3(.12,.14,.18), uNight);
-    c += sheenCol * smoothstep(.62,.86,a*.6+f*.4)*(.25+k*.7);
+    c += sheenCol * smoothstep(.62,.86,a * .6 + f * .4) * (.25 + k * .7);
 
     // Sun / Moon reflection path on water near x = 215
     float pathX = abs(p.x - 215. + d.x * 1.1);
-    float shimmer = exp(-pathX * (0.016 - k * 0.008)) * smoothstep(.52,.85,a*.55+f*.45);
-    c += mix(vec3(.14,.12,.06), vec3(.28,.16,.06), uDusk) * shimmer * (1.-uNight) * (.5 + .5*uDusk);
+    float shimmer = exp(-pathX * (0.016 - k * 0.008)) * smoothstep(.52,.85,a * .55 + f * .45);
+    c += mix(vec3(.14,.12,.06), vec3(.28,.16,.06), uDusk) * shimmer * (1. - uNight) * (.5 + .5 * uDusk);
     c += vec3(.26,.28,.30) * shimmer * uNight * 1.1;
 
-    vec4 o=vec4(0.);
-    for(int i=0;i<5;i++){float j=float(i)-2.;o+=texture2D(rfl,suv+(d*vec2(.8,.75)+vec2(j*.6,j*2.2*(.4+k)))*sc/res);}
-    o/=5.;
-    o *= (.62 - .12*k);
+    // 3-tap rippled object reflection sample
+    vec2 scRes = sc / res;
+    vec2 baseUv = suv + d * vec2(.8, .75) * scRes;
+    vec2 stepUv = vec2(.9, 3.3 * (.4 + k)) * scRes;
+    vec4 o = (texture2D(rfl, baseUv - stepUv) + texture2D(rfl, baseUv) * 2. + texture2D(rfl, baseUv + stepUv)) * 0.25;
+    o *= (.62 - .12 * k);
     vec3 rflRgb = mix(o.rgb, o.rgb * vec3(1.06, .91, .80), uDusk);
-    rflRgb = mix(rflRgb, o.rgb * vec3(.52, .56, .70) + o.rgb * smoothstep(.55, 1.0, max(o.r, o.g)) * vec3(.45, .28, .10), uNight);
-    c = c*(1.-o.a) + rflRgb*mix(.94,.86,k);
-    c = mix(c, hazeCol, .55*exp(-(p.y-${HOR}.)*.045));
+    if (uNight > 0.002) {
+      vec3 rflNight = o.rgb * vec3(.52, .56, .70) + o.rgb * smoothstep(.55, 1.0, max(o.r, o.g)) * vec3(.45, .28, .10);
+      rflRgb = mix(rflRgb, rflNight, uNight);
+    }
+    c = c * (1. - o.a) + rflRgb * mix(.94, .86, k);
+    c = mix(c, hazeCol, .55 * exp(-(p.y - ${HOR}.) * .045));
   }
-  if(p.y < 560.) c = mix(c, hazeCol, .55*exp((p.y-560.)*.045));
 
-  // Layered silk valley mist sliding right to left
-  float m=fbm(vec2(p.x*.0032+t*.030,p.y*.011+t*.006))*.75+fbm(vec2(p.x*.008+t*.055,p.y*.024))*.35;
-  float band=exp(-pow((p.y-505.)/80.,2.))+.32*exp(-pow((p.y-330.)/90.,2.));
-  c=mix(c,mistCol,clamp(smoothstep(.36,.82,m)*band*.95,0.,.86));
+  // Layered silk valley mist (early-out skips 6 noise octaves on >55% of screen!)
+  float band = exp(-pow((p.y - 505.) * (1./80.), 2.)) + .32 * exp(-pow((p.y - 330.) * (1./90.), 2.));
+  if (band > 0.012) {
+    float m = fbm3(vec2(p.x * .0032 + t * .030, p.y * .011 + t * .006)) * .75
+            + fbm3(vec2(p.x * .008 + t * .055, p.y * .024)) * .35;
+    c = mix(c, mistCol, clamp(smoothstep(.36, .82, m) * band * .95, 0., .86));
+  }
 
-  vec4 s=texture2D(obj,suv);
-  vec3 fgRgb = mix(s.rgb, s.rgb * vec3(1.04, .92, .82), uDusk);
-  // Preserve warm glowing firelight (lanterns, sky lanterns, warm windows) brightly at night while tinting silk & ink cool moonlit indigo!
-  float warmth = clamp((s.r - s.b) * 1.95, 0., 1.);
-  float glowMask = smoothstep(.52, .94, s.r) * smoothstep(.26, .74, warmth);
-  vec3 nightFg = mix(s.rgb * vec3(.44, .50, .66), s.rgb * vec3(1.22, 1.06, .84), glowMask);
-  fgRgb = mix(fgRgb, nightFg, uNight);
-  c = c*(1.-s.a) + fgRgb;
+  vec4 s = texture2D(obj, suv);
+  if (s.a > 0.002) {
+    vec3 fgRgb = mix(s.rgb, s.rgb * vec3(1.04, .92, .82), uDusk);
+    if (uNight > 0.002) {
+      float warmth = clamp((s.r - s.b) * 1.95, 0., 1.);
+      float glowMask = smoothstep(.52, .94, s.r) * smoothstep(.26, .74, warmth);
+      vec3 nightFg = mix(s.rgb * vec3(.44, .50, .66), s.rgb * vec3(1.22, 1.06, .84), glowMask);
+      fgRgb = mix(fgRgb, nightFg, uNight);
+    }
+    c = c * (1. - s.a) + fgRgb;
+  }
 
-  float near=fbm(vec2(p.x*.0024+t*.045+9.,p.y*.008));
-  c=mix(c,mistCol,smoothstep(.52,.85,near)*.28*exp(-pow((p.y-600.)/100.,2.)));
+  // Soft near-shore silk mist (early-out skips 3 noise octaves outside horizon strip!)
+  float nearBand = exp(-pow((p.y - 600.) * .01, 2.));
+  if (nearBand > 0.015) {
+    float near = fbm3(vec2(p.x * .0024 + t * .045 + 9., p.y * .008));
+    c = mix(c, mistCol, smoothstep(.52, .85, near) * .28 * nearBand);
+  }
 
-  // Fine Song-dynasty silk weave & mineral paper grain
-  float weave=.5*sin(px.x*1.9)*sin(px.y*1.9)+(h1(floor(px))-.5);
-  c*=1.+weave*.024;
-  c*=1.-.042*(fbm(p*.02)-.5);
-  vec2 v=suv-.5;
-  c*=1.-dot(v,v)*(.28 + uNight*.14);
-  gl_FragColor=vec4(c,1.);
+  // Fast 2-octave Song-dynasty silk weave & mineral paper grain
+  float weave = .5 * sin(px.x * 1.9) * sin(px.y * 1.9) + (h1(floor(px)) - .5);
+  float grain = ns(p * .025) * .65 + ns(p * .068) * .35;
+  c *= 1. + weave * .024;
+  c *= 1. - .042 * (grain - .5);
+  vec2 v = suv - .5;
+  c *= 1. - dot(v, v) * (.28 + uNight * .14);
+  gl_FragColor = vec4(c, 1.);
 }`
